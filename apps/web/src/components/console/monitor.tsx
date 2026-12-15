@@ -137,6 +137,7 @@ export function Monitor({
       refresh();
     } catch (e) {
       setError(describeFailure(e));
+      refresh();
     } finally {
       setBusy(false);
     }

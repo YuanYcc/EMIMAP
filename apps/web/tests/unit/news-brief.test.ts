@@ -16,7 +16,15 @@ import {
 } from "@/lib/news/articles";
 import { rankCandidates, selectArticles } from "@/lib/news/rank";
 import { checkInvitation, takeNewsBudget } from "@/lib/news/access";
-import { nextUpdate, refreshDays, updateFeed } from "@/lib/news/snapshots";
+import * as publicSources from "@/lib/sources/public-json";
+import {
+  feeds,
+  nextUpdate,
+  refreshDays,
+  syncNews,
+  newsStatus,
+  updateFeed,
+} from "@/lib/news/snapshots";
 import { getReadyDb } from "@/lib/db/client";
 import { newsSnapshots } from "@/lib/db/schema";
 import { personalSearch } from "@/lib/sources/personal-search";
@@ -300,6 +308,47 @@ describe("白名单、个人搜索和定期更新", () => {
     expect(out.items).toHaveLength(1);
     expect(JSON.stringify(out)).not.toContain(key);
   });
+  it("并发刷新合并请求，单条数据库错误会报告且其他快照仍可用", async () => {
+    vi.stubEnv("PUBLIC_DATA_OFFLINE", "0");
+    const { db } = await getReadyDb();
+    const first = feeds()[0]!;
+    await updateFeed({ ...first, parse: () => rows }, async () => ({
+      status: 200,
+      contentType: "text/xml",
+      body: "<fixture/>",
+    }));
+    vi.spyOn(db, "insert").mockImplementationOnce(() => {
+      throw Error("fixture SQL private");
+    });
+    const request = vi.spyOn(publicSources, "readPublic").mockResolvedValue({
+      status: 200,
+      contentType: "text/xml",
+      body: `<rss><channel><item><title>Japan announces climate policy</title>
+        <pubDate>${ago(1)}</pubDate><link>https://globalvoices.org/test</link>
+        </item></channel></rss>`,
+    });
+    const results = await Promise.allSettled([syncNews(true), syncNews()]);
+    for (const result of results) {
+      expect(result).toMatchObject({
+        status: "rejected",
+        reason: {
+          name: "SnapshotWriteError",
+          failed: 1,
+          updated: 1,
+          message: "新闻快照写入未完成",
+        },
+      });
+    }
+    expect(request).toHaveBeenCalledTimes(feeds().length);
+    const status = await newsStatus();
+    expect(status.updating).toBe(false);
+    expect(status.feeds.find((row) => row.url === first.url)?.count).toBe(
+      rows.length,
+    );
+    expect(
+      status.feeds.find((row) => row.source === "Global Voices")?.count,
+    ).toBe(1);
+  }, 30000);
   it("默认三天更新，空响应保留上次可用记录，半小时后重试", async () => {
     vi.stubEnv("NEWS_REFRESH_DAYS", "");
     expect(refreshDays()).toBe(3);

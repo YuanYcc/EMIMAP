@@ -137,6 +137,15 @@ export async function updateFeed(
   return !issue;
 }
 
+export class SnapshotWriteError extends Error {
+  constructor(
+    readonly failed: number,
+    readonly updated: number,
+  ) {
+    super("新闻快照写入未完成");
+    this.name = "SnapshotWriteError";
+  }
+}
 const globals = globalThis as typeof globalThis & {
   __emimapNewsJob?: Promise<Set<string>>;
   __emimapNewsTimer?: NodeJS.Timeout;
@@ -156,12 +165,19 @@ export async function syncNews(force = false) {
     // 同进程共享 Promise，多实例由 Redis 协调。主动刷新也有独立频率上限。
     if (!(await getCacheStore().checkRateLimit("news:sync", 1, 55)).allowed)
       return fresh;
+    let failedWrites = 0;
     for (let index = 0; index < due.length; index += 2) {
-      await Promise.allSettled(
+      const writes = await Promise.allSettled(
         due.slice(index, index + 2).map(async (feed) => {
           if (await updateFeed(feed)) fresh.add(feed.id);
         }),
       );
+      // 响应异常已在 updateFeed 内记为来源问题。写库错误单独报告，
+      // 一条失败不撤销其他成功快照，错误对象本身可能含 SQL / 上游内容。
+      failedWrites += writes.filter((row) => row.status === "rejected").length;
+    }
+    if (failedWrites) {
+      throw new SnapshotWriteError(failedWrites, fresh.size);
     }
     if (fresh.size) {
       const { db } = await getReadyDb();
@@ -234,7 +250,10 @@ export async function readArticles(range: number) {
     rows.some((r) => Date.now() >= nextUpdate(r));
   const fresh = new Set<string>();
   if (due && process.env.PUBLIC_DATA_OFFLINE !== "1") {
-    const job = syncNews().catch(() => new Set<string>());
+    const job = syncNews().catch(() => {
+      console.warn("[EMIMAP] 按需刷新索引失败，暂用上次快照");
+      return new Set<string>();
+    });
     // 有旧数据时立即展示并在后台更新。首次请求允许有限等待。
     if (!rows.some((r) => r.fetchedAt)) {
       let timer: NodeJS.Timeout | undefined;
