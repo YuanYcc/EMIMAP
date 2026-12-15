@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { UnifiedAIChatRequestSchema } from "@omnikit/shared";
+import { PersonalModelSchema } from "@omnikit/shared";
 
 export const labels = {
   device: "设备型号",
@@ -50,23 +50,12 @@ const entry = z
   .regex(/^[^\p{Cc}\p{Cf}]+$/u);
 export const hardwareSchema = z.partialRecord(z.enum(keys), entry);
 export type Hardware = Partial<Record<HardwareKey, string>>;
-export const interpretSchema = UnifiedAIChatRequestSchema.pick({
-  provider: true,
-  model: true,
-  baseUrl: true,
-  apiKey: true,
-})
-  .extend({
-    localModel: z
-      .string()
-      .regex(/^[\w.:/-]{1,90}$/)
-      .optional(),
-    hardware: hardwareSchema.refine(
-      (x) => Object.keys(x).length > 0,
-      "请先选择硬件字段",
-    ),
-  })
-  .strict();
+export const interpretSchema = PersonalModelSchema.extend({
+  hardware: hardwareSchema.refine(
+    (x) => Object.keys(x).length > 0,
+    "请先选择硬件字段",
+  ),
+}).strict();
 export type Interpretation = {
   content: string;
   model: string;

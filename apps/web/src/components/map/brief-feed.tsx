@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import type { CountryBrief } from "@omnikit/shared";
-import { dateUTC } from "@/lib/client/api";
+import { BriefTranslation } from "./brief-translation";
 import { regionByCode } from "@/lib/geo/regions";
 import { SourceReceipts } from "@/components/ui/source-receipts";
 
@@ -42,6 +42,9 @@ export function BriefFeed({
   read: ReadBrief;
   extendRange: () => void;
 }) {
+  const [translations, showTranslations] = useState<Map<string, string>>(
+    new Map(),
+  );
   const [topic, setTopic] = useState("");
   const [region, setRegion] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -175,10 +178,12 @@ export function BriefFeed({
             </button>
           )}
         </div>
-        <p className="muted">
-          {brief.candidates} 条候选 · {dateUTC(brief.generatedAt, true)} ·
-          按重要性
-        </p>
+        <BriefTranslation
+          articles={articles}
+          date={brief.generatedAt}
+          total={brief.candidates}
+          show={showTranslations}
+        />
         {articles.length < 10 && (
           <p className="em-note">
             {!receipts
@@ -202,6 +207,7 @@ export function BriefFeed({
         <ol>
           {articles.map((a, i) => {
             if (!matches(a)) return null;
+            const translated = translations.get(a.id);
             const joint = situation.evidenceIds.includes(a.id);
             const open = expanded.has(a.id);
             const selected = regions.filter((code) => a.regions.includes(code));
@@ -238,6 +244,12 @@ export function BriefFeed({
                       <ChevronDown aria-hidden size={15} />
                     </button>
                   </h4>
+                  {translated && (
+                    <p className="news-bilingual">
+                      <small className="news-translated">AI 译</small>
+                      {translated}
+                    </p>
+                  )}
                   <div className="news-line news-byline">
                     <a
                       href={a.url}

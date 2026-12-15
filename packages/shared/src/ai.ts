@@ -36,3 +36,17 @@ export interface UnifiedAIChatResponse {
   latencyMs: number;
   finishReason?: string;
 }
+export const PersonalModelSchema = UnifiedAIChatRequestSchema.pick({
+  provider: true,
+  model: true,
+  baseUrl: true,
+  apiKey: true,
+})
+  .extend({
+    localModel: z
+      .string()
+      .regex(/^[\w.:/-]{1,90}$/)
+      .optional(),
+  })
+  .strict();
+export type PersonalModel = z.infer<typeof PersonalModelSchema>;

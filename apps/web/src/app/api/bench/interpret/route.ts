@@ -1,5 +1,5 @@
-import { generateUnifiedAIText, UnifiedAIError } from "@/lib/ai/unified-client";
-import { desktopInference } from "@/lib/ai/desktop";
+import { UnifiedAIError } from "@/lib/ai/unified-client";
+import { requirePersonalModel, personalText } from "@/lib/ai/personal";
 import {
   hardwareText,
   interpretSchema,
@@ -23,19 +23,7 @@ export async function POST(req: Request) {
   const startedAt = Date.now();
   try {
     const data = interpretSchema.parse(await readJsonBody(req, 32_768));
-    if (!data.localModel && !data.apiKey)
-      return apiError(
-        "API_KEY_REQUIRED",
-        "硬件解读仅支持个人密钥或桌面本机模型。",
-        { status: 400 },
-      );
-    if (
-      data.localModel &&
-      (process.env.EMIMAP_DESKTOP !== "1" || data.apiKey || data.baseUrl)
-    )
-      return apiError("FORBIDDEN_OPERATION", "本机模型只在桌面端单独使用。", {
-        status: 403,
-      });
+    requirePersonalModel(data);
     const { clientId } = await resolveClientWorkspaceId();
     if (
       !(
@@ -54,38 +42,13 @@ export async function POST(req: Request) {
       : hardwareSystem;
     const user =
       "仅分析下列字段\n" + hardwareText(data.hardware) + "\n/no_think";
-    let result: Interpretation;
-    if (data.localModel) {
-      const content = await desktopInference(data.localModel, req.signal)(
-        system,
-        user,
-        1100,
-      );
-      result = { content, model: data.localModel, via: "local" };
-    } else {
-      // 硬件解读与新闻授权完全隔离。显式清空模型环境，禁止服务端密钥回退。
-      const answer = await generateUnifiedAIText(
-        {
-          provider: data.provider,
-          apiKey: data.apiKey,
-          baseUrl: data.baseUrl,
-          model: data.model,
-          messages: [
-            { role: "system", content: system },
-            { role: "user", content: user },
-          ],
-          temperature: 0.1,
-          maxTokens: 1100,
-        },
-        { env: {}, signal: req.signal, timeoutMs: 50000 },
-      );
-      if (answer.keySource !== "user") throw new Error("个人模型配置无效");
-      result = {
-        content: answer.content,
-        model: answer.model,
-        via: "personal",
-      };
-    }
+    const result: Interpretation = await personalText(
+      data,
+      system,
+      user,
+      1100,
+      req.signal,
+    );
     result.content = result.content
       .replace(/^[\s\S]*?<\/think>/i, "")
       .trim()
@@ -103,12 +66,6 @@ export async function POST(req: Request) {
         status: error.status,
         startedAt,
       });
-    if (error instanceof Error && error.message.startsWith("本机模型"))
-      return apiError(
-        "UPSTREAM_ERROR",
-        "本机模型无法响应，请检查本机服务、模型名称及下载状态。",
-        { status: 502 },
-      );
     return handleUnexpectedApiError(error, startedAt);
   }
 }

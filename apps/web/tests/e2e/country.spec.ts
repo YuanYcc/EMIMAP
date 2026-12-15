@@ -213,3 +213,84 @@ test("筛选简报、展开标题和切换标签不重复请求，原始名次�
   await page.waitForTimeout(1100);
   expect(count).toBe(1);
 });
+test("中文译读单独确认，只发送外文标题，保留原始出处和排序", async ({
+  page,
+}) => {
+  const key = "example-fixture-no-connection";
+  const calls: unknown[] = [];
+  const headline = "A new climate agreement is adopted";
+  await page.route("**/api/news/headlines", async (route) => {
+    calls.push(route.request().postDataJSON());
+    await route.fulfill({
+      json: {
+        ok: true,
+        data: {
+          headlines: ["新的气候协议获通过"],
+          model: "test",
+          via: "personal",
+        },
+      },
+    });
+  });
+  await page.route("**/api/news/brief", async (route) => {
+    const body = route.request().postDataJSON();
+    await route.fulfill({
+      json: {
+        ok: true,
+        data: {
+          regions: body.regions,
+          range: body.range,
+          candidates: 2,
+          articles: [headline, "本次中文标题"].map((title, i) => ({
+            title,
+            id: "fixture" + i,
+            url: "https://example.org/fixture/" + i,
+            date: "2026-04-10",
+            dateType: "event",
+            topic: "气候与能源",
+            regions: ["US"],
+            source: "离线测试",
+            publisher: "离线测试",
+            pickedBy: "rules",
+            reason: "测试",
+          })),
+          receipts: [],
+          generatedAt: new Date().toISOString(),
+          ai: { used: false, note: "模拟测试" },
+          situation: { kind: "single", summary: "测试", evidenceIds: [] },
+        },
+      },
+    });
+  });
+  await page.goto("/map?countries=US");
+  await page.locator("#header-ai-trigger").click();
+  await page.locator("#input-openai-key").fill(key);
+  await page.locator("#ai-drawer-close").click();
+  await page.getByRole("button", { name: "阅读 2 条" }).click();
+  await page.getByRole("button", { name: "中文译读" }).click();
+  await expect(page.getByText(/可能产生费用/).last()).toBeVisible();
+  expect(calls).toHaveLength(0);
+  await page.getByRole("button", { name: "确认译读" }).click();
+  const article = page.locator("[data-news-id]").first();
+  await expect(article.locator(".news-bilingual")).toContainText(
+    "新的气候协议获通过",
+  );
+  await expect(article.locator("h4")).toContainText(headline);
+  await expect(article.locator("a")).toHaveAttribute(
+    "href",
+    "https://example.org/fixture/0",
+  );
+  expect(calls).toEqual([
+    {
+      provider: "openai",
+      model: "gpt-4o-mini",
+      apiKey: key,
+      titles: [headline],
+    },
+  ]);
+  await page.getByRole("button", { name: "显示原文" }).click();
+  await expect(page.locator(".news-bilingual")).toHaveCount(0);
+  await page.getByRole("button", { name: "查看译文" }).click();
+  await expect(page.locator(".news-bilingual")).toHaveCount(1);
+  expect(calls).toHaveLength(1);
+});
