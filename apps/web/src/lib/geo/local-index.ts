@@ -1,3 +1,4 @@
+import manifest from "../../../public/atlas/manifest.json";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import type { GeoSearchCandidate, ReverseGeocodeResult } from "@omnikit/shared";
@@ -113,6 +114,6 @@ export function localGeocode(lat: number, lon: number): ReverseGeocodeResult {
     adminArea: city?.area || basic.adminArea,
     displayName: (city?.name ?? basic.name) + " · " + region.name,
     dataMode: "natural_earth",
-    receipt: { source: "Natural Earth 5.1.2", state: "local" },
+    receipt: { source: "Natural Earth " + manifest.version, state: "local" },
   };
 }
