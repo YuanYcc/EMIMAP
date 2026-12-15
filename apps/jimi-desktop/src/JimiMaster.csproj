@@ -14,4 +14,7 @@
     <Product>EMIMAP · 基米大师</Product>
     <Company>EMIMAP Contributors</Company>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../desktop/icon.png" LogicalName="JimiMaster.Icon.png" />
+  </ItemGroup>
 </Project>

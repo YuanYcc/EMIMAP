@@ -40,10 +40,10 @@ internal sealed record WindowsSnapshot(Dictionary<string, string> Fields, string
 
     private static string GiB(double bytes) => (bytes / 1_073_741_824d).ToString("0.00", CultureInfo.InvariantCulture);
 
-    internal static async Task<WindowsSnapshot> Read(CancellationToken token)
+    internal static async Task<WindowsSnapshot> Read(CancellationToken token, bool includeCim = true)
     {
-        Dictionary<string,string> data;
-        try { data = await SystemTasks.ReadHardware(token).ConfigureAwait(false); }
+        Dictionary<string, string> data;
+        try { data = includeCim ? await SystemTasks.ReadHardware(token).ConfigureAwait(false) : new(); }
         catch (Exception e) when (MissingSource(e)) { data = new(); }
         token.ThrowIfCancellationRequested();
         var added = new List<string>();
@@ -91,10 +91,10 @@ internal sealed record WindowsSnapshot(Dictionary<string, string> Fields, string
         return new WindowsSnapshot(clean, added.Where(clean.ContainsKey).ToArray(), InCompatibilityLayer());
     }
 
-    internal string Describe()
+    internal string Describe(bool scanned = true)
     {
         string source = NativeFields.Length == 0 ? "Windows CIM" :
-            (NativeFields.Length == Fields.Count ? "未获得 CIM 数据，以下字段来自 Windows 本机接口" : "本机接口补充了以下 CIM 缺项") +
+            (!scanned ? "基础字段来自 Windows 本机接口" : NativeFields.Length == Fields.Count ? "未获得 CIM 数据，以下字段来自 Windows 本机接口" : "本机接口补充了以下 CIM 缺项") +
             "  " + string.Join("、", NativeFields.Select(HardwareReport.Label));
         return (Compatibility ? "兼容环境报告，不能代表 Windows 真机。\n" : "") + source;
     }

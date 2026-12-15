@@ -35,6 +35,9 @@ Check(PersonalAssistant.Endpoint(PersonalAssistant.Local, "", "model").AbsoluteP
 Check(PersonalAssistant.Parse("""{"choices":[{"message":{"content":"<think>excluded</think>可见文本"}}]}""") == "可见文本", "visible reply only");
 Check(Rejects(() => PersonalAssistant.Parse("""{"choices":[]}""")), "malformed response");
 Check(PersonalAssistant.Parse("""{"choices":[{"message":{"content":"**核对字段**"}}]}""") == "核对字段", "no markdown markers in Windows plain-text display");
+var interpreted = PersonalAssistant.Report("物理内存 GiB    17.59", "约 17.59 GB");
+Check(interpreted.StartsWith("本次发送的原始读数") && interpreted.Contains("17.59 GB") && interpreted.Contains("单位不等同"), "preserve units with warning for model discrepancy");
+Check(!PersonalAssistant.Report("可用内存 GiB    5.2", "剩余 5.2 GiB").Contains("单位不等同"), "keep matching units");
 var progress = new Progress<string>(Console.WriteLine);
 var initial = Directory.GetFiles(Path.GetTempPath(), "jimi-bench-*.tmp");
 var first = await NativeBenchmark.RunDetailed(progress);
@@ -45,7 +48,7 @@ Check(first.Rates.Compare(first.Rates with { Workers = 30 }).Contains("并发数
 Console.WriteLine(actual);
 Check(actual.Contains("临时卷写入刷新") && !actual.Contains(Path.GetTempPath(), StringComparison.Ordinal), "measured I/O without local paths");
 Check(Directory.GetFiles(Path.GetTempPath(), "jimi-bench-*.tmp").Except(initial).Count() == 0, "temporary files removed");
-Check((await NativeBenchmark.Run(progress, withDisk:false)).Contains("已跳过"), "opt out of disk test");
+Check((await NativeBenchmark.Run(progress, withDisk: false)).Contains("已跳过"), "opt out of disk test");
 bool cancelled = false;
 try { await NativeBenchmark.Run(progress, new CancellationToken(true)); }
 catch (OperationCanceledException) { cancelled = true; }
@@ -57,3 +60,18 @@ string histories = OperationHistory.Format(new[] {
 });
 Check(histories.StartsWith("2026-03-07") && histories.Contains("第二次") && histories.Contains("首次")
     && histories.Contains("略过") && !histories.Contains("NEVER"), "safe readable operation history");
+
+var local = Directory.CreateTempSubdirectory("jimi-path-");
+try
+{
+    string tool = Path.Combine(local.FullName, "git.exe");
+    File.WriteAllText(tool, "example file, must never be executed");
+    string env = string.Join(Path.PathSeparator, new[] { "relative", "//example.test/folder", local.FullName, local.FullName });
+    string checks = LocalTools.Inspect(env);
+    Check(checks.Contains(tool) && checks.Contains("未在检查路径中找到") && !checks.Contains("example.test"), "read-only path inspection with installed and missing tools");
+    Check(LocalTools.Inspect(null).Contains("未在检查路径中找到"), "empty PATH");
+}
+finally { local.Delete(true); }
+var filtered = OperationHistory.Read(new[] { "{\"at\":\"2026-03-07T10:09:00+00:00\",\"action\":\"最近记录\",\"status\":\"取消\"}", "broken" });
+Check(filtered.Items.Count == 1 && filtered.Skipped == 1 && filtered.Summary("取消").Contains("最近记录") &&
+      !filtered.Summary("完成").Contains("最近记录"), "history filters and damaged rows");

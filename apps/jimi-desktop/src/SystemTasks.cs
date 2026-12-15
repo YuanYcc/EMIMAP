@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Net.NetworkInformation;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
@@ -27,12 +28,34 @@ internal static class SystemTasks
         Get-NetIPConfiguration | Format-List InterfaceAlias,InterfaceIndex,IPv4Address,IPv6Address,IPv4DefaultGateway,DNSServer | Out-String -Width 180
         Get-NetAdapter | Format-Table Name,ifIndex,Status,LinkSpeed -AutoSize | Out-String -Width 180
         """;
-    internal const string DevelopmentScript = """
-        foreach ($tool in @('git.exe','node.exe','python.exe','dotnet.exe','cargo.exe','winget.exe')) {
-            $source = Get-Command $tool -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($source) { "$tool    $($source.Source)" } else { "$tool    未在 PATH 找到" }
+    internal static async Task<(Adapter[] Adapters, string Description)> ReadNetwork()
+    {
+        try
+        {
+            var devices = await Adapters();
+            if (devices.Length > 0 && devices.All(item => item is { Index: > 0 } && !string.IsNullOrWhiteSpace(item.Name) && item.Id != Guid.Empty))
+            {
+                var output = await ReadPowerShell(NetworkScript);
+                return (devices, output);
+            }
         }
-        """;
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException or
+            InvalidOperationException or InvalidDataException or JsonException or TimeoutException)
+        {
+            // 缺少名为 NetAdapter 的 Windows 模块时保留只读列表，不给不完整设备发修改命令。
+        }
+        const string note = "无法通过 Windows 网络模块核验网卡，已停用修改。";
+        try
+        {
+            var labels = await Task.Run(() => NetworkInterface.GetAllNetworkInterfaces().Select(device =>
+                $"{device.Name}    {device.OperationalStatus}").ToArray());
+            if (labels.Length > 0) return ([], note + "\n\n系统只读列表\n\n" + string.Join("\n", labels));
+        }
+        catch (Exception e) when (e is NetworkInformationException or PlatformNotSupportedException or
+            System.ComponentModel.Win32Exception or EntryPointNotFoundException)
+        { }
+        throw new InvalidOperationException(note + " 请检查权限，或使用「IP 配置」查看系统信息。");
+    }
 
     private static ProcessStartInfo PowerShellStart(string script)
     {
@@ -80,6 +103,7 @@ internal static class SystemTasks
         string text = (await stdout).Trim();
         string error = (await stderr).Trim();
         if (process.ExitCode != 0) throw new InvalidOperationException(string.IsNullOrWhiteSpace(error) ? $"命令退出码 {process.ExitCode}\n{text}" : error);
+        if (text.Length == 0) throw new InvalidDataException("Windows 组件没有返回可用数据，请检查系统支持和权限。");
         return text;
     }
 

@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using System.Drawing;
+using static JimiMaster.NativeStyles;
 using System.Text.Json;
 
 namespace JimiMaster;
@@ -32,19 +32,17 @@ internal static class Program
 
 internal sealed partial class MainForm : Form
 {
-    private static readonly Color Dark = Color.FromArgb(13, 25, 46);
-    private static readonly Color Accent = Color.FromArgb(28, 93, 203);
-    private readonly Label status = new() { Dock = DockStyle.Bottom, Height = 36, Padding = new Padding(18, 8, 0, 0), Text = "就绪" };
-    private readonly ComboBox adapters = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 240, DisplayMember = "Name" };
+    private readonly Label status = new() { Text = "就绪", AutoEllipsis = true, TextAlign = System.Drawing.ContentAlignment.MiddleLeft };
+    private readonly ChoiceButton<Adapter> adapters = new("选择已读取的网卡", item => item.Name);
     private readonly TextBox dns = new() { PlaceholderText = "IPv4 DNS，例如 1.1.1.1", Width = 208 };
     private readonly TextBox question = new() { PlaceholderText = "例如：检查开发环境", Width = 290 };
     private bool busy;
-    private readonly Button stop = new() { Text = "停止", Dock = DockStyle.Right, Width = 96, Enabled = false };
-    private readonly CheckBox includeDisk = new() { Text = "含临时卷读写 32 MiB", AutoSize = true, Checked = true, Margin = new Padding(8, 10, 8, 4) };
+    private readonly AppButton stop = new("停止", Symbol.Stop, Tone.Stop, 90) { Visible = false };
+    private bool includeDisk = true;
     private CancellationTokenSource? running;
     private WindowsSnapshot? snapshot;
     private readonly Dictionary<string, string> sections = new();
-    private readonly List<FlowLayoutPanel> toolbars = new();
+
 
     internal MainForm()
     {
@@ -67,98 +65,13 @@ internal sealed partial class MainForm : Form
         };
 
 
-        var (inspectButtons, inspectText) = AddPage("设备与性能", "检测和跑分仅在本机完成。个人 AI 需确认字段和接口后单独发送。");
-        AddButton(inspectButtons, "读取硬件", () => Inspect("配置快照", inspectText, async token =>
-        {
-            var next = await Task.Run(() => WindowsSnapshot.Read(token), token);
-            token.ThrowIfCancellationRequested();
-            snapshot = next;
-            return $"读取时间  {DateTimeOffset.Now:g}\n{next.Describe()}\n\n" + HardwareReport.Text(next.Fields);
-        }));
-        AddButton(inspectButtons, "运行原生测试", () => Inspect("原生基准测试", inspectText, RunBenchmark));
-        inspectButtons.Controls.Add(includeDisk);
-        AddButton(inspectButtons, "个人 AI 解读", () => Interpret(inspectText));
-        AddButton(inspectButtons, "WinSAT 图形测试", () => Inspect("WinSAT 图形测试", inspectText, SystemTasks.GraphicsAssessment));
-        AddButton(inspectButtons, "保存完整报告", SaveReport);
-
-        var (networkButtons, networkText) = AddPage("网络与 DNS", "修改前可核对网卡与操作。修改 IPv4 DNS 前会保存回滚快照。");
-        networkButtons.Controls.Add(adapters);
-        AddButton(networkButtons, "读取网卡", () => Execute("读取网卡", networkText, async () =>
-        {
-            adapters.DataSource = await SystemTasks.Adapters();
-            return await SystemTasks.ReadPowerShell(SystemTasks.NetworkScript);
-        }));
-        AddButton(networkButtons, "IP 配置", () => Execute("读取 IP 配置", networkText, async () => await SystemTasks.IpConfig()));
-        networkButtons.Controls.Add(dns);
-        AddButton(networkButtons, "应用 DNS", () => Execute("配置 DNS", networkText, ApplyDns));
-        AddButton(networkButtons, "恢复 DNS 快照", () => Execute("恢复 DNS 快照", networkText, RestoreDns));
-        AddButton(networkButtons, "启用网卡", () => Execute("启用网卡", networkText, () => ChangeAdapter(true)));
-        AddButton(networkButtons, "禁用网卡", () => Execute("禁用网卡", networkText, () => ChangeAdapter(false)));
-
-        var (developmentButtons, developmentText) = AddPage("开发与助手", "可用本地命令检查环境，也可以从受控清单调用 winget 安装工具。");
-        AddButton(developmentButtons, "检查开发工具", () => Execute("检查开发工具", developmentText, async () => await SystemTasks.ReadPowerShell(SystemTasks.DevelopmentScript)));
-        var packages = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 185 };
-        packages.Items.AddRange(["Git.Git", "OpenJS.NodeJS.LTS", "Python.Python.3.12"]);
-        packages.SelectedIndex = 0;
-        developmentButtons.Controls.Add(packages);
-        AddButton(developmentButtons, "安装选中工具", () => Execute("安装开发工具", developmentText, async () =>
-        {
-            string package = (string)packages.SelectedItem!;
-            if (!Confirm("安装开发工具", $"winget install --source winget --id {package} --exact\n\n将启动官方 winget 安装流程。安装程序可能单独请求权限。可在 Windows 的“已安装的应用”卸载。")) return null;
-            return await SystemTasks.InstallTool(package);
-        }));
-        developmentButtons.Controls.Add(question);
-        AddButton(developmentButtons, "生成本地方案", () => ExplainPlan(developmentText));
-        AddButton(developmentButtons, "查看 CMD 命令", () => developmentText.Text = "只读诊断\n\nCMD：ipconfig /all\nPowerShell：Get-NetIPConfiguration\n\n请在「网络与 DNS」页点击对应按钮运行。");
-
-        var (historyButtons, historyText) = AddPage("操作历史", "仅在本机记录时间、操作名和完成状态。");
-        AddButton(historyButtons, "刷新历史", () =>
-        {
-            try
-            {
-                string path = Path.Combine(SystemTasks.DataDirectory, "history.jsonl");
-                historyText.Text = File.Exists(path) ? OperationHistory.Format(File.ReadLines(path)) : "当前没有操作记录。";
-            }
-            catch (IOException error) { historyText.Text = error.Message; }
-        });
-        AddButton(historyButtons, "打开快照目录", () =>
-        {
-            Directory.CreateDirectory(SystemTasks.DataDirectory);
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(SystemTasks.DataDirectory) { UseShellExecute = true });
-        });
-        SelectPage(0);
+        BuildUtilities();
+        BuildHistory();
+        FinishWorkspace();
         ResumeLayout(true);
     }
 
-    private void AddButton(FlowLayoutPanel panel, string label, Action action)
-    {
-        bool primary = label is "读取硬件" or "读取网卡" or "刷新历史" or "检查开发工具";
-        var button = new Button
-        {
-            Text = label, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            FlatStyle = FlatStyle.Flat, Padding = new Padding(9, 4, 9, 4),
-            ForeColor = primary ? Color.White : label == "运行原生测试" ? Accent : Dark,
-            BackColor = primary ? Accent : Color.White, Cursor = Cursors.Hand
-        };
-        button.FlatAppearance.BorderColor = primary ? Accent : Line;
-        button.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(20, 76, 168) : Color.FromArgb(229, 239, 252);
-        button.Click += (_, _) =>
-        {
-            if (busy) return;
-            try { action(); }
-            catch (Exception e) { MessageBox.Show(this, e.Message, label, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
-        };
-        panel.Controls.Add(button);
-    }
-
-    private void AddButton(FlowLayoutPanel panel, string label, Func<Task> action) =>
-        AddButton(panel, label, (Action)(async () =>
-        {
-            try { await action(); }
-            catch (Exception e) { MessageBox.Show(this, e.Message, label, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
-        }));
-
-    private async Task Interpret(RichTextBox output)
+    private async Task Interpret()
     {
         if (snapshot is null)
         {
@@ -167,45 +80,49 @@ internal sealed partial class MainForm : Form
         }
         using var dialog = new PersonalDialog(snapshot);
         if (dialog.ShowDialog(this) == DialogResult.OK)
-            await Inspect("个人 AI 解读", output, async token =>
-                "以下建议由个人模型生成，仅供参考。请对照实测结果核实。\n\n" + await dialog.Ask(token));
+            await Inspect("个人 AI 解读", dialog.Ask);
     }
 
-    private Task Inspect(string action, RichTextBox output, Func<CancellationToken, Task<string>> work) =>
-        Execute(action, output, async () =>
+    private Task Inspect(string action, Func<CancellationToken, Task<string>> work) =>
+        Execute(action, null, async () =>
         {
             var text = await work(running!.Token);
             running.Token.ThrowIfCancellationRequested();
             if (action == "配置快照") sections.Remove("个人 AI 解读");
             sections[action] = text;
-            ShowSection(action);
+
             return text;
         }, true);
 
-    private async Task Execute(string action, RichTextBox output, Func<Task<string?>> work, bool cancellable = false)
+    private async Task Execute(string action, Readout? output, Func<Task<string?>> work, bool cancellable = false)
     {
         if (busy) return;
         busy = true;
-        reports.Enabled = false;
-        progress.Visible = true;
+        bool showReport = false;
         status.Text = $"{action}…";
-        foreach (var bar in toolbars) bar.Enabled = false;
         if (cancellable) running = new CancellationTokenSource();
         stop.Enabled = cancellable;
+        stop.Visible = cancellable;
+        RefreshWorkspace();
         try
         {
             string? result = await work();
             if (result is null)
             {
                 status.Text = "已取消";
+                TryLog(action, "取消");
                 return;
             }
-            output.Text = result;
+            if (string.IsNullOrWhiteSpace(result) && action != "读取资源余量")
+                throw new InvalidDataException("系统工具没有返回数据，请检查组件或权限。");
+            if (output != null) output.Text = result;
+            else showReport = action is "个人 AI 解读" or "WinSAT 图形测试";
             status.Text = $"{action}已完成";
             TryLog(action, "完成");
         }
         catch (OperationCanceledException)
         {
+            if (action == "原生基准测试") benchCancelled = true;
             status.Text = "已停止。保留上次完成的结果。";
             TryLog(action, "取消");
         }
@@ -216,21 +133,23 @@ internal sealed partial class MainForm : Form
         }
         catch (Exception error)
         {
-            if (output.Parent?.Parent == views[0]) reports.SelectedIndex = -1;
-            output.Text = error.Message;
+            if (output != null) output.Text = error.Message;
+            else MessageBox.Show(this, error.Message, action, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             status.Text = $"{action}失败";
             TryLog(action, "失败");
         }
         finally
         {
             busy = false;
-            progress.Visible = false;
-            reports.Enabled = true;
+            if (currentPage == 4) RefreshHistory();
+            stop.Visible = false;
+            benchStage = null;
             stop.Enabled = false;
             running?.Dispose();
             running = null;
-            foreach (var bar in toolbars) bar.Enabled = true;
+            RefreshWorkspace();
         }
+        if (showReport) ShowReport(action);
     }
 
     private void TryLog(string action, string state)
@@ -241,7 +160,7 @@ internal sealed partial class MainForm : Form
     }
 
     private Adapter SelectedAdapter() =>
-        adapters.SelectedItem as Adapter ?? throw new InvalidOperationException("请先读取并选择网卡。");
+        adapters.SelectedItem ?? throw new InvalidOperationException("请先读取并选择网卡。");
 
     private bool Confirm(string action, string message) =>
         MessageBox.Show(this, message, action, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.OK;
@@ -308,7 +227,7 @@ internal sealed partial class MainForm : Form
         return $"{adapter.Name} 已{mode}";
     }
 
-    private void ExplainPlan(RichTextBox output)
+    private void ExplainPlan(Readout output)
     {
         string input = question.Text.Trim();
         output.Text = input switch
@@ -316,7 +235,7 @@ internal sealed partial class MainForm : Form
             var text when text.Contains("DNS", StringComparison.OrdinalIgnoreCase) => "本地规则方案\n\n1. 进入「网络与 DNS」读取并选择网卡。\n2. 检查当前配置和 DNS 快照。\n3. 手动输入新地址，核对影响后确认。\n4. 若解析异常，使用快照恢复。",
             var text when text.Contains("开发") || text.Contains("Node", StringComparison.OrdinalIgnoreCase) => "本地规则方案\n\n1. 点击「检查开发工具」读取实际路径。\n2. 从受控清单选择需要的软件。\n3. 核对 winget 软件 ID 和安装影响后选择安装。",
             var text when text.Contains("网") => "本地规则方案\n\n1. 在「网络与 DNS」读取网卡。\n2. 检查 IP 地址、默认网关和 DNS。\n3. 如果只是诊断，保留当前配置。",
-            var text when text.Contains("硬件") || text.Contains("跑分") => "进入「设备与性能」读取配置，关闭后台负载，接通电源，再运行原生测试。若需模型解读，请预览后使用自己的 AI。",
+            var text when text.Contains("硬件") || text.Contains("跑分") => "进入「设备概览」读取配置，关闭后台负载，接通电源，再运行原生测试。若需模型解读，请预览后使用自己的 AI。",
             "" => "输入要检查的任务。支持网络、DNS、开发环境、硬件和跑分。",
             _ => "当前本地规则未匹配这个任务。请尝试描述网络、DNS 或开发环境问题。",
         };
