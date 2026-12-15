@@ -17,6 +17,7 @@
     "test:e2e": "pnpm --filter @omnikit/web test:e2e",
     "db:init": "pnpm --filter @omnikit/web db:init",
     "test:desktop": "pnpm --filter @omnikit/desktop test",
-    "build:runtime": "node scripts/assemble-runtime.mjs out/runtime"
+    "build:runtime": "node scripts/assemble-runtime.mjs out/runtime",
+    "package:server": "node scripts/package-server.mjs"
   }
 }

@@ -8,6 +8,7 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
+  readFileSync,
   readdirSync,
   lstatSync,
   realpathSync,
@@ -86,6 +87,13 @@ copy(path.join(web, "public"), path.join(dest, "public"), (file) => {
   // 桌面客户端不再携带自己的压缩包。已安装的版本由下载中心单独标注。
   return !/^EMIMAP-.*\.(zip|tar\.gz)$/i.test(path.basename(file));
 });
+if (desktop) {
+  const list = path.join(dest, "public", "downloads", "clients.json");
+  if (existsSync(list)) {
+    const { android } = JSON.parse(readFileSync(list, "utf8"));
+    writeFileSync(list, JSON.stringify({ android }, null, 2) + "\n");
+  }
+}
 copy(path.join(web, ".next", "static"), path.join(dest, ".next", "static"));
 copy(path.join(web, "drizzle"), path.join(dest, "drizzle"));
 copy(path.join(root, "LICENSE"), path.join(dest, "LICENSE"));

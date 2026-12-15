@@ -27,6 +27,7 @@
 **/backups
 **/.npmrc
 apps/web/public/maplibre
+archive/
 apps/android
 apps/jimi-desktop
 docs
