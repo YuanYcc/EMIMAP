@@ -36,6 +36,18 @@ test("只展示当前版本且大小与摘要均匹配的客户端", async () =>
         await checkBinary(dir, "android", { ...good, ...patch }),
       ).toBeUndefined();
     expect(await checkBinary(dir, "windows", good)).toBeUndefined();
+    const jimi = {
+      file: "JimiMaster-" + version + "-win-x64.zip",
+      size: good.size,
+      version,
+      sha256: good.sha256,
+    };
+    await writeFile(join(dir, jimi.file), sample);
+    expect(await checkBinary(dir, "jimi", jimi)).toEqual(jimi);
+    expect(await checkBinary(dir, "windows", jimi)).toBeUndefined();
+    expect(await checkBinary(dir, "jimi", good)).toBeUndefined();
+    await writeFile(join(dir, jimi.file), Buffer.alloc(sample.length));
+    expect(await checkBinary(dir, "jimi", jimi)).toBeUndefined();
     const temp = join(dir, file + ".tmp");
     await writeFile(temp, Buffer.alloc(sample.length));
     await rename(temp, join(dir, file));

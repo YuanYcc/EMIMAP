@@ -12,6 +12,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { useAppUI } from "@/components/providers/app-providers";
 import {
   labels,
+  hardwareText,
   type Hardware,
   type HardwareKey,
   type Interpretation,
@@ -51,7 +52,7 @@ export function InterpretDialog({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [answer, setAnswer] = useState<Interpretation>();
+  const [answer, setAnswer] = useState<Interpretation & { fields: string }>();
   const current = useRef<AbortController | null>(null);
   useEffect(() => () => current.current?.abort(), []);
 
@@ -68,7 +69,8 @@ export function InterpretDialog({
         signal: ctrl.signal,
         timeout: local ? 245000 : 60000,
       });
-      if (!ctrl.signal.aborted) setAnswer(reply);
+      if (!ctrl.signal.aborted)
+        setAnswer({ ...reply, fields: hardwareText(hardware) });
     } catch (e) {
       if (!ctrl.signal.aborted) setError(describeFailure(e));
     } finally {
@@ -111,6 +113,16 @@ export function InterpretDialog({
             {answer.via === "local" ? "本机模型" : "个人接口"} · {answer.model}
             。模型建议仅供参考，请以实际读数为准。
           </div>
+          <details className="bench-sent">
+            <summary>核对本次发送的 {selected.length} 项读数</summary>
+            <div>{answer.fields}</div>
+          </details>
+          {answer.fields.includes("GiB") &&
+            /\bGB\b|\dGB\b/.test(answer.content) && (
+              <p className="em-note">
+                模型使用了 GB。请核对原始读数中的 GiB，这两个单位不同。
+              </p>
+            )}
           <div className="bench-reply" tabIndex={0}>
             {answer.content}
           </div>

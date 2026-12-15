@@ -8,7 +8,7 @@ import { version } from "../../package.json";
 const digest = z.string().regex(/^[0-9a-f]{64}$/);
 const entry = z.object({
   version: z.literal(version),
-  file: z.string().regex(/^EMIMAP-[\w.-]{1,60}\.(zip|apk)$/),
+  file: z.string().regex(/^(?:EMIMAP|JimiMaster)-[\w.-]{1,60}\.(zip|apk)$/),
   sha256: digest,
   size: z.number().int().positive(),
   certificate: digest.optional(),
@@ -19,14 +19,18 @@ export { version };
 const verified = new Map<string, { stamp: string; digest: Promise<string> }>();
 export async function checkBinary(
   directory: string,
-  target: Target,
+  target: Target | "jimi",
   raw: unknown,
 ): Promise<Release | undefined> {
   const parsed = entry.safeParse(raw);
   if (!parsed.success) return;
   const release = parsed.data;
-  const suffix = target === "windows" ? "windows-x64.zip" : "android.apk";
-  if (release.file !== "EMIMAP-" + version + "-" + suffix) return;
+  const expected = {
+    windows: "EMIMAP-" + version + "-windows-x64.zip",
+    android: "EMIMAP-" + version + "-android.apk",
+    jimi: "JimiMaster-" + version + "-win-x64.zip",
+  };
+  if (release.file !== expected[target]) return;
   if (target === "android" && !release.certificate) return;
   const file = join(directory, release.file);
   try {
@@ -58,6 +62,23 @@ export async function checkBinary(
   } catch {
     verified.delete(file);
     return;
+  }
+}
+
+export async function getJimiRelease() {
+  const base = join(
+    /*turbopackIgnore: true*/ process.cwd(),
+    "public",
+    "downloads",
+  );
+  try {
+    const file = join(base, "jimi-release.json");
+    const manifest = JSON.parse(
+      await readFile(/*turbopackIgnore: true*/ file, "utf8"),
+    );
+    return checkBinary(base, "jimi", manifest);
+  } catch {
+    return undefined;
   }
 }
 

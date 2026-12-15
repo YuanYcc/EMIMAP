@@ -593,3 +593,23 @@
     padding-inline: 10px;
   }
 }
+
+.bench-sent {
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--fg-secondary);
+}
+.bench-sent summary {
+  font-weight: 560;
+  color: var(--accent-primary);
+}
+.bench-sent div {
+  padding: 10px 14px;
+  margin-top: 7px;
+  border-radius: 9px;
+  background: var(--bg-subtle);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 25dvh;
+  overflow: auto;
+}

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Checksum } from "@/components/ui/checksum";
 import {
   ArrowUpRight,
   ArrowDownToLine,
@@ -101,10 +102,7 @@ function Package({
               ? "完整解压到短路径，运行 EMIMAP.exe。启动前请核对下载摘要。"
               : "核对来源和签名后安装。预览签名与正式签名可能不同，请在换包前导出本地记录。"}
           </p>
-          <div className="client-check">
-            <span>SHA-256</span>
-            <code>{release.sha256}</code>
-          </div>
+          <Checksum name={name} value={release.sha256} />
           {release.certificate && (
             <details className="client-cert">
               <summary>查看 APK 证书 SHA-256</summary>

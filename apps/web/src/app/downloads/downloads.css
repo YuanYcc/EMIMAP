@@ -91,15 +91,7 @@
 .client-file p {
   min-height: 3.3em;
 }
-.client-check {
-  border-radius: 9px;
-  background: var(--bg-subtle);
-  padding: 12px 15px;
-}
-.client-check span {
-  font: 600 12px var(--mono);
-}
-.downloads code {
+.downloads details code {
   margin-top: 6px;
   display: block;
   overflow-wrap: anywhere;
