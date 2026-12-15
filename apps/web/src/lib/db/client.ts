@@ -33,17 +33,17 @@ interface GlobalDbHolder {
 
 const globalForDb = globalThis as unknown as GlobalDbHolder;
 
-function resolveMigrationSql(): string {
+function resolveMigrationSql(name: string): string {
   const candidates = [
-    path.resolve(/*turbopackIgnore: true*/ process.cwd(), "drizzle/0000_initial_schema.sql"),
-    path.resolve(/*turbopackIgnore: true*/ process.cwd(), "apps/web/drizzle/0000_initial_schema.sql"),
+    path.resolve(/*turbopackIgnore: true*/ process.cwd(), "drizzle", name),
+    path.resolve(/*turbopackIgnore: true*/ process.cwd(), "apps/web/drizzle", name),
   ];
   for (const filePath of candidates) {
     if (fs.existsSync(/*turbopackIgnore: true*/ filePath)) {
       return fs.readFileSync(/*turbopackIgnore: true*/ filePath, "utf8");
     }
   }
-  throw new Error("未找到 PostgreSQL 初始迁移文件 0000_initial_schema.sql");
+  throw new Error("未找到数据库迁移文件 " + name);
 }
 
 function createDatabaseHandle(): {
@@ -132,7 +132,7 @@ export async function getReadyDb(): Promise<{
   if (!globalForDb.__omnikitDbInitPromise) {
     globalForDb.__omnikitDbInitPromise = (async () => {
       const handle = createDatabaseHandle();
-      const migrationSql = resolveMigrationSql();
+      const migrationSql = ["0000_initial_schema.sql", "0001_news_snapshots.sql"].map(resolveMigrationSql).join("\n");
       await handle.rawExec(migrationSql);
 
       // 单语句同步。未改动的内置条目保留更新时间，避免重启产生 24 次写入。

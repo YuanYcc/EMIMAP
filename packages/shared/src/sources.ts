@@ -1,6 +1,6 @@
 /** 下载时间与上游的观测/发布时间分开。local、reference、unavailable 不生成下载时间。 */
 export type SourceState = "live" | "cache" | "stale" | "local" | "reference" | "unavailable";
-export type SourceIssue = "limited" | "timeout" | "offline" | "invalid" | "disabled" | "empty" | "unavailable";
+export type SourceIssue = "denied" | "limited" | "timeout" | "offline" | "invalid" | "disabled" | "empty" | "unavailable";
 export interface SourceReceipt {
   source: string;
   state: SourceState;
@@ -14,6 +14,6 @@ export const SOURCE_LABELS: Record<SourceState, string> = {
 };
 
 export const SOURCE_ISSUES: Record<SourceIssue, string> = {
-  limited: "请求受限，请稍后重试", timeout: "连接超时", offline: "网络不可用",
+  denied:"密钥无效或未获授权", limited: "请求受限，请稍后重试", timeout: "连接超时", offline: "网络不可用",
   invalid: "响应格式异常", disabled: "未启用联网数据", empty: "未找到匹配项", unavailable: "服务暂不可用",
 };

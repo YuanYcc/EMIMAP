@@ -1,3 +1,5 @@
+import { PersonalSearchSchema } from "./news";
+import type { SourceReceipt } from "./sources";
 import { z } from "zod";
 import { AIProviderIdSchema, type AIProviderId } from "./settings";
 
@@ -40,6 +42,7 @@ export const DiscoverSearchRequestSchema = z.object({
     .max(500, "检索需求不能超过 500 个字符"),
   category: z.enum(DISCOVER_CATEGORIES).default("all"),
   officialOnly: z.boolean().default(false),
+  search: PersonalSearchSchema.optional(),
   conversationHistory: z.array(DiscoverTurnSchema).max(10).optional().default([]),
   provider: AIProviderIdSchema.optional(),
   model: z.string().trim().max(120).optional(),
@@ -78,6 +81,7 @@ export interface DiscoveredResourceItem {
   cautionNotes: string;
   provenance: "web_verified";
   liveVerified: boolean;
+  receipt?: SourceReceipt;
   tags: string[];
 }
 
@@ -100,4 +104,5 @@ export interface DiscoverSearchResponse {
   followUpSuggestions: string[];
   complianceNotice: string;
   generatedAt: string;
+  receipts?: SourceReceipt[];
 }

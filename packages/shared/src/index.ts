@@ -7,3 +7,4 @@ export * from "./ai";
 export * from "./geo";
 export * from "./discover";
 export * from "./sources";
+export * from "./news";

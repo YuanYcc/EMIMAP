@@ -157,3 +157,13 @@ export const benchmarkRuns = pgTable(
     ),
   ]
 );
+
+export const newsSnapshots = pgTable("news_snapshots", {
+  id: varchar("id", { length: 80 }).primaryKey(),
+  source: varchar("source", { length: 120 }).notNull(),
+  sourceUrl: text("source_url").notNull(),
+  entries: jsonb("entries").$type<import("@omnikit/shared").NewsItem[]>().notNull().default([]),
+  fetchedAt: timestamp("fetched_at",{withTimezone:true}),
+  checkedAt: timestamp("checked_at",{withTimezone:true}).defaultNow().notNull(),
+  lastIssue: varchar("last_issue",{length:40}).$type<import("@omnikit/shared").SourceIssue>(),
+});

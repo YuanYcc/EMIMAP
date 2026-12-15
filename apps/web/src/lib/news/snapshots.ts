@@ -1,0 +1,166 @@
+import { inArray, notInArray, lt, and } from "drizzle-orm";
+import type { NewsItem, SourceIssue, SourceReceipt } from "@omnikit/shared";
+import { getReadyDb } from "@/lib/db/client";
+import { newsSnapshots } from "@/lib/db/schema";
+import { getCacheStore } from "@/lib/cache/store";
+import { readPublic } from "@/lib/sources/public-json";
+import { parseCalendar, parseChineseCalendar, parseFeed } from "./articles";
+
+export const DAY = 86_400_000;
+export function refreshDays() {
+  const n = Number(process.env.NEWS_REFRESH_DAYS);
+  return Number.isInteger(n) && n >= 1 && n <= 14 ? n : 3;
+}
+
+interface Feed {
+  id: string; source: string; url: string;
+  parse: (data: string) => NewsItem[];
+}
+export function feeds(now = new Date()): Feed[] {
+  const list: Feed[] = [];
+  for (let i = 0; i < 4; i++) {
+    const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+    const dateKey = month.toISOString().slice(0,7);
+    const year = month.getUTCFullYear(), num = month.getUTCMonth() + 1;
+    const name = month.toLocaleString("en-US",{ timeZone:"UTC",month:"long" });
+    const en = "https://en.wikipedia.org/wiki/Portal:Current_events/" + name + "_" + year;
+    const zh = "https://zh.wikipedia.org/zh-hans/" + encodeURIComponent(year + "年" + num + "月");
+    list.push({id:"v2-calendar-en-" + dateKey, source:"Wikipedia 时事索引 · " + dateKey, url:en, parse: html=>parseCalendar(html,en)});
+    list.push({id:"v2-calendar-zh-" + dateKey, source:"中文时事索引 · " + dateKey, url:zh, parse: html=>parseChineseCalendar(html,zh,year,num)});
+  }
+  list.push({id:"v2-un-zh",source:"联合国新闻",url:"https://news.un.org/feed/subscribe/zh/news/all/rss.xml",
+    parse: xml=>parseFeed(xml,"联合国新闻","news.un.org")});
+  list.push({id:"v2-gv",source:"Global Voices",url:"https://globalvoices.org/feed/",
+    parse: xml=>parseFeed(xml,"Global Voices","globalvoices.org")});
+  return list;
+}
+
+type Row = typeof newsSnapshots.$inferSelect;
+const readRows = async (sources:Feed[]) => {
+  const {db} = await getReadyDb();
+  return db.select().from(newsSnapshots).where(inArray(newsSnapshots.id,sources.map(s=>s.id)));
+};
+export function nextUpdate(row: Pick<Row, "checkedAt" | "fetchedAt" | "lastIssue">) {
+  return row.lastIssue || !row.fetchedAt
+    ? row.checkedAt.getTime() + 30*60000
+    : row.fetchedAt.getTime() + refreshDays()*DAY;
+}
+
+export async function updateFeed(feed: Feed, get: typeof readPublic = readPublic) {
+  const { db } = await getReadyDb();
+  let entries: NewsItem[] = [];
+  let issue: SourceIssue | null = null;
+  try {
+    const response = await get(feed.url, {
+      "User-Agent": "EMIMAP/0.4 (+https://github.com/YuanYcc/EMIMAP)",
+      Accept: "text/html,application/rss+xml,application/xml;q=0.9",
+    }, 8000);
+    if ([429,403].includes(response.status)) issue="limited";
+    else if (response.status !== 200) issue="unavailable";
+    else if (!/html|xml/i.test(response.contentType)) issue="invalid";
+    else {
+      try { entries=feed.parse(response.body); } catch { issue="invalid"; }
+      if (!entries.length) issue ??= "empty";
+    }
+  } catch (error) {
+    issue = error instanceof Error && /Timeout/.test(error.name) ? "timeout" : "offline";
+  }
+  const checkedAt = new Date();
+  const state = {source:feed.source, sourceUrl:feed.url, checkedAt, lastIssue:issue};
+  // 一次 UPSERT 原子切换快照。解析失败、空页和超时均不能覆盖上次成功数据。
+  const values = issue ? state : { ...state, entries, fetchedAt:checkedAt };
+  await db.insert(newsSnapshots).values({ id:feed.id,...values })
+    .onConflictDoUpdate({target:newsSnapshots.id, set:values});
+  return !issue;
+}
+
+const globals = globalThis as typeof globalThis & {
+  __emimapNewsJob?: Promise<Set<string>>;
+  __emimapNewsTimer?: NodeJS.Timeout;
+};
+export async function syncNews(force = false) {
+  if (globals.__emimapNewsJob) return globals.__emimapNewsJob;
+  const job = (async () => {
+    const fresh = new Set<string>();
+    if (process.env.PUBLIC_DATA_OFFLINE === "1") return fresh;
+    const sources = feeds();
+    const records = new Map((await readRows(sources)).map(r => [r.id,r]));
+    const due = sources.filter(feed => {
+      const row = records.get(feed.id);
+      return force || !row || Date.now() >= nextUpdate(row);
+    });
+    if (!due.length) return fresh;
+    // 同进程共享 Promise，多实例由 Redis 协调。主动刷新也有独立频率上限。
+    if (!(await getCacheStore().checkRateLimit("news:sync",1,55)).allowed) return fresh;
+    for (let index = 0; index < due.length; index += 2) {
+      await Promise.allSettled(due.slice(index,index+2).map(async feed => {
+        if (await updateFeed(feed)) fresh.add(feed.id);
+      }));
+    }
+    if (fresh.size) {
+      const {db} = await getReadyDb();
+      await db.delete(newsSnapshots).where(and(notInArray(newsSnapshots.id, sources.map(f => f.id)),
+        lt(newsSnapshots.checkedAt,new Date(Date.now()-120*DAY))));
+    }
+    return fresh;
+  })().finally(()=> { globals.__emimapNewsJob = undefined; });
+  globals.__emimapNewsJob = job;
+  return job;
+}
+
+function asReceipt(row:Row, live = false): SourceReceipt {
+  const stale = row.lastIssue || nextUpdate(row) <= Date.now();
+  return {
+    source:row.source, state:!row.fetchedAt ? "unavailable" : stale ? "stale" : live ? "live" : "cache",
+    fetchedAt:row.fetchedAt?.toISOString(),
+    expiresAt:row.fetchedAt ? new Date(row.fetchedAt.getTime()+refreshDays()*DAY).toISOString() : undefined,
+    issue:row.lastIssue ?? undefined,
+  };
+}
+export async function newsStatus() {
+  const records = await readRows(feeds());
+  return {
+    intervalDays:refreshDays(), auto:process.env.NEWS_AUTO_REFRESH === "1",
+    offline:process.env.PUBLIC_DATA_OFFLINE === "1", updating:!!globals.__emimapNewsJob,
+    feeds: records.map(row => ({
+      ...asReceipt(row), count:row.entries.length, checkedAt:row.checkedAt.toISOString(),
+      nextUpdate:new Date(nextUpdate(row)).toISOString(), url:row.sourceUrl,
+    })).sort((a,b)=>a.source.localeCompare(b.source,"zh")),
+  };
+}
+
+export async function readArticles(range:number) {
+  const sources = feeds();
+  const selected = sources.filter(f => !f.id.startsWith("v2-calendar-") ||
+    f.id.slice(-7) >= new Date(Date.now()-range*DAY).toISOString().slice(0,7));
+  let rows = await readRows(selected);
+  const due = rows.length < selected.length || rows.some(r=>Date.now()>=nextUpdate(r));
+  const fresh = new Set<string>();
+  if (due && process.env.PUBLIC_DATA_OFFLINE !== "1") {
+    const job = syncNews().catch(()=>new Set<string>());
+    // 有旧数据时立即展示并在后台更新。首次请求允许有限等待。
+    if (!rows.some(r => r.fetchedAt)) {
+      let timer: NodeJS.Timeout | undefined;
+      const completed = await Promise.race([job, new Promise<Set<string>>(resolve=>{
+        timer = setTimeout(()=>resolve(new Set()), 13500);
+      })]).finally(()=>clearTimeout(timer));
+      completed.forEach(id=>fresh.add(id));
+      rows = await readRows(selected);
+    }
+  }
+  const byId=new Map(rows.map(row=>[row.id,row]));
+  const receipts = selected.map<SourceReceipt>(f=>{
+    const row = byId.get(f.id);
+    return row ? asReceipt(row, fresh.has(f.id)) : {source:f.source, state:"unavailable",
+      issue:process.env.PUBLIC_DATA_OFFLINE==="1"?"disabled":"unavailable"};
+  });
+  return {items:rows.flatMap(row=>row.entries), receipts};
+}
+
+export function startNewsUpdates() {
+  if (globals.__emimapNewsTimer) return;
+  const refresh = () => { void syncNews().catch(()=>console.warn("[EMIMAP] 新闻索引暂时无法更新")); };
+  refresh();
+  globals.__emimapNewsTimer = setInterval(refresh, 15 * 60_000);
+  globals.__emimapNewsTimer.unref();
+}

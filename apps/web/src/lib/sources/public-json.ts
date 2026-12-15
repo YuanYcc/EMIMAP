@@ -33,18 +33,18 @@ export function sourceEvents() {
 }
 
 const proxiedHosts = new Set(["api.open-meteo.com", "api.github.com", "registry.npmjs.org",
-  "store.steampowered.com", "en.wikipedia.org", "nominatim.openstreetmap.org"]);
+  "store.steampowered.com", "en.wikipedia.org", "zh.wikipedia.org", "globalvoices.org", "news.un.org", "nominatim.openstreetmap.org"]);
 
 // 仅固定、不带凭据的公共数据源可选择遵循 Node 的企业网络代理。
 // 模型、用户提供的 URL 和管理员配置的其他域名始终使用原有的地址固定传输。
-async function readPublic(url: string, headers: Record<string, string>): Promise<SafeHttpsResponse> {
+export async function readPublic(url: string, headers: Record<string, string>, timeoutMs = 3800): Promise<SafeHttpsResponse> {
   const target = new URL(url);
   if (target.protocol !== "https:" || target.username || target.password) throw new Error("invalid source");
   if (process.env.PUBLIC_DATA_USE_ENV_PROXY !== "1" || !proxiedHosts.has(target.host)) {
-    return upstreamTransport.httpsGet(url, { headers, timeoutMs: 3800 });
+    return upstreamTransport.httpsGet(url, { headers, timeoutMs });
   }
   const response = await fetch(url, {
-    headers, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(3800), credentials: "omit",
+    headers, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(timeoutMs), credentials: "omit",
   });
   const body = await readLimitedText(response, 2 * 1024 * 1024);
   return { status: response.status, contentType: response.headers.get("content-type") || "", body };
