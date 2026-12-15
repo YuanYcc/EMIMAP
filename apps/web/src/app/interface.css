@@ -1031,3 +1031,28 @@ dialog.em-form-dialog {
     font-size: 16px;
   }
 }
+.admin-login {
+  max-width: 418px;
+  margin: clamp(25px, 8vh, 120px) auto;
+  display: grid;
+  gap: 14px;
+  padding: clamp(24px, 2.5vw, 38px);
+}
+.admin-login > svg {
+  color: var(--accent-primary);
+}
+.admin-login h1 {
+  font-size: 25px;
+  font-weight: 650;
+}
+.admin-login form {
+  margin: 8px 0;
+  display: grid;
+  gap: 16px;
+}
+.admin-login .em-control {
+  font-size: 16px;
+}
+.admin-login form button {
+  min-height: 42px;
+}

@@ -1,18 +1,73 @@
 import { redirect } from "next/navigation";
+import { ShieldCheck, ArrowRight } from "lucide-react";
 import { isAdmin } from "@/lib/admin/session";
 import { login } from "./actions";
-
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+import Link from "next/link";
+export const metadata = {
+  title: "管理登录",
+  robots: { index: false, follow: false },
+};
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
   if (await isAdmin()) redirect("/admin");
   const { error } = await searchParams;
-  return <section className="account-panel">
-    <h1 className="workspace-title">账号登录</h1>
-    <p className="workspace-description">使用管理员账号登录完整服务。</p>
-    <form action={login}>
-      <label>账号<input name="username" autoComplete="username" required /></label>
-      <label>密码<input name="password" type="password" autoComplete="current-password" required /></label>
-      {error && <p role="alert">登录未成功，请检查凭据或稍后重试。</p>}
-      <button type="submit">登录</button>
-    </form>
-  </section>;
+  const configured = (process.env.ADMIN_PASSWORD?.length ?? 0) >= 16;
+  return (
+    <div className="workspace-frame">
+      <section className="admin-login em-panel">
+        <ShieldCheck size={32} />
+        <h1>管理登录</h1>
+        <p className="em-note">
+          登录后可管理新闻索引并查看 OrbitRun 与服务监控。
+        </p>
+        {!configured && (
+          <p className="em-info">
+            管理员登录尚未启用。可由部署者在运行环境设置管理员密码。
+          </p>
+        )}
+        <form action={login}>
+          <label className="em-label">
+            账号
+            <input
+              name="username"
+              className="em-control"
+              autoComplete="username"
+              maxLength={64}
+              required
+            />
+          </label>
+          <label className="em-label">
+            密码
+            <input
+              name="password"
+              className="em-control"
+              type="password"
+              autoComplete="current-password"
+              required
+              maxLength={1024}
+            />
+          </label>
+          {error && (
+            <p className="em-alert" role="alert">
+              登录未成功，请检查凭据或稍后重试。
+            </p>
+          )}
+          <button
+            className="em-btn em-primary"
+            disabled={!configured}
+            type="submit"
+          >
+            登录
+            <ArrowRight />
+          </button>
+        </form>
+        <Link href="/console" className="em-link">
+          返回项目任务
+        </Link>
+      </section>
+    </div>
+  );
 }
