@@ -28,7 +28,10 @@ export interface PlatformModuleMeta {
     | "Smartphone"
     | "Cable";
   executionBoundary:
-    "Web 全功能" | "Web + 本地客户端协同" | "Windows 原生端核心";
+    | "Web 全功能"
+    | "Web + 本地客户端协同"
+    | "Windows 原生端核心"
+    | "连接引导与可选预检";
   summary: string;
   webCapabilities: string[];
   nativeCapabilities: string[];
