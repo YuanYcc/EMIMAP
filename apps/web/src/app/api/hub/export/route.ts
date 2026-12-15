@@ -3,7 +3,11 @@ import { readJsonBody } from "@/lib/http/api-response";
 import { NextRequest } from "next/server";
 import { ImportCustomSitesSchema } from "@omnikit/shared";
 import { importCustomSites, listHubSites } from "@/lib/hub/service";
-import { apiError, apiOk, handleUnexpectedApiError } from "@/lib/http/api-response";
+import {
+  apiError,
+  apiOk,
+  handleUnexpectedApiError,
+} from "@/lib/http/api-response";
 import {
   buildClientCookieHeader,
   resolveClientWorkspaceId,
@@ -28,6 +32,10 @@ export async function GET() {
 
     return apiOk(
       {
+        version: 2,
+        favoriteUrls: items
+          .filter((site) => site.isFavorite)
+          .map((site) => site.url),
         exportedAt: new Date().toISOString(),
         count: customSites.length,
         sites: customSites,
@@ -37,7 +45,7 @@ export async function GET() {
         headers: isNewCookie
           ? { "Set-Cookie": buildClientCookieHeader(clientId) }
           : undefined,
-      }
+      },
     );
   } catch (err) {
     return handleUnexpectedApiError(err, startedAt);
@@ -48,10 +56,29 @@ export async function POST(req: NextRequest) {
   const startedAt = Date.now();
   try {
     const { clientId, isNewCookie } = await resolveClientWorkspaceId();
-    if (!(await getCacheStore().checkRateLimit("hub:import:" + clientId,4,60)).allowed) return apiError("RATE_LIMITED","导入过于频繁，请稍后重试",{status:429});
+    if (
+      !(await getCacheStore().checkRateLimit("hub:import:" + clientId, 30, 60))
+        .allowed
+    )
+      return apiError("RATE_LIMITED", "导入过于频繁，请稍后重试", {
+        status: 429,
+      });
     const body = await readJsonBody(req, 512 * 1024);
     const parsed = ImportCustomSitesSchema.parse(body);
-    const summary = await importCustomSites(clientId, parsed.sites);
+    if (
+      (parsed.sites.length > 1 || parsed.favoriteUrls?.length) &&
+      !(await getCacheStore().checkRateLimit("hub:bulk:" + clientId, 4, 60))
+        .allowed
+    ) {
+      return apiError("RATE_LIMITED", "批量导入过于频繁，请稍后重试", {
+        status: 429,
+      });
+    }
+    const summary = await importCustomSites(
+      clientId,
+      parsed.sites,
+      parsed.favoriteUrls,
+    );
 
     return apiOk(summary, {
       startedAt,

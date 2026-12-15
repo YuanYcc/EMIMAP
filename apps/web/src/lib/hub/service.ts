@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, or } from "drizzle-orm";
+import { and, asc, desc, eq, or, sql } from "drizzle-orm";
 import type {
   CreateCustomSiteInput,
   HubListResponse,
@@ -27,7 +27,7 @@ export interface HubQueryFilter {
  * 收藏项自动置顶排列，其次按 sortOrder 与创建时间排序。
  */
 export async function listHubSites(
-  filter: HubQueryFilter
+  filter: HubQueryFilter,
 ): Promise<HubListResponse> {
   const { db } = await getReadyDb();
 
@@ -38,8 +38,8 @@ export async function listHubSites(
       .where(
         or(
           eq(siteBookmarks.ownerClientId, "system"),
-          eq(siteBookmarks.ownerClientId, filter.clientId)
-        )
+          eq(siteBookmarks.ownerClientId, filter.clientId),
+        ),
       )
       .orderBy(asc(siteBookmarks.sortOrder), desc(siteBookmarks.createdAt)),
     db
@@ -123,7 +123,7 @@ export async function listHubSites(
  */
 export async function createCustomSite(
   clientId: string,
-  input: CreateCustomSiteInput
+  input: CreateCustomSiteInput,
 ): Promise<HubSiteItem> {
   const { db } = await getReadyDb();
   const normalizedUrl = normalizeExternalHttpUrl(input.url);
@@ -172,7 +172,7 @@ export async function createCustomSite(
 export class HubServiceError extends Error {
   constructor(
     public readonly code: "NOT_FOUND" | "FORBIDDEN_OPERATION",
-    message: string
+    message: string,
   ) {
     super(message);
   }
@@ -185,7 +185,7 @@ export class HubServiceError extends Error {
 export async function updateSiteForClient(
   clientId: string,
   siteId: string,
-  patch: UpdateSitePatchInput
+  patch: UpdateSitePatchInput,
 ): Promise<HubSiteItem> {
   const { db } = await getReadyDb();
 
@@ -197,9 +197,9 @@ export async function updateSiteForClient(
         eq(siteBookmarks.id, siteId),
         or(
           eq(siteBookmarks.ownerClientId, "system"),
-          eq(siteBookmarks.ownerClientId, clientId)
-        )
-      )
+          eq(siteBookmarks.ownerClientId, clientId),
+        ),
+      ),
     );
 
   if (!target) {
@@ -213,10 +213,13 @@ export async function updateSiteForClient(
     patch.description !== undefined ||
     patch.tags !== undefined;
 
-  if (wantsMetadataEdit && (target.isBuiltin || target.ownerClientId !== clientId)) {
+  if (
+    wantsMetadataEdit &&
+    (target.isBuiltin || target.ownerClientId !== clientId)
+  ) {
     throw new HubServiceError(
       "FORBIDDEN_OPERATION",
-      "系统预置官方站点不允许修改基础信息，仅支持收藏操作"
+      "系统预置官方站点不允许修改基础信息，仅支持收藏操作",
     );
   }
 
@@ -232,7 +235,9 @@ export async function updateSiteForClient(
       .update(siteBookmarks)
       .set({
         ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
-        ...(patch.url !== undefined ? { url: nextUrl, domain: nextDomain } : {}),
+        ...(patch.url !== undefined
+          ? { url: nextUrl, domain: nextDomain }
+          : {}),
         ...(patch.category !== undefined ? { category: patch.category } : {}),
         ...(patch.description !== undefined
           ? { description: patch.description.trim() }
@@ -240,12 +245,16 @@ export async function updateSiteForClient(
         ...(patch.tags !== undefined ? { tags: patch.tags } : {}),
         updatedAt: new Date(),
       })
-      .where(eq(siteBookmarks.id, siteId))
+      .where(
+        and(
+          eq(siteBookmarks.id, siteId),
+          eq(siteBookmarks.ownerClientId, clientId),
+        ),
+      )
       .returning();
 
-    if (updated) {
-      currentRecord = updated;
-    }
+    if (!updated) throw new HubServiceError("NOT_FOUND", "网址已被删除");
+    currentRecord = updated;
   }
 
   if (patch.isFavorite !== undefined) {
@@ -260,8 +269,8 @@ export async function updateSiteForClient(
         .where(
           and(
             eq(siteFavorites.clientId, clientId),
-            eq(siteFavorites.siteId, siteId)
-          )
+            eq(siteFavorites.siteId, siteId),
+          ),
         );
     }
   }
@@ -272,8 +281,8 @@ export async function updateSiteForClient(
     .where(
       and(
         eq(siteFavorites.clientId, clientId),
-        eq(siteFavorites.siteId, siteId)
-      )
+        eq(siteFavorites.siteId, siteId),
+      ),
     );
 
   return {
@@ -298,14 +307,22 @@ export async function updateSiteForClient(
  */
 export async function deleteCustomSite(
   clientId: string,
-  siteId: string
+  siteId: string,
 ): Promise<{ deletedId: string }> {
   const { db } = await getReadyDb();
 
   const [target] = await db
     .select()
     .from(siteBookmarks)
-    .where(and(eq(siteBookmarks.id, siteId),or(eq(siteBookmarks.ownerClientId,clientId),eq(siteBookmarks.ownerClientId,"system"))));
+    .where(
+      and(
+        eq(siteBookmarks.id, siteId),
+        or(
+          eq(siteBookmarks.ownerClientId, clientId),
+          eq(siteBookmarks.ownerClientId, "system"),
+        ),
+      ),
+    );
 
   if (!target) {
     throw new HubServiceError("NOT_FOUND", "目标网站条目不存在");
@@ -313,11 +330,18 @@ export async function deleteCustomSite(
   if (target.isBuiltin || target.ownerClientId !== clientId) {
     throw new HubServiceError(
       "FORBIDDEN_OPERATION",
-      "系统预置官方站点受保护，不可删除"
+      "系统预置官方站点受保护，不可删除",
     );
   }
 
-  await db.delete(siteBookmarks).where(and(eq(siteBookmarks.id, siteId),eq(siteBookmarks.ownerClientId, clientId)));
+  await db
+    .delete(siteBookmarks)
+    .where(
+      and(
+        eq(siteBookmarks.id, siteId),
+        eq(siteBookmarks.ownerClientId, clientId),
+      ),
+    );
   return { deletedId: siteId };
 }
 
@@ -326,24 +350,76 @@ export async function deleteCustomSite(
  */
 export async function importCustomSites(
   clientId: string,
-  items: CreateCustomSiteInput[]
-): Promise<{ importedCount: number; skippedCount: number }> {
+  items: CreateCustomSiteInput[],
+  favoriteUrls: string[] = [],
+): Promise<{
+  importedCount: number;
+  skippedCount: number;
+  restoredFavorites?: number;
+}> {
   const { db } = await getReadyDb();
   // 先完成全部规范化，再一次性写入。保留路径及查询参数的大小写。
-  const normalized = items.map(item => ({...item, url: normalizeExternalHttpUrl(item.url)}));
-  return db.transaction(async tx => {
-    const existing = await tx.select({url:siteBookmarks.url}).from(siteBookmarks)
-      .where(eq(siteBookmarks.ownerClientId,clientId));
-    const seen = new Set(existing.map(e=>e.url));
-    const inserts = normalized.flatMap(item => {
+  const normalized = items.map((item) => ({
+    ...item,
+    url: normalizeExternalHttpUrl(item.url),
+  }));
+  return db.transaction(async (tx) => {
+    // 同一工作区内的并发导入串行去重，避免两个标签页同时写入相同链接。
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${"hub:import:" + clientId}))`,
+    );
+    const existing = await tx
+      .select({ id: siteBookmarks.id, url: siteBookmarks.url })
+      .from(siteBookmarks)
+      .where(
+        or(
+          eq(siteBookmarks.ownerClientId, clientId),
+          eq(siteBookmarks.ownerClientId, "system"),
+        ),
+      );
+    const seen = new Set(existing.map((e) => normalizeExternalHttpUrl(e.url)));
+    const inserts = normalized.flatMap((item) => {
       if (seen.has(item.url)) return [];
       seen.add(item.url);
-      return [{ ...item, name:item.name.trim(), description:item.description.trim(),
-        ownerClientId:clientId, slug:buildCustomSiteSlug(item.name), domain:extractDomain(item.url),
-        isOfficial:false, isBuiltin:false, verifiedNote:"用户导入", sortOrder:50,
-      }];
+      return [
+        {
+          ...item,
+          name: item.name.trim(),
+          description: item.description.trim(),
+          ownerClientId: clientId,
+          slug: buildCustomSiteSlug(item.name),
+          domain: extractDomain(item.url),
+          isOfficial: false,
+          isBuiltin: false,
+          verifiedNote: "用户导入",
+          sortOrder: 50,
+        },
+      ];
     });
-    if (inserts.length) await tx.insert(siteBookmarks).values(inserts);
-    return {importedCount:inserts.length,skippedCount:items.length-inserts.length};
+    const created = inserts.length
+      ? await tx
+          .insert(siteBookmarks)
+          .values(inserts)
+          .returning({ id: siteBookmarks.id, url: siteBookmarks.url })
+      : [];
+    const counts = {
+      importedCount: inserts.length,
+      skippedCount: items.length - inserts.length,
+    };
+    if (!favoriteUrls.length) return counts;
+    const favorites = new Set(
+      favoriteUrls.map((url) => normalizeExternalHttpUrl(url)),
+    );
+    const rows = [...existing, ...created]
+      .filter((row) => favorites.has(normalizeExternalHttpUrl(row.url)))
+      .map((row) => ({ clientId, siteId: row.id }));
+    const restored = rows.length
+      ? await tx
+          .insert(siteFavorites)
+          .values(rows)
+          .onConflictDoNothing()
+          .returning({ id: siteFavorites.siteId })
+      : [];
+    return { ...counts, restoredFavorites: restored.length };
   });
 }

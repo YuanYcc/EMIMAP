@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { HubWorkspace } from "@/components/hub/hub-workspace";
+import { BUILTIN_SITE_SEEDS } from "@/lib/db/seed-sites";
 import { listHubSites } from "@/lib/hub/service";
 import { resolveClientWorkspaceId } from "@/lib/session/client-id";
 
@@ -13,7 +14,31 @@ export const dynamic = "force-dynamic";
 
 export default async function HubPage() {
   const { clientId } = await resolveClientWorkspaceId();
-  const initialData = await listHubSites({ clientId });
-
-  return <HubWorkspace initialData={initialData} />;
+  try {
+    const initialData = await listHubSites({ clientId });
+    return <HubWorkspace initialData={initialData} />;
+  } catch {
+    const items = BUILTIN_SITE_SEEDS.map((s) => ({
+      ...s,
+      id: s.slug,
+      domain: new URL(s.url).hostname,
+      isBuiltin: true,
+      isFavorite: false,
+      createdAt: "",
+    }));
+    return (
+      <HubWorkspace
+        offline
+        initialData={{
+          items,
+          stats: {
+            totalCount: items.length,
+            builtinCount: items.length,
+            customCount: 0,
+            favoriteCount: 0,
+          },
+        }}
+      />
+    );
+  }
 }

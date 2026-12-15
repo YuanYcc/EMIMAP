@@ -36,14 +36,21 @@ export const SafeHttpUrlSchema = z
     (val) => {
       try {
         const parsed = new URL(val);
-        return (parsed.protocol === "http:" || parsed.protocol === "https:") &&
-          !parsed.username && !parsed.password && parsed.hostname.length <= 160 &&
-          parsed.href.length <= 512;
+        return (
+          (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+          !parsed.username &&
+          !parsed.password &&
+          parsed.hostname.length <= 160 &&
+          parsed.href.length <= 512
+        );
       } catch {
         return false;
       }
     },
-    { message: "请使用不含账号密码的 HTTP 或 HTTPS 网址，编码后不超过 512 个字符" }
+    {
+      message:
+        "请使用不含账号密码的 HTTP 或 HTTPS 网址，编码后不超过 512 个字符",
+    },
   );
 
 export const CreateCustomSiteSchema = z.object({
@@ -74,12 +81,17 @@ export const UpdateSitePatchSchema = z.object({
   isFavorite: z.boolean().optional(),
 });
 
-export const ImportCustomSitesSchema = z.object({
-  sites: z
-    .array(CreateCustomSiteSchema)
-    .min(1, "导入列表不能为空")
-    .max(100, "单次最多导入 100 条自定义网址"),
-});
+export const ImportCustomSitesSchema = z
+  .object({
+    sites: z
+      .array(CreateCustomSiteSchema)
+      .max(100, "单次最多导入 100 条自定义网址"),
+    favoriteUrls: z.array(SafeHttpUrlSchema).max(200).optional(),
+  })
+  .refine(
+    (bundle) => bundle.sites.length || bundle.favoriteUrls?.length,
+    "导入列表不能为空",
+  );
 
 export type CreateCustomSiteInput = z.infer<typeof CreateCustomSiteSchema>;
 export type UpdateSitePatchInput = z.infer<typeof UpdateSitePatchSchema>;

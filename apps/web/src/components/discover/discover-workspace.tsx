@@ -1,56 +1,66 @@
 "use client";
-
-import React, { useState } from "react";
+import Link from "next/link";
+import { useState, useRef, useEffect } from "react";
 import {
-  AlertTriangle,
   ArrowUpRight,
+  ArrowRight,
+  Check,
+  Globe2,
   CheckCircle2,
-  Clock,
-  Download,
   FileJson,
   FileText,
   Loader2,
   RotateCcw,
   Search,
-  ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  BookmarkPlus,
+  X,
+  Info,
 } from "lucide-react";
 import {
   DISCOVER_CATEGORIES,
   DISCOVER_CATEGORY_LABELS,
   resolveClientAIRequestParams,
+  personalSearchSettings,
+  SOURCE_LABELS,
   type DiscoverCategory,
   type DiscoverSearchResponse,
   type DiscoverTurn,
+  type DiscoveredResourceItem,
+  type SiteCategory,
 } from "@omnikit/shared";
-import { ProvenanceBadge } from "@/components/ui/provenance-badge";
+import { SiteBrandMark } from "@/components/ui/site-brand-mark";
+import { SourceReceipts } from "@/components/ui/source-receipts";
 import {
-  resolveSiteBrandAppearance,
-  BrandCardBackdrop,
-  SiteBrandMark,
-} from "@/components/ui/site-brand-mark";
+  requestData,
+  RequestFailure,
+  describeFailure,
+  dateUTC,
+  downloadText,
+} from "@/lib/client/api";
 import { useAppUI } from "@/components/providers/app-providers";
+import "./discover.css";
 
 const QUICK_DISCOVER_PROMPTS = [
   {
-    label: "Cyberpunk 2077 正版与无加密渠道",
+    label: "Cyberpunk 2077",
     query: "Cyberpunk 2077 官方正版购买渠道与 DRM-Free 离线安装包",
     category: "game" as DiscoverCategory,
   },
   {
-    label: "Android 免 Root 开源投屏 scrcpy",
+    label: "scrcpy 投屏",
     query: "免 Root 高帧率 Android 屏幕投屏控制开源工具 scrcpy",
     category: "open_source" as DiscoverCategory,
   },
   {
-    label: "Rust 跨平台客户端框架 Tauri",
+    label: "Tauri v2",
     query: "Rust 轻量跨平台桌面应用框架 Tauri v2 与官方文档",
     category: "all" as DiscoverCategory,
   },
   {
-    label: "开源大模型权重与安全格式",
+    label: "开源模型",
     query: "Hugging Face 开源大模型权重下载与 OpenAI / Gemini 官方 API",
     category: "ai_model" as DiscoverCategory,
   },
@@ -63,648 +73,561 @@ export function DiscoverWorkspace({
 }) {
   const { aiSettings, setAiDrawerOpen } = useAppUI();
 
-  const [query, setQuery] = useState("Cyberpunk 2077 官方正版购买渠道");
+  const [query, setQuery] = useState(initialResult.query);
   const [category, setCategory] = useState<DiscoverCategory>("all");
   const [officialOnly, setOfficialOnly] = useState(false);
   const [turns, setTurns] = useState<DiscoverTurn[]>([]);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<DiscoverSearchResponse>(initialResult);
-  const [complianceError, setComplianceError] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [blocked, setBlocked] = useState(false);
+  const [context, setContext] = useState(false);
+  const [example, setExample] = useState(true);
+  const [scope, setScope] = useState<DiscoverCategory>("all");
+  const request = useRef<AbortController | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const search = personalSearchSettings(aiSettings);
+  const items = result.items.filter((row) => !officialOnly || row.isOfficial);
+  useEffect(() => () => request.current?.abort(), []);
 
-  const executeDiscovery = async (opts?: {
-    overrideQuery?: string;
-    overrideCategory?: DiscoverCategory;
-    overrideOfficialOnly?: boolean;
-    resetTurns?: boolean;
-  }) => {
-    const q = (opts?.overrideQuery ?? query).trim();
-    if (q.length < 2) return;
-    const cat = opts?.overrideCategory ?? category;
-    const offOnly = opts?.overrideOfficialOnly ?? officialOnly;
-    const historyToSend = opts?.resetTurns ? [] : turns;
-
+  async function executeDiscovery() {
+    const q = query.trim();
+    if (q.length < 2 || loading) return;
+    const ctrl = new AbortController();
+    request.current = ctrl;
     setLoading(true);
-    setComplianceError(null);
-
+    setError("");
+    setBlocked(false);
+    const history = context ? turns : [];
     try {
-      const aiReq = resolveClientAIRequestParams(aiSettings);
-      const res = await fetch("/api/discover/search", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          query: q,
-          category: cat,
-          officialOnly: offOnly,
-          conversationHistory: historyToSend,
-          ...aiReq,
-        }),
-      });
-      const payload = await res.json();
-      if (!payload.ok) {
-        setComplianceError(
-          payload.error?.message || "资源检索请求未通过校验"
+      const data = await requestData<DiscoverSearchResponse>(
+        "/api/discover/search",
+        {
+          signal: ctrl.signal,
+          timeout: 65000,
+          body: {
+            query: q,
+            category,
+            officialOnly: false,
+            conversationHistory: history,
+            ...resolveClientAIRequestParams(aiSettings),
+            search,
+          },
+        },
+      );
+      if (ctrl.signal.aborted) return;
+      setResult(data);
+      setExample(false);
+      setScope(category);
+      setTurns(
+        [
+          ...history,
+          { role: "user" as const, content: q },
+          { role: "assistant" as const, content: data.intentSummary },
+        ].slice(-8),
+      );
+    } catch (e) {
+      if (ctrl.signal.aborted) return;
+      setError(describeFailure(e));
+      setBlocked(
+        e instanceof RequestFailure &&
+          e.status === 403 &&
+          /合规|安全边界拦截/.test(e.message),
+      );
+    } finally {
+      if (!ctrl.signal.aborted) setLoading(false);
+    }
+  }
+  function suggest(text: string, cat: DiscoverCategory, follow = false) {
+    setContext(follow);
+    setQuery(text.slice(0, 500));
+    setCategory(cat);
+    setError("");
+    input.current?.focus();
+    input.current?.select();
+  }
+  function clear() {
+    request.current?.abort();
+    setLoading(false);
+    setQuery("");
+    setTurns([]);
+    setContext(false);
+    setOfficialOnly(false);
+    setError("");
+    setBlocked(false);
+    setCategory("all");
+    setResult(initialResult);
+    setExample(true);
+    setScope("all");
+    input.current?.focus();
+  }
+  function exportReport(markdown: boolean) {
+    try {
+      const filtered = officialOnly
+        ? { ...result, items, aiSynthesis: undefined, filteredToOfficial: true }
+        : result;
+      const filename = "EMIMAP-resources-" + result.generatedAt.slice(0, 10);
+      if (!markdown) {
+        downloadText(
+          filename + ".json",
+          JSON.stringify(filtered, null, 2),
+          "application/json",
         );
         return;
       }
-
-      const data = payload.data as DiscoverSearchResponse;
-      setResult(data);
-      setTurns((prev) => {
-        const base = opts?.resetTurns ? [] : prev;
-        return [
-          ...base,
-          { role: "user" as const, content: q },
-          {
-            role: "assistant" as const,
-            content: `命中 ${data.items.length} 条核验资源（${data.intentSummary}）`,
-          },
-        ].slice(-8);
-      });
-    } catch {
-      setComplianceError("网络请求异常，请稍后重试");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    void executeDiscovery();
-  };
-
-  const triggerDownload = (filename: string, mime: string, content: string) => {
-    try {
-      const blob = new Blob([content], { type: mime });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch {}
-  };
-
-  const handleExportJson = () => {
-    triggerDownload(
-      `omnikit-discover-${new Date().toISOString().slice(0, 10)}.json`,
-      "application/json",
-      JSON.stringify(result, null, 2)
-    );
-  };
-
-  const handleExportMarkdown = () => {
-    const lines = [
-      `# OmniKit AI 资源检索与可信度核验清单`,
-      "",
-      `- **检索需求**：${result.query}`,
-      `- **识别类型**：${result.intentSummary}`,
-      `- **生成时间**：${result.generatedAt}`,
-      "",
-      `## AI 选型综述`,
-      result.aiSynthesis.content,
-      "",
-      `## 已核验资源列表 (${result.items.length})`,
-      "",
-      ...result.items.flatMap((item, idx) => [
-        `### ${idx + 1}. ${item.name} ${item.isOfficial ? "[官方源]" : "[权威社区]"}`,
-        `- **原始链接**：${item.url}`,
-        `- **来源站点**：${item.sourceSite} (\`${item.domain}\`)`,
-        `- **版本 / 更新时间**：${item.versionOrUpdatedAt}`,
-        `- **授权 / 定价**：${item.licenseOrPricing}`,
-        `- **可信度依据**：${item.credibilityBasis}`,
-        `- **注意事项**：${item.cautionNotes}`,
+      const text = (v: string) =>
+        v.replace(/[<>[\]_*#!|]/g, "\\$&").replace(/[\r\n]+/g, " ");
+      const lines = [
+        "# EMIMAP 资源检索",
         "",
-      ]),
-    ];
-    triggerDownload(
-      `omnikit-discover-${new Date().toISOString().slice(0, 10)}.md`,
-      "text/markdown;charset=utf-8",
-      lines.join("\n")
-    );
-  };
+        text(result.query),
+        "",
+        result.generatedAt,
+        "",
+        text(result.intentSummary),
+        "",
+        ...(filtered.aiSynthesis
+          ? [
+              result.aiSynthesis.available ? "## 模型建议" : "## 规则摘要",
+              text(result.aiSynthesis.content),
+              "",
+            ]
+          : []),
+        ...items.flatMap((r, i) => [
+          "## " + (i + 1) + ". " + text(r.name),
+          "",
+          r.url,
+          "",
+          "- " +
+            (r.isOfficial ? "第一方目录或商店" : "需核对发布者") +
+            " · " +
+            text(r.sourceSite),
+          "- " + text(r.versionOrUpdatedAt) + " · " + text(r.licenseOrPricing),
+          "- " + text(r.credibilityBasis),
+          "- " + text(r.cautionNotes),
+          "",
+        ]),
+        "## 来源记录",
+        "",
+        ...(result.receipts?.map(
+          (r) =>
+            "- " +
+            text(r.source) +
+            " · " +
+            SOURCE_LABELS[r.state] +
+            " " +
+            (r.fetchedAt ?? ""),
+        ) ?? []),
+      ];
+      downloadText(filename + ".md", lines.join("\n"), "text/markdown");
+    } catch {
+      setError("导出失败，请确认浏览器的下载权限。");
+    }
+  }
 
   return (
-    <div className="workspace-frame space-y-5">
-      {/* 页面主标题与操作栏 */}
-      <div className="workspace-heading flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="space-y-1">
-          <h1 className="workspace-title">AI 自主资源寻找代理</h1>
-          <p className="workspace-description">查找游戏、开源软件和官方文档，核对结果的来源与更新时间。</p>
+    <div className="workspace-frame discovery">
+      <div className="em-page-title">
+        <div>
+          <h1>AI 自主资源寻找代理</h1>
+          <p>查找正版软件、开源项目与技术资料，核对发布方和使用许可。</p>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2 text-xs shrink-0">
-          <button
-            type="button"
-            id="discover-export-md-btn"
-            onClick={handleExportMarkdown}
-            style={{ backgroundColor: "var(--bg-surface)" }}
-            className="h-8 px-3 rounded-md border inline-flex items-center gap-1.5 hover:bg-[var(--bg-subtle)]"
-          >
-            <FileText className="h-3.5 w-3.5" />
-            <span>导出 Markdown</span>
-          </button>
-          <button
-            type="button"
-            id="discover-export-json-btn"
-            onClick={handleExportJson}
-            style={{ backgroundColor: "var(--bg-surface)" }}
-            className="h-8 px-3 rounded-md border inline-flex items-center gap-1.5 hover:bg-[var(--bg-subtle)]"
-          >
-            <FileJson className="h-3.5 w-3.5" />
-            <span>导出 JSON</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setAiDrawerOpen(true)}
-            style={{
-              backgroundColor: "var(--accent-soft)",
-              color: "var(--accent-primary)",
-            }}
-            className="h-8 px-3 rounded-md font-medium inline-flex items-center gap-1.5"
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-            <span>
-              模型：{aiSettings.activeProvider === "gemini" ? "Gemini" : "OpenAI"}
-            </span>
-          </button>
-        </div>
+        <button className="em-btn" onClick={() => setAiDrawerOpen(true)}>
+          <SlidersHorizontal />
+          模型与搜索接口
+        </button>
       </div>
-
-      {/* 检索输入、分类过滤与多轮对话状态 */}
-      <section
-        style={{ backgroundColor: "var(--bg-surface)" }}
-        className="rounded-xl border p-4 space-y-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
-      >
+      <section className="em-panel discover-box">
         <form
-          onSubmit={handleSubmit}
-          className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
+          role="search"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void executeDiscovery();
+          }}
         >
-          <div className="relative flex-1">
-            <Search
-              style={{ color: "var(--fg-muted)" }}
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 pointer-events-none"
-            />
+          <div className="discover-input">
+            <Search size={21} />
             <input
               id="discover-query-input"
-              type="search"
+              autoComplete="off"
+              ref={input}
+              required
+              minLength={2}
+              maxLength={500}
+              aria-label="资源检索需求"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="输入想寻找的正版游戏、开源仓库、开发工具或权威技术文档（支持多轮追问）..."
-              style={{ backgroundColor: "var(--bg-canvas)" }}
-              className="w-full h-10 pl-10 pr-3 rounded-lg border text-xs sm:text-sm"
-            />
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0 text-xs">
-            <button
-              type="button"
-              id="discover-official-toggle"
-              onClick={() => {
-                const next = !officialOnly;
-                setOfficialOnly(next);
-                void executeDiscovery({ overrideOfficialOnly: next });
-              }}
-              style={{
-                backgroundColor: officialOnly
-                  ? "var(--status-measured-bg)"
-                  : "var(--bg-canvas)",
-                borderColor: officialOnly
-                  ? "var(--status-measured-border)"
-                  : "var(--border-subtle)",
-                color: officialOnly
-                  ? "var(--status-measured-fg)"
-                  : "var(--fg-secondary)",
-              }}
-              className="h-10 px-3 rounded-lg border font-medium inline-flex items-center gap-1.5"
-            >
-              <ShieldCheck className="h-4 w-4" />
-              <span>仅看官方源</span>
-            </button>
-
-            <button
-              id="discover-submit-btn"
-              type="submit"
               disabled={loading}
-              style={{
-                backgroundColor: "var(--accent-primary)",
-                color: "var(--accent-foreground)",
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setError("");
               }}
-              className="h-10 px-4 rounded-lg font-medium inline-flex items-center gap-2"
-            >
-              {loading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Sparkles className="h-4 w-4" />
-              )}
-              <span>执行自主检索</span>
-            </button>
-          </div>
-        </form>
-
-        {/* 来源分类胶囊 */}
-        <div
-          role="tablist"
-          aria-label="资源来源类型筛选"
-          className="flex flex-wrap items-center gap-1.5"
-        >
-          {DISCOVER_CATEGORIES.map((cat) => {
-            const active = category === cat;
-            return (
+              placeholder="输入软件名称、项目或需求"
+            />
+            {query && !loading && (
               <button
-                key={cat}
-                id={`discover-cat-${cat}`}
-                role="tab"
-                aria-selected={active}
+                className="em-icon-btn"
                 type="button"
+                aria-label="清空检索词"
                 onClick={() => {
-                  setCategory(cat);
-                  void executeDiscovery({ overrideCategory: cat });
+                  setQuery("");
+                  input.current?.focus();
                 }}
-                style={{
-                  backgroundColor: active
-                    ? "var(--accent-primary)"
-                    : "var(--bg-subtle)",
-                  color: active
-                    ? "var(--accent-foreground)"
-                    : "var(--fg-secondary)",
-                }}
-                className="px-2.5 py-1 rounded-md text-xs font-medium transition-colors"
               >
-                {DISCOVER_CATEGORY_LABELS[cat]}
+                <X />
               </button>
-            );
-          })}
-        </div>
-
-        {/* 预设场景与多轮历史控制 */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t text-xs">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span style={{ color: "var(--fg-muted)" }}>典型检索示例：</span>
-            {QUICK_DISCOVER_PROMPTS.map((preset) => (
+            )}
+            {loading ? (
               <button
-                key={preset.label}
                 type="button"
+                className="em-btn"
                 onClick={() => {
-                  setQuery(preset.query);
-                  setCategory(preset.category);
-                  void executeDiscovery({
-                    overrideQuery: preset.query,
-                    overrideCategory: preset.category,
-                    resetTurns: true,
-                  });
+                  request.current?.abort();
+                  setLoading(false);
                 }}
-                style={{ backgroundColor: "var(--bg-canvas)" }}
-                className="px-2.5 py-1 rounded border hover:border-[var(--accent-primary)] transition-colors"
               >
-                {preset.label}
+                <Loader2 className="animate-spin" />
+                取消
+              </button>
+            ) : (
+              <button
+                id="discover-submit-btn"
+                className="em-btn em-primary"
+                disabled={query.trim().length < 2}
+              >
+                检索
+                <ArrowRight />
+              </button>
+            )}
+          </div>
+          <div className="directory-filters" aria-label="检索类型">
+            {DISCOVER_CATEGORIES.map((cat) => (
+              <button
+                type="button"
+                disabled={loading}
+                key={cat}
+                id={"discover-cat-" + cat}
+                aria-pressed={cat === category}
+                onClick={() => setCategory(cat)}
+              >
+                {shortCategory[cat]}
               </button>
             ))}
           </div>
-
-          {turns.length > 0 && (
+        </form>
+        <div className="discover-presets">
+          <span>试试</span>
+          {QUICK_DISCOVER_PROMPTS.map((row) => (
             <button
-              type="button"
-              onClick={() => setTurns([])}
-              style={{ color: "var(--fg-muted)" }}
-              className="inline-flex items-center gap-1 hover:text-[var(--fg-primary)]"
+              key={row.query}
+              disabled={loading}
+              onClick={() => suggest(row.query, row.category)}
             >
-              <RotateCcw className="h-3 w-3" />
-              <span>清空多轮上下文 ({Math.floor(turns.length / 2)} 轮)</span>
+              {row.label}
             </button>
+          ))}
+        </div>
+        <div className="discover-options">
+          <button className="em-link" onClick={() => setAiDrawerOpen(true)}>
+            <Globe2 size={14} />
+            {search
+              ? search.provider === "brave"
+                ? "公开来源 + Brave"
+                : "公开来源 + Tavily"
+              : "公开来源"}
+          </button>
+          {!!turns.length && (
+            <label>
+              <input
+                type="checkbox"
+                disabled={loading}
+                checked={context}
+                onChange={(e) => setContext(e.target.checked)}
+              />
+              带上最近 {turns.length / 2} 轮检索
+            </label>
           )}
+          <button className="em-link" onClick={clear}>
+            <RotateCcw size={13} />
+            新检索
+          </button>
         </div>
-      </section>
-
-      {/* 合规与安全拦截告警 */}
-      {complianceError && (
-        <div
-          id="discover-compliance-alert"
-          role="alert"
-          style={{
-            backgroundColor: "var(--danger-bg)",
-            borderColor: "var(--danger-border)",
-            color: "var(--danger-fg)",
-          }}
-          className="rounded-xl border p-4 flex items-start gap-3 text-xs leading-relaxed"
-        >
-          <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5" />
-          <div className="space-y-1 flex-1">
-            <div className="font-semibold text-sm">请求已被合规与安全策略拦截</div>
-            <p>{complianceError}</p>
-          </div>
-        </div>
-      )}
-
-      {/* Agent 四步自主规划与核验执行轨迹 */}
-      <section
-        id="discover-agent-steps"
-        aria-label="代理自主检索轨迹"
-        style={{ backgroundColor: "var(--bg-surface)" }}
-        className="rounded-xl border p-4 space-y-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="font-semibold flex items-center gap-2">
-            <CheckCircle2
-              style={{ color: "var(--status-measured-fg)" }}
-              className="h-4 w-4"
-            />
-            <span>自主检索与核验执行链路：{result.intentSummary}</span>
-          </div>
-          <span style={{ color: "var(--fg-muted)" }} className="font-mono">
-            关键词扩展：{result.expandedKeywords.join(" / ")}
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
-          {result.steps.map((step, idx) => (
-            <div
-              key={step.id}
-              style={{ backgroundColor: "var(--bg-canvas)" }}
-              className="rounded-lg border p-3 space-y-1.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold">
-                  {idx + 1}. {step.title}
-                </span>
-                <span
-                  style={{ color: "var(--fg-muted)" }}
-                  className="font-mono text-[11px] tabular-nums inline-flex items-center gap-0.5"
-                >
-                  <Clock className="h-3 w-3" />
-                  {step.durationMs}ms
-                </span>
-              </div>
-              <p
-                style={{ color: "var(--fg-secondary)" }}
-                className="text-[11px] leading-relaxed"
-              >
-                {step.detail}
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* AI 选型综述卡片（与下方核验资源卡片严格隔离） */}
-      <section
-        id="discover-ai-synthesis"
-        style={{ backgroundColor: "var(--bg-surface)" }}
-        className="rounded-xl border p-4 space-y-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <ProvenanceBadge kind="ai_inferred" />
-            <span className="text-xs font-semibold">
-              选型建议与安全校验综述
-            </span>
-          </div>
-          <span
-            style={{ color: "var(--fg-muted)" }}
-            className="text-[11px] font-mono"
+        {aiSettings.searchProvider !== "public" && !search && (
+          <p className="em-info">扩展搜索缺少个人密钥。当前仅查询公开来源。</p>
+        )}
+        {error && (
+          <p
+            id={blocked ? "discover-compliance-alert" : "discover-error"}
+            role="alert"
+            className="em-alert"
           >
-            {result.aiSynthesis.available
-              ? `${result.aiSynthesis.provider} · ${result.aiSynthesis.model}`
-              : "确定性核验摘要（可配 BYOK 开启深度推理）"}
-          </span>
-        </div>
-
-        <p className="text-xs sm:text-sm leading-relaxed whitespace-pre-line">
-          {result.aiSynthesis.content}
-        </p>
-
-        {/* 多轮追问快捷建议 */}
-        <div className="pt-2 border-t flex flex-wrap items-center gap-1.5 text-xs">
-          <span style={{ color: "var(--fg-muted)" }}>继续追问：</span>
-          {result.followUpSuggestions.map((sug, i) => (
-            <button
-              key={i}
-              type="button"
-              onClick={() => {
-                setQuery(sug);
-                void executeDiscovery({ overrideQuery: sug });
-              }}
-              style={{
-                backgroundColor: "var(--bg-subtle)",
-                color: "var(--accent-primary)",
-              }}
-              className="px-2.5 py-1 rounded-md font-medium hover:underline text-left"
-            >
-              {sug}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* 结构化已核验资源卡片网格 */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between text-xs px-0.5">
-          <div className="flex items-center gap-2">
-            <ProvenanceBadge kind="web_verified" />
-            <span style={{ color: "var(--fg-secondary)" }}>
-              共核验输出 <strong>{result.items.length}</strong> 条结构化公开资源
-            </span>
-          </div>
-          <span style={{ color: "var(--fg-muted)" }} className="hidden sm:inline">
-            {result.complianceNotice}
-          </span>
-        </div>
-
-        {result.items.length === 0 ? (
-          <div
-            style={{ backgroundColor: "var(--bg-surface)" }}
-            className="rounded-xl border py-12 px-4 text-center space-y-2"
-          >
-            <p className="text-sm font-medium">当前筛选条件下暂无匹配资源</p>
-            <p style={{ color: "var(--fg-muted)" }} className="text-xs">
-              请尝试切换回「全部资源类型」或关闭「仅看官方源」筛选。
-            </p>
-          </div>
-        ) : (
-          <div
-            id="discover-results-grid"
-            className="grid grid-cols-1 lg:grid-cols-2 gap-4"
-          >
-            {result.items.map((item) => {
-              const brand = resolveSiteBrandAppearance({
-                slug: item.slugHint,
-                domain: item.domain,
-                name: item.sourceSite,
-              });
-              return (
-                <article
-                  key={item.id}
-                  data-resource-domain={item.domain}
-                  style={{ backgroundColor: "var(--bg-surface)" }}
-                  className="brand-card resource-brand group relative overflow-hidden rounded-xl border p-4 flex flex-col justify-between gap-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-[var(--border-strong)] hover:shadow-[0_12px_28px_-12px_rgba(15,23,42,0.14)] transition-[border-color,box-shadow]"
-                >
-                  <BrandCardBackdrop brand={brand} />
-                  <div className="relative space-y-3">
-                    {/* 首行：品牌渐变方块 + 资源标题 + 官方标识 */}
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <a
-                          href={item.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label={`访问 ${item.name}`}
-                          className="shrink-0"
-                        >
-                          <SiteBrandMark
-                            slug={item.slugHint}
-                            domain={item.domain}
-                            name={item.sourceSite}
-                            size="lg"
-                          />
-                        </a>
-                        <div className="min-w-0 space-y-0.5">
-                          <a
-                            href={item.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-sm font-semibold block truncate group-hover:text-[var(--accent-primary)] hover:underline"
-                          >
-                            {item.name}
-                          </a>
-                          <div
-                            style={{ color: "var(--fg-muted)" }}
-                            className="text-[11px] font-mono truncate"
-                          >
-                            {item.sourceSite} · {item.domain}
-                          </div>
-                        </div>
-                      </div>
-
-                      <span
-                        style={
-                          item.isOfficial
-                            ? {
-                                color: "var(--status-measured-fg)",
-                                backgroundColor: "var(--status-measured-bg)",
-                                borderColor: "var(--status-measured-border)",
-                              }
-                            : {
-                                color: "var(--status-verified-fg)",
-                                backgroundColor: "var(--status-verified-bg)",
-                                borderColor: "var(--status-verified-border)",
-                              }
-                        }
-                        className="px-2 py-0.5 rounded border text-[11px] font-medium shrink-0"
-                      >
-                        {item.isOfficial ? "官方源" : "权威社区"}
-                      </span>
-                    </div>
-
-                    <p
-                      style={{ color: "var(--fg-secondary)" }}
-                      className="text-xs leading-relaxed"
-                    >
-                      {item.summary}
-                    </p>
-
-                    {/* 结构化版本、授权与支持平台 */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                      <div
-                        style={{ backgroundColor: "var(--bg-canvas)" }}
-                        className="p-2 rounded-lg border"
-                      >
-                        <div
-                          style={{ color: "var(--fg-muted)" }}
-                          className="text-[11px]"
-                        >
-                          版本 / 更新时间
-                        </div>
-                        <div className="font-mono font-medium mt-0.5 truncate">
-                          {item.versionOrUpdatedAt}
-                        </div>
-                      </div>
-                      <div
-                        style={{ backgroundColor: "var(--bg-canvas)" }}
-                        className="p-2 rounded-lg border"
-                      >
-                        <div
-                          style={{ color: "var(--fg-muted)" }}
-                          className="text-[11px]"
-                        >
-                          授权与定价模式
-                        </div>
-                        <div className="font-medium mt-0.5 truncate">
-                          {item.licenseOrPricing}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* 可验证的可信度依据与注意事项 */}
-                    <div
-                      style={{ backgroundColor: "var(--bg-canvas)" }}
-                      className="rounded-lg border p-2.5 space-y-1.5 text-xs"
-                    >
-                      <div className="flex items-start gap-1.5">
-                        <ShieldCheck
-                          style={{ color: "var(--status-measured-fg)" }}
-                          className="h-3.5 w-3.5 shrink-0 mt-0.5"
-                        />
-                        <span>
-                          <strong>可信度核验依据：</strong>
-                          {item.credibilityBasis}
-                        </span>
-                      </div>
-                      <div
-                        style={{ color: "var(--fg-secondary)" }}
-                        className="flex items-start gap-1.5"
-                      >
-                        <AlertTriangle
-                          style={{ color: "var(--status-verified-fg)" }}
-                          className="h-3.5 w-3.5 shrink-0 mt-0.5"
-                        />
-                        <span>
-                          <strong>注意事项：</strong>
-                          {item.cautionNotes}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 底栏平台标签与原始跳转链接 */}
-                  <div className="relative pt-2.5 border-t flex items-center justify-between gap-2 text-xs">
-                    <div className="flex flex-wrap items-center gap-1 overflow-hidden">
-                      <span
-                        style={{
-                          backgroundColor: "var(--bg-subtle)",
-                          color: "var(--fg-secondary)",
-                        }}
-                        className="px-1.5 py-0.5 rounded text-[11px]"
-                      >
-                        {DISCOVER_CATEGORY_LABELS[item.category]}
-                      </span>
-                      {item.platforms.slice(0, 3).map((pf) => (
-                        <span
-                          key={pf}
-                          style={{ color: "var(--fg-muted)" }}
-                          className="font-mono text-[11px]"
-                        >
-                          · {pf}
-                        </span>
-                      ))}
-                    </div>
-
-                    <a
-                      href={item.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{ color: "var(--accent-primary)" }}
-                      className="font-medium inline-flex items-center gap-1 shrink-0 hover:underline"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      <span>打开原始链接</span>
-                      <ArrowUpRight className="h-3.5 w-3.5" />
-                    </a>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+            {error}
+          </p>
         )}
       </section>
+      {loading ? (
+        <section aria-live="polite" className="em-panel discover-loading">
+          <Loader2 className="animate-spin" />
+          正在检索并核对来源…
+        </section>
+      ) : (
+        !error && (
+          <div className="discover-split">
+            <div className="discover-main">
+              <div className="em-section-title discovery-head">
+                <div>
+                  <h2>
+                    {example ? "内置目录示例" : "检索结果"}{" "}
+                    <span className="em-tag blue">{items.length}</span>
+                  </h2>
+                  <p className="em-note">
+                    {shortCategory[scope]} · {result.query}
+                  </p>
+                </div>
+                <div className="em-actions">
+                  <button
+                    className="em-btn em-small"
+                    id="discover-official-toggle"
+                    aria-pressed={officialOnly}
+                    onClick={() => setOfficialOnly(!officialOnly)}
+                  >
+                    <ShieldCheck />
+                    仅官方源
+                  </button>
+                  <button
+                    className="em-icon-btn"
+                    id="discover-export-md-btn"
+                    disabled={!items.length}
+                    aria-label="导出 Markdown 报告"
+                    title="Markdown 报告"
+                    onClick={() => exportReport(true)}
+                  >
+                    <FileText />
+                  </button>
+                  <button
+                    className="em-icon-btn"
+                    id="discover-export-json-btn"
+                    disabled={!items.length}
+                    aria-label="导出 JSON"
+                    title="导出 JSON"
+                    onClick={() => exportReport(false)}
+                  >
+                    <FileJson />
+                  </button>
+                </div>
+              </div>
+              <div id="discover-results-grid">
+                {items.map((row) => (
+                  <Resource key={row.url} item={row} />
+                ))}
+              </div>
+              {!items.length && (
+                <div className="em-panel em-empty">
+                  <Search />
+                  <h3>
+                    {officialOnly ? "没有匹配的官方来源" : "没有匹配的资源"}
+                  </h3>
+                  <p>
+                    {officialOnly
+                      ? "部分结果还需要手动核对发布者。"
+                      : "试试项目英文全名或调整检索类型。"}
+                  </p>
+                  <button
+                    className="em-btn"
+                    onClick={() => {
+                      if (officialOnly) setOfficialOnly(false);
+                      else suggest(query, "all");
+                    }}
+                  >
+                    {officialOnly ? "查看所有来源" : "修改检索词"}
+                  </button>
+                </div>
+              )}
+              <p className="discovery-time">
+                生成于 {dateUTC(result.generatedAt)} ·
+                版本和许可请以原始发布页为准。
+              </p>
+            </div>
+            <aside className="discovery-aside">
+              <section className="em-panel" id="discover-ai-synthesis">
+                <div className="em-section-title">
+                  <h2>
+                    {result.aiSynthesis.available ? <Sparkles /> : <Info />}
+                    {result.aiSynthesis.available ? "模型建议" : "检索摘要"}
+                  </h2>
+                </div>
+                <p className="em-note">
+                  {officialOnly
+                    ? "当前显示第一方目录和官方商店匹配项。取消过滤可查看完整摘要。"
+                    : result.aiSynthesis.content}
+                </p>
+                {result.aiSynthesis.available ? (
+                  <span className="em-tag">{result.aiSynthesis.model}</span>
+                ) : (
+                  <button
+                    className="em-link"
+                    onClick={() => setAiDrawerOpen(true)}
+                  >
+                    接入个人 AI <ArrowUpRight size={14} />
+                  </button>
+                )}
+              </section>
+              <section className="em-panel" id="discover-agent-steps">
+                <h2>检索过程</h2>
+                <ol>
+                  {result.steps.map((step) => (
+                    <li key={step.id}>
+                      <details>
+                        <summary>
+                          {step.status === "completed" ? (
+                            <CheckCircle2 />
+                          ) : (
+                            <Info />
+                          )}
+                          {step.title}
+                          <time>{step.durationMs} ms</time>
+                        </summary>
+                        <p className="em-note">{step.detail}</p>
+                      </details>
+                    </li>
+                  ))}
+                </ol>
+                {example ? (
+                  <span className="em-tag">内置目录 · 未请求网络</span>
+                ) : (
+                  <SourceReceipts items={result.receipts} />
+                )}
+              </section>
+              {!example && (
+                <section className="em-panel discover-suggest">
+                  <h2>继续检索</h2>
+                  {result.followUpSuggestions.map((s, i) => (
+                    <button key={i} onClick={() => suggest(s, scope, true)}>
+                      {s}
+                      <ArrowUpRight size={14} />
+                    </button>
+                  ))}
+                </section>
+              )}
+            </aside>
+          </div>
+        )
+      )}
     </div>
+  );
+}
+
+const shortCategory: Record<DiscoverCategory, string> = {
+  all: "全部类型",
+  game: "正版游戏",
+  open_source: "开源项目",
+  dev_tool: "开发工具",
+  docs: "技术文档",
+  ai_model: "AI 模型",
+};
+const hubCategory: Record<DiscoveredResourceItem["category"], SiteCategory> = {
+  game: "gaming",
+  open_source: "dev",
+  dev_tool: "dev",
+  docs: "platform_docs",
+  ai_model: "ai",
+};
+function Resource({ item: r }: { item: DiscoveredResourceItem }) {
+  const [saving, setSaving] = useState(false),
+    [saved, setSaved] = useState(false),
+    [error, setError] = useState("");
+  async function save() {
+    setSaving(true);
+    setError("");
+    try {
+      await requestData("/api/hub/export", {
+        body: {
+          sites: [
+            {
+              url: r.url,
+              name: r.name.slice(0, 60),
+              category: hubCategory[r.category],
+              description: (r.summary || r.url).slice(0, 240),
+              tags: r.tags
+                .filter(Boolean)
+                .slice(0, 6)
+                .map((t) => t.slice(0, 24)),
+            },
+          ],
+        },
+      });
+      setSaved(true);
+    } catch (e) {
+      setError(describeFailure(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <article className="resource-row em-panel" data-resource-id={r.id}>
+      <div className="resource-title">
+        <SiteBrandMark name={r.name} slug={r.slugHint} domain={r.domain} />
+        <div>
+          <h3>
+            <a href={r.url} target="_blank" rel="noopener noreferrer">
+              {r.name}
+              <ArrowUpRight size={15} />
+            </a>
+          </h3>
+          <p>{r.domain}</p>
+        </div>
+        {saved ? (
+          <Link className="em-link" href="/hub" prefetch={false}>
+            <Check size={15} />
+            已加入
+          </Link>
+        ) : (
+          <button
+            className="em-icon-btn"
+            title="加入网址导引"
+            aria-label={"加入网址导引 " + r.name}
+            onClick={save}
+            disabled={saving || r.url.length > 512}
+          >
+            {saving ? <Loader2 className="animate-spin" /> : <BookmarkPlus />}
+          </button>
+        )}
+      </div>
+      <div className="resource-meta">
+        <span className="em-tag blue">{shortCategory[r.category]}</span>
+        <span className={"em-tag" + (r.isOfficial ? " good" : "")}>
+          {r.isOfficial ? "官方源" : "需核对发布方"}
+        </span>
+        {r.receipt && (
+          <span
+            className={"em-tag" + (r.receipt.state === "stale" ? " warn" : "")}
+            title={
+              r.receipt.fetchedAt
+                ? dateUTC(r.receipt.fetchedAt)
+                : r.receipt.source
+            }
+          >
+            {r.receipt.source} · {SOURCE_LABELS[r.receipt.state]}
+          </span>
+        )}
+      </div>
+      <p className="em-note">{r.summary}</p>
+      <details className="resource-check">
+        <summary>可信度核验依据：{r.sourceSite}</summary>
+        <p>{r.credibilityBasis}</p>
+        <p>{r.cautionNotes}</p>
+        <p>
+          {DISCOVER_CATEGORY_LABELS[r.category]} · {r.platforms.join(" / ")}
+        </p>
+      </details>
+      <div className="resource-foot">
+        <span>{r.versionOrUpdatedAt}</span>
+        <span>{r.licenseOrPricing}</span>
+      </div>
+      {error && (
+        <p role="alert" className="em-alert">
+          {error}
+        </p>
+      )}
+    </article>
   );
 }

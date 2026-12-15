@@ -1,9 +1,17 @@
 "use client";
 
+import { Dialog } from "@/components/ui/dialog";
+import { requestData, describeFailure, downloadText } from "@/lib/client/api";
+import "./hub.css";
 import React, { useMemo, useRef, useState } from "react";
 import {
   ArrowUpRight,
   CheckCircle2,
+  List,
+  LayoutGrid,
+  Globe2,
+  X,
+  Loader2,
   Download,
   Edit3,
   Plus,
@@ -14,6 +22,8 @@ import {
   Upload,
 } from "lucide-react";
 import {
+  ImportCustomSitesSchema,
+  type CreateCustomSiteInput,
   SITE_CATEGORIES,
   SITE_CATEGORY_LABELS,
   type HubListResponse,
@@ -28,13 +38,15 @@ import {
 
 export function HubWorkspace({
   initialData,
+  offline = false,
 }: {
+  offline?: boolean;
   initialData: HubListResponse;
 }) {
   const [sites, setSites] = useState<HubSiteItem[]>(initialData.items);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState<SiteCategory | "all">(
-    "all"
+    "all",
   );
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [officialOnly, setOfficialOnly] = useState(false);
@@ -72,12 +84,7 @@ export function HubWorkspace({
         if (favoritesOnly && !item.isFavorite) return false;
         if (officialOnly && !item.isOfficial) return false;
         if (kw) {
-          const hay = [
-            item.name,
-            item.domain,
-            item.description,
-            ...item.tags,
-          ]
+          const hay = [item.name, item.domain, item.description, ...item.tags]
             .join(" ")
             .toLowerCase();
           if (!hay.includes(kw)) return false;
@@ -91,40 +98,81 @@ export function HubWorkspace({
       });
   }, [sites, searchQuery, activeCategory, favoritesOnly, officialOnly]);
 
-  const handleToggleFavorite = async (site: HubSiteItem) => {
-    const nextFav = !site.isFavorite;
-    // 乐观更新提升响应速度，失败则回滚
-    setSites((prev) =>
-      prev.map((x) => (x.id === site.id ? { ...x, isFavorite: nextFav } : x))
-    );
-
+  const [error, setError] = useState("");
+  const [mode, setMode] = useState<"list" | "grid">("grid");
+  const [removing, setRemoving] = useState<HubSiteItem>();
+  const [pending, setPending] = useState(new Set<string>());
+  const [importing, setImporting] = useState<{
+    sites: CreateCustomSiteInput[];
+    favoriteUrls?: string[];
+  }>();
+  const [busy, setBusy] = useState(false);
+  React.useEffect(() => {
     try {
-      const res = await fetch(`/api/hub/sites/${site.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isFavorite: nextFav }),
-      });
-      const payload = await res.json();
-      if (!payload.ok) {
-        throw new Error(payload.error?.message);
-      }
-    } catch {
+      if (localStorage.getItem("emimap.hub.mode") === "list") setMode("list");
+    } catch {}
+  }, []);
+  function view(next: "list" | "grid") {
+    setMode(next);
+    try {
+      localStorage.setItem("emimap.hub.mode", next);
+    } catch {}
+  }
+  function clearFilters() {
+    setSearchQuery("");
+    setOfficialOnly(false);
+    setFavoritesOnly(false);
+    setActiveCategory("all");
+  }
+  function message(text = "") {
+    setBannerNotice(text);
+    setError("");
+  }
+
+  const handleToggleFavorite = async (site: HubSiteItem) => {
+    if (pending.has(site.id)) return;
+    message();
+    const next = !site.isFavorite;
+    const update = (flag: boolean) =>
       setSites((prev) =>
-        prev.map((x) => (x.id === site.id ? { ...x, isFavorite: !nextFav } : x))
+        prev.map((row) =>
+          row.id === site.id ? { ...row, isFavorite: flag } : row,
+        ),
       );
+    setPending((ids) => new Set([...ids, site.id]));
+    update(next);
+    try {
+      const saved = await requestData<HubSiteItem>(
+        "/api/hub/sites/" + site.id,
+        { method: "PATCH", body: { isFavorite: next } },
+      );
+      update(saved.isFavorite);
+    } catch (e) {
+      update(!next);
+      setError("收藏变更没有保存。" + describeFailure(e));
+    } finally {
+      setPending((ids) => {
+        const copy = new Set(ids);
+        copy.delete(site.id);
+        return copy;
+      });
     }
   };
-
-  const handleDeleteCustomSite = async (site: HubSiteItem) => {
-    if (site.isBuiltin) return;
-    const res = await fetch(`/api/hub/sites/${site.id}`, { method: "DELETE" });
-    const payload = await res.json();
-    if (payload.ok) {
-      setSites((prev) => prev.filter((x) => x.id !== site.id));
-      setBannerNotice(`已移除自定义网址「${site.name}」`);
+  async function remove() {
+    if (!removing || removing.isBuiltin) return;
+    setBusy(true);
+    message();
+    try {
+      await requestData("/api/hub/sites/" + removing.id, { method: "DELETE" });
+      setSites((old) => old.filter((row) => row.id !== removing.id));
+      message("已移除「" + removing.name + "」");
+    } catch (e) {
+      setError(describeFailure(e));
+    } finally {
+      setBusy(false);
+      setRemoving(undefined);
     }
-  };
-
+  }
   const handleSavedSite = (saved: HubSiteItem, isEdit: boolean) => {
     setSites((prev) => {
       if (isEdit) {
@@ -132,412 +180,447 @@ export function HubWorkspace({
       }
       return [saved, ...prev];
     });
-    setBannerNotice(
+    clearFilters();
+    message(
       isEdit
         ? `已更新自定义网址「${saved.name}」`
-        : `已成功添加自定义网址「${saved.name}」`
+        : `已成功添加自定义网址「${saved.name}」`,
     );
   };
 
-  const handleExportJson = async () => {
-    const res = await fetch("/api/hub/export");
-    const payload = await res.json();
-    if (!payload.ok) return;
-    const blob = new Blob([JSON.stringify(payload.data, null, 2)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `omnikit-custom-sites-${new Date()
-      .toISOString()
-      .slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  async function handleExportJson() {
+    setBusy(true);
+    message();
+    try {
+      const archive = await requestData("/api/hub/export");
+      downloadText(
+        "EMIMAP-sites-" + new Date().toISOString().slice(0, 10) + ".json",
+        JSON.stringify(archive, null, 2),
+        "application/json",
+      );
+      message("备份已生成，包含自定义网址和已收藏的网址。");
+    } catch (e) {
+      setError(describeFailure(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-
-    try {
-      const text = await file.text();
-      const parsed = JSON.parse(text);
-      const list = Array.isArray(parsed) ? parsed : parsed?.sites;
-      if (!Array.isArray(list) || list.length === 0) {
-        setBannerNotice("导入文件格式不合法或列表为空");
-        return;
-      }
-
-      const res = await fetch("/api/hub/export", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sites: list }),
-      });
-      const payload = await res.json();
-      if (!payload.ok) {
-        setBannerNotice(payload.error?.message || "导入校验未通过");
-        return;
-      }
-
-      // 重新拉取合并后的最新列表
-      const latestRes = await fetch("/api/hub/sites");
-      const latestJson = await latestRes.json();
-      if (latestJson.ok) {
-        setSites(latestJson.data.items);
-      }
-      setBannerNotice(
-        `书签导入完成：新增 ${payload.data.importedCount} 条，跳过重复 ${payload.data.skippedCount} 条`
-      );
-    } catch {
-      setBannerNotice("解析 JSON 书签文件失败，请确认文件编码格式");
+    message();
+    if (file.size > 512 * 1024) {
+      setError("请使用小于 512 KiB 的 JSON 书签备份。");
+      return;
     }
-  };
+    try {
+      const raw = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
+      const bundle = ImportCustomSitesSchema.safeParse(
+        Array.isArray(raw) ? { sites: raw } : raw,
+      );
+      if (!bundle.success) {
+        const issue = bundle.error.issues[0];
+        const line = issue?.path[1];
+        setError(
+          (typeof line === "number"
+            ? "第 " + (line + 1) + " 项格式有误。"
+            : "无法导入该备份。") + (issue?.message ?? ""),
+        );
+        return;
+      }
+      setImporting(bundle.data);
+    } catch {
+      setError("未读取到有效 JSON，请检查文件格式。");
+    }
+  }
+  async function confirmImport() {
+    setBusy(true);
+    try {
+      const res = await requestData<{
+        importedCount: number;
+        skippedCount: number;
+        restoredFavorites?: number;
+      }>("/api/hub/export", { body: importing });
+      message(
+        "新增 " +
+          res.importedCount +
+          " 个网址，跳过 " +
+          res.skippedCount +
+          " 个重复链接，恢复 " +
+          (res.restoredFavorites || 0) +
+          " 个收藏。",
+      );
+      clearFilters();
+      try {
+        setSites((await requestData<HubListResponse>("/api/hub/sites")).items);
+      } catch {
+        setError("备份已导入，暂未取得新列表。请稍后刷新。");
+      }
+    } catch (e) {
+      setError(describeFailure(e));
+    } finally {
+      setBusy(false);
+      setImporting(undefined);
+    }
+  }
 
   return (
-    <div className="workspace-frame space-y-5">
-      {/* 页面主标题与操作栏 */}
-      <div className="directory-heading flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="space-y-1">
-          <h1 className="workspace-title">
-            常用网址导引
-          </h1>
-          <p className="workspace-description">
-            按分类浏览游戏、开发和 AI 网站，或搜索名称、域名与标签。
+    <div className="workspace-frame hub">
+      <div className="em-page-title">
+        <div>
+          <h1>常用网址导引</h1>
+          <p>
+            共 {sites.length} 个站点，已收藏 {stats.favCount} 个，自定义{" "}
+            {stats.customCount} 个。
           </p>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2 text-xs shrink-0">
+        <div className="em-actions">
           <input
-            ref={fileInputRef}
             type="file"
-            accept="application/json"
+            ref={fileInputRef}
+            hidden
+            accept="application/json,.json"
             onChange={handleImportFile}
-            className="hidden"
           />
           <button
-            type="button"
             id="hub-import-btn"
+            className="em-btn"
+            disabled={offline || busy || !!pending.size}
             onClick={() => fileInputRef.current?.click()}
-            style={{ backgroundColor: "var(--bg-surface)" }}
-            className="h-8 px-3 rounded-md border inline-flex items-center gap-1.5 hover:bg-[var(--bg-subtle)] transition-colors"
           >
-            <Upload className="h-3.5 w-3.5" />
-            <span>导入 JSON</span>
+            <Upload />
+            导入
           </button>
-
           <button
-            type="button"
             id="hub-export-btn"
+            className="em-btn"
+            disabled={
+              offline ||
+              busy ||
+              !!pending.size ||
+              !(stats.favCount || stats.customCount)
+            }
+            title="备份自定义网址与收藏"
             onClick={handleExportJson}
-            style={{ backgroundColor: "var(--bg-surface)" }}
-            className="h-8 px-3 rounded-md border inline-flex items-center gap-1.5 hover:bg-[var(--bg-subtle)] transition-colors"
           >
-            <Download className="h-3.5 w-3.5" />
-            <span>导出自定义 ({stats.customCount})</span>
+            <Download />
+            备份
           </button>
-
           <button
-            type="button"
+            className="em-btn em-primary"
             id="hub-add-site-btn"
+            disabled={offline || busy}
             onClick={() => {
               setEditingSite(null);
               setModalOpen(true);
             }}
-            style={{
-              backgroundColor: "var(--accent-primary)",
-              color: "var(--accent-foreground)",
-            }}
-            className="h-8 px-3.5 rounded-md font-medium inline-flex items-center gap-1.5 transition-opacity hover:opacity-95"
           >
-            <Plus className="h-3.5 w-3.5" />
-            <span>添加自定义网址</span>
+            <Plus />
+            添加网址
           </button>
         </div>
       </div>
-
-      {bannerNotice && (
+      {offline && (
+        <p className="em-alert" role="alert">
+          数据库暂时不可用，当前只显示随包目录，恢复后请刷新页面。
+        </p>
+      )}
+      {(error || bannerNotice) && (
         <div
           id="hub-banner-notice"
-          style={{
-            backgroundColor: "var(--status-measured-bg)",
-            borderColor: "var(--status-measured-border)",
-            color: "var(--status-measured-fg)",
-          }}
-          className="px-3.5 py-2 rounded-md border text-xs flex items-center justify-between gap-2"
+          role={error ? "alert" : "status"}
+          className={error ? "em-alert" : "em-info"}
         >
-          <span className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span>{bannerNotice}</span>
-          </span>
-          <button
-            type="button"
-            onClick={() => setBannerNotice(null)}
-            className="underline opacity-80 hover:opacity-100"
-          >
-            知道了
+          {!error && <CheckCircle2 size={16} />}
+          {error || bannerNotice}
+          <button aria-label="关闭提示" onClick={() => message()}>
+            <X size={14} />
           </button>
         </div>
       )}
-
-      {/* 搜索框与精细筛选矩阵 */}
-      <div
-        style={{ backgroundColor: "var(--bg-surface)" }}
-        className="p-3.5 rounded-lg border space-y-3"
-      >
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-          <div className="relative flex-1">
-            <Search
-              style={{ color: "var(--fg-muted)" }}
-              className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 pointer-events-none"
-            />
+      <section className="em-panel hub-search" aria-label="检索和筛选">
+        <div className="hub-row">
+          <label className="hub-searchbox">
+            <Search size={18} />
             <input
-              id="hub-search-input"
               type="search"
+              autoComplete="off"
+              id="hub-search-input"
+              aria-label="搜索网址"
+              placeholder="搜索网站、域名或标签"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="搜索网站"
-              placeholder="搜索网站、域名或标签"
-              style={{ backgroundColor: "var(--bg-canvas)" }}
-              className="h-11 w-full rounded-xl border pl-9 pr-3 text-sm"
             />
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0 text-xs">
+          </label>
+          <div className="em-actions">
             <button
-              type="button"
+              className="em-btn"
               id="hub-filter-favorites"
               aria-pressed={favoritesOnly}
               onClick={() => setFavoritesOnly((v) => !v)}
-              style={{
-                backgroundColor: favoritesOnly
-                  ? "var(--accent-soft)"
-                  : "var(--bg-canvas)",
-                borderColor: favoritesOnly
-                  ? "var(--accent-primary)"
-                  : "var(--border-subtle)",
-                color: favoritesOnly
-                  ? "var(--accent-primary)"
-                  : "var(--fg-secondary)",
-              }}
-              className="h-9 px-3 rounded-md border inline-flex items-center gap-1.5 font-medium transition-colors"
             >
-              <Star className="h-3.5 w-3.5" />
-              <span className="tabular-nums">收藏 ({stats.favCount})</span>
+              <Star />
+              收藏
             </button>
-
             <button
-              type="button"
+              className="em-btn"
               id="hub-filter-official"
               aria-pressed={officialOnly}
               onClick={() => setOfficialOnly((v) => !v)}
-              style={{
-                backgroundColor: officialOnly
-                  ? "var(--status-measured-bg)"
-                  : "var(--bg-canvas)",
-                borderColor: officialOnly
-                  ? "var(--status-measured-border)"
-                  : "var(--border-subtle)",
-                color: officialOnly
-                  ? "var(--status-measured-fg)"
-                  : "var(--fg-secondary)",
-              }}
-              className="h-9 px-3 rounded-md border inline-flex items-center gap-1.5 font-medium transition-colors"
             >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              <span>仅官方源</span>
+              <ShieldCheck />
+              官方
             </button>
+            <div className="em-segments" aria-label="视图">
+              <button
+                aria-pressed={mode === "grid"}
+                onClick={() => view("grid")}
+                aria-label="卡片视图"
+              >
+                <LayoutGrid size={16} />
+              </button>
+              <button
+                aria-pressed={mode === "list"}
+                onClick={() => view("list")}
+                aria-label="列表视图"
+              >
+                <List size={16} />
+              </button>
+            </div>
           </div>
         </div>
-
-        {/* 分类胶囊标签 */}
-        <div
-          role="tablist"
-          aria-label="网址分类筛选"
-          className="flex flex-wrap items-center gap-1.5 pt-1"
-        >
-          {(["all", ...SITE_CATEGORIES] as const).map((cat) => {
-            const active = activeCategory === cat;
-            const label =
-              cat === "all" ? "全部站点" : SITE_CATEGORY_LABELS[cat];
-            const countVal = stats.countsByCat[cat] ?? 0;
-
-            return (
-              <button
-                key={cat}
-                id={`hub-cat-${cat}`}
-                role="tab"
-                aria-selected={active}
-                type="button"
-                onClick={() => setActiveCategory(cat)}
-                style={{
-                  backgroundColor: active
-                    ? "var(--accent-primary)"
-                    : "var(--bg-subtle)",
-                  color: active
-                    ? "var(--accent-foreground)"
-                    : "var(--fg-secondary)",
-                  borderColor: active ? "transparent" : "var(--border-subtle)",
-                }}
-                className="px-2.5 py-1 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
-              >
-                <span>{label}</span>
-                <span className="font-mono text-[11px] tabular-nums opacity-85">
-                  {countVal}
-                </span>
-              </button>
-            );
-          })}
+        <div className="directory-filters">
+          {(["all", ...SITE_CATEGORIES] as const).map((cat) => (
+            <button
+              id={"hub-cat-" + cat}
+              type="button"
+              key={cat}
+              title={cat === "all" ? "全部站点" : SITE_CATEGORY_LABELS[cat]}
+              aria-pressed={activeCategory === cat}
+              onClick={() => setActiveCategory(cat)}
+            >
+              {shortCategories[cat]} <span>{stats.countsByCat[cat] ?? 0}</span>
+            </button>
+          ))}
         </div>
-      </div>
-
-      {/* 结果统计行 */}
-      <div
-        style={{ color: "var(--fg-muted)" }}
-        className="flex items-center justify-between text-xs px-0.5"
-      >
-        <span className="tabular-nums">
-          当前匹配显示 <strong style={{ color: "var(--fg-primary)" }}>{filteredSites.length}</strong> /{" "}
-          {stats.total} 个站点（收藏项自动排在首位）
-        </span>
-        {(searchQuery || activeCategory !== "all" || favoritesOnly || officialOnly) && (
-          <button
-            type="button"
-            onClick={() => {
-              setSearchQuery("");
-              setActiveCategory("all");
-              setFavoritesOnly(false);
-              setOfficialOnly(false);
-            }}
-            style={{ color: "var(--accent-primary)" }}
-            className="font-medium hover:underline"
-          >
-            重置全部筛选条件
+      </section>
+      {(searchQuery ||
+        activeCategory !== "all" ||
+        officialOnly ||
+        favoritesOnly) && (
+        <div className="em-section-title">
+          <span className="em-note" role="status">
+            找到 {filteredSites.length} 个站点
+          </span>
+          <button className="em-link" onClick={clearFilters}>
+            清除筛选
           </button>
-        )}
-      </div>
-
-      {/* 站点高密度网格 */}
-      {filteredSites.length === 0 ? (
-        <div
-          style={{ backgroundColor: "var(--bg-surface)" }}
-          className="rounded-lg border py-14 px-4 text-center space-y-2"
-        >
-          <p className="text-sm font-medium">没有找到符合当前筛选条件的网址</p>
-          <p style={{ color: "var(--fg-muted)" }} className="text-xs">
-            您可以尝试放宽分类/搜索词，或点击右上角「添加自定义网址」收录常用链接。
-          </p>
         </div>
-      ) : (
-        <div
-          id="hub-sites-grid"
-          className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5"
-        >
-          {filteredSites.map((site) => {
-            const brand = resolveSiteBrandAppearance({
-              slug: site.slug,
-              domain: site.domain,
-              name: site.name,
-            });
-            return (
-              <article
-                key={site.id}
-                data-site-slug={site.slug}
-                className="directory-card directory-site"
-                style={{ "--directory-accent": brand.accentHex } as React.CSSProperties}
-              >
-                <DirectoryBrandArt brand={brand} />
-                <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="directory-category">
-                      {SITE_CATEGORY_LABELS[site.category]}
-                    </span>
-                    {site.isOfficial ? (
-                      <span className="directory-verified" title={site.verifiedNote || "经核实的官方主站"}>
-                        <ShieldCheck className="size-3.5" aria-hidden="true" /> 官方
-                      </span>
-                    ) : !site.isBuiltin && (
-                      <span className="text-xs text-[var(--fg-muted)]">自定义</span>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-0.5">
-                    <button
-                      type="button"
-                      onClick={() => void handleToggleFavorite(site)}
-                      aria-label={`${site.isFavorite ? "取消收藏" : "收藏"} ${site.name}`}
-                      aria-pressed={site.isFavorite}
-                      title={site.isFavorite ? "取消收藏" : "加入收藏置顶"}
-                      className="directory-icon-button"
+      )}
+      {!filteredSites.length && (
+        <div className="em-panel em-empty">
+          <Globe2 />
+          <h2>没有匹配的网址</h2>
+          <p>请检查拼写，或放宽分类和来源条件。</p>
+          <button className="em-btn" onClick={clearFilters}>
+            返回全部站点
+          </button>
+        </div>
+      )}
+      <div id="hub-sites-grid" data-view={mode}>
+        {filteredSites.map((site) => {
+          const brand = resolveSiteBrandAppearance({
+            slug: site.slug,
+            domain: site.domain,
+            name: site.name,
+          });
+          const lock = offline || busy || pending.has(site.id);
+          return (
+            <article
+              className="directory-card"
+              data-site-slug={site.slug}
+              key={site.id}
+              style={
+                { "--directory-accent": brand.accentHex } as React.CSSProperties
+              }
+            >
+              <div className="hub-heading">
+                {brand.spec ? (
+                  <DirectoryBrandArt brand={brand} />
+                ) : (
+                  <Globe2 className="generic-site" size={28} />
+                )}
+                <div>
+                  <h2>
+                    <a
+                      href={site.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
                     >
-                      <Star className="size-4" fill={site.isFavorite ? "currentColor" : "none"} />
-                    </button>
-
-                    {!site.isBuiltin && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingSite(site);
-                            setModalOpen(true);
-                          }}
-                          aria-label={`编辑 ${site.name}`}
-                          className="directory-icon-button"
-                        >
-                          <Edit3 className="size-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleDeleteCustomSite(site)}
-                          aria-label={`删除 ${site.name}`}
-                          className="directory-icon-button hover:!text-[var(--danger-fg)]"
-                        >
-                          <Trash2 className="size-4" />
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                <div className="directory-site-copy">
-                  <h2 className="directory-site-name">
-                    <a href={site.url} target="_blank" rel="noopener noreferrer" className="hover:underline underline-offset-4">
                       {site.name}
                     </a>
                   </h2>
-                  <p className="mt-0.5 break-all text-xs text-[var(--fg-muted)]">{site.domain}</p>
-                  <p className="mt-2.5 line-clamp-2 text-sm leading-relaxed text-[var(--fg-secondary)]">
-                    {site.description}
-                  </p>
+                  <p>{site.domain}</p>
                 </div>
-
-                <div className="directory-site-footer">
-                  <div className="flex min-w-0 items-center gap-2 text-xs text-[var(--fg-muted)]">
-                    {site.tags.slice(0, 2).map((tag) => <span key={tag} className="truncate">#{tag}</span>)}
-                  </div>
-                  <a
-                    href={site.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`访问 ${site.name}`}
-                    className="directory-visit"
+              </div>
+              <div className="hub-card-actions">
+                {!site.isBuiltin && (
+                  <>
+                    <button
+                      disabled={lock}
+                      className="em-icon-btn"
+                      aria-label={"编辑 " + site.name}
+                      title="编辑"
+                      onClick={() => {
+                        setEditingSite(site);
+                        setModalOpen(true);
+                      }}
+                    >
+                      <Edit3 />
+                    </button>
+                    <button
+                      disabled={lock}
+                      className="em-icon-btn"
+                      aria-label={"删除 " + site.name}
+                      title="删除"
+                      onClick={() => setRemoving(site)}
+                    >
+                      <Trash2 />
+                    </button>
+                  </>
+                )}
+                <button
+                  disabled={lock}
+                  className="em-icon-btn"
+                  aria-label={
+                    (site.isFavorite ? "取消收藏 " : "收藏 ") + site.name
+                  }
+                  title={site.isFavorite ? "取消收藏" : "收藏置顶"}
+                  aria-pressed={site.isFavorite}
+                  onClick={() => handleToggleFavorite(site)}
+                >
+                  <Star fill={site.isFavorite ? "currentColor" : "none"} />
+                </button>
+              </div>
+              <p className="hub-summary">{site.description}</p>
+              <div className="hub-tags">
+                <button
+                  className="em-tag"
+                  title={SITE_CATEGORY_LABELS[site.category]}
+                  onClick={() => setActiveCategory(site.category)}
+                >
+                  {shortCategories[site.category]}
+                </button>
+                {site.isOfficial ? (
+                  <span
+                    className="em-tag good"
+                    title={site.verifiedNote || "官方站点"}
                   >
-                    访问 <ArrowUpRight className="size-4" aria-hidden="true" />
-                  </a>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
-
+                    <ShieldCheck size={12} />
+                    官方
+                  </span>
+                ) : !site.isBuiltin ? (
+                  <span className="em-tag">自定义</span>
+                ) : null}
+                {site.url.startsWith("http:") && (
+                  <span className="em-tag warn">HTTP</span>
+                )}
+                {site.tags.slice(0, 2).map((tag, i) => (
+                  <button
+                    className="hub-tag"
+                    key={i}
+                    onClick={() => setSearchQuery(tag)}
+                  >
+                    #{tag}
+                  </button>
+                ))}
+              </div>
+              <a
+                className="em-link hub-visit"
+                href={site.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={"访问 " + site.name}
+              >
+                访问
+                <ArrowUpRight size={14} />
+              </a>
+            </article>
+          );
+        })}
+      </div>
       <CustomSiteModal
         open={modalOpen}
         editingSite={editingSite}
         onClose={() => setModalOpen(false)}
         onSaved={handleSavedSite}
       />
+      {(removing || importing) && (
+        <Dialog
+          titleId="hub-confirm-title"
+          id="hub-confirm"
+          className="em-form-dialog"
+          onClose={() => {
+            if (!busy) {
+              setImporting(undefined);
+              setRemoving(undefined);
+            }
+          }}
+        >
+          <h2 id="hub-confirm-title">
+            {removing ? "删除自定义网址" : "导入备份"}
+          </h2>
+          {removing ? (
+            <p className="em-note">
+              将从工作区删除「{removing.name}」及其收藏记录。
+            </p>
+          ) : (
+            <div className="em-note">
+              <p>
+                备份包含 {importing!.sites.length} 个网址和{" "}
+                {importing!.favoriteUrls?.length || 0}{" "}
+                个收藏。重复网址将跳过，已有收藏会保留。
+              </p>
+              {importing!.sites.slice(0, 5).map((row, i) => (
+                <p key={i}>
+                  {row.name} · {new URL(row.url).hostname}
+                </p>
+              ))}
+            </div>
+          )}
+          <div className="em-actions">
+            <button
+              className="em-btn"
+              disabled={busy}
+              data-initial-focus
+              onClick={() => {
+                setRemoving(undefined);
+                setImporting(undefined);
+              }}
+            >
+              取消
+            </button>
+            <button
+              className={"em-btn " + (removing ? "em-danger" : "em-primary")}
+              disabled={busy}
+              onClick={removing ? remove : confirmImport}
+            >
+              {busy && <Loader2 className="animate-spin" />}
+              {removing ? "确认删除" : "确认导入"}
+            </button>
+          </div>
+        </Dialog>
+      )}
     </div>
   );
 }
+const shortCategories: Record<SiteCategory | "all", string> = {
+  all: "全部",
+  gaming: "游戏发行",
+  dev: "开发社区",
+  ai: "AI 平台",
+  platform_docs: "技术文档",
+  hardware_net: "硬件与网络",
+  custom: "自定义",
+};

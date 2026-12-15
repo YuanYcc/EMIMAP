@@ -1,5 +1,7 @@
 "use client";
 
+import { Dialog } from "@/components/ui/dialog";
+import { requestData, describeFailure } from "@/lib/client/api";
 import React, { useEffect, useState } from "react";
 import { Loader2, Plus, Save, X } from "lucide-react";
 import {
@@ -53,215 +55,158 @@ export function CustomSiteModal({
     setSubmitting(true);
     setErrorMsg(null);
 
-    const parsedTags = tagsInput
-      .split(/[,，]/)
-      .map((t) => t.trim())
-      .filter(Boolean)
-      .slice(0, 6);
-
+    const parsedTags = [
+      ...new Set(
+        tagsInput
+          .split(/[,，]/)
+          .map((t) => t.trim())
+          .filter(Boolean),
+      ),
+    ];
+    if (parsedTags.length > 6 || parsedTags.some((tag) => tag.length > 24)) {
+      setErrorMsg("最多 6 个标签，每个不超过 24 个字符。");
+      setSubmitting(false);
+      return;
+    }
     try {
       const endpoint = editingSite
         ? `/api/hub/sites/${editingSite.id}`
         : "/api/hub/sites";
       const method = editingSite ? "PATCH" : "POST";
 
-      const res = await fetch(endpoint, {
+      const saved = await requestData<HubSiteItem>(endpoint, {
         method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          url,
-          category,
-          description,
-          tags: parsedTags,
-        }),
+        body: { name, url, category, description, tags: parsedTags },
       });
-
-      const payload = await res.json();
-      if (!payload.ok) {
-        setErrorMsg(payload.error?.message || "保存失败，请检查输入内容");
-        return;
-      }
-
-      onSaved(payload.data as HubSiteItem, Boolean(editingSite));
+      onSaved(saved, Boolean(editingSite));
       onClose();
-    } catch {
-      setErrorMsg("网络请求异常，请稍后重试");
+    } catch (e) {
+      setErrorMsg(describeFailure(e));
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div
+    <Dialog
       id="custom-site-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-label={editingSite ? "编辑自定义网址" : "添加自定义网址"}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      titleId="site-form-heading"
+      className="em-form-dialog"
+      onClose={() => {
+        if (!submitting) onClose();
+      }}
     >
-      <div onClick={onClose} className="fixed inset-0 bg-black/50" />
-      <form
-        onSubmit={handleSubmit}
-        style={{
-          backgroundColor: "var(--bg-elevated)",
-          borderColor: "var(--border-strong)",
-          boxShadow: "var(--shadow-flyout)",
-        }}
-        className="relative z-10 w-full max-w-lg rounded-lg border overflow-hidden"
-      >
-        <div className="h-12 px-5 border-b flex items-center justify-between">
-          <h3 className="text-sm font-semibold">
-            {editingSite ? "编辑自定义网址" : "添加自定义网址"}
-          </h3>
+      <form onSubmit={handleSubmit} className="site-form">
+        <div className="em-section-title">
+          <h2 id="site-form-heading">
+            {editingSite ? "编辑网址" : "添加自定义网址"}
+          </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="关闭窗口"
-            className="p-1 rounded hover:bg-[var(--bg-subtle)]"
+            disabled={submitting}
+            aria-label="关闭网址编辑器"
+            className="em-icon-btn"
           >
-            <X className="h-4 w-4" />
+            <X />
           </button>
         </div>
-
-        <div className="p-5 space-y-4 text-xs">
-          {errorMsg && (
-            <div
-              id="custom-site-error"
-              style={{
-                backgroundColor: "var(--danger-bg)",
-                borderColor: "var(--danger-border)",
-                color: "var(--danger-fg)",
-              }}
-              className="p-2.5 rounded border"
-            >
-              {errorMsg}
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label
-                htmlFor="site-name-input"
-                className="block font-medium mb-1"
-              >
-                网站名称 *
-              </label>
-              <input
-                id="site-name-input"
-                type="text"
-                required
-                maxLength={60}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="例如：Rust Crates.io"
-                style={{ backgroundColor: "var(--bg-canvas)" }}
-                className="w-full h-9 px-3 rounded-md border text-xs"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="site-category-select"
-                className="block font-medium mb-1"
-              >
-                所属分类 *
-              </label>
-              <select
-                id="site-category-select"
-                value={category}
-                onChange={(e) => setCategory(e.target.value as SiteCategory)}
-                style={{ backgroundColor: "var(--bg-canvas)" }}
-                className="w-full h-9 px-2.5 rounded-md border text-xs"
-              >
-                {SITE_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {SITE_CATEGORY_LABELS[cat]}
-                  </option>
-                ))}
-              </select>
-            </div>
+        <label className="em-label">
+          网站名称
+          <input
+            id="site-name-input"
+            data-initial-focus
+            className="em-control"
+            placeholder="例：项目文档"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+            maxLength={60}
+          />
+        </label>
+        <label className="em-label">
+          网址
+          <input
+            type="url"
+            id="site-url-input"
+            className="em-control"
+            autoCapitalize="off"
+            autoComplete="off"
+            placeholder="https://"
+            required
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            maxLength={512}
+          />
+        </label>
+        <label className="em-label">
+          信息分类
+          <select
+            id="site-category-select"
+            className="em-control"
+            value={category}
+            onChange={(e) => setCategory(e.target.value as SiteCategory)}
+          >
+            {SITE_CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>
+                {SITE_CATEGORY_LABELS[cat]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="em-label">
+          简介
+          <textarea
+            id="site-desc-input"
+            className="em-control"
+            value={description}
+            required
+            rows={3}
+            minLength={2}
+            maxLength={240}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+        </label>
+        <label className="em-label">
+          标签（可选）
+          <input
+            id="site-tags-input"
+            className="em-control"
+            value={tagsInput}
+            onChange={(e) => setTagsInput(e.target.value)}
+            placeholder="逗号分隔，最多 6 个"
+          />
+        </label>
+        {errorMsg && (
+          <div className="em-alert" role="alert" id="custom-site-error">
+            {errorMsg}
           </div>
-
-          <div>
-            <label htmlFor="site-url-input" className="block font-medium mb-1">
-              完整访问链接 (仅限 HTTPS / HTTP) *
-            </label>
-            <input
-              id="site-url-input"
-              type="url"
-              required
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://crates.io"
-              style={{ backgroundColor: "var(--bg-canvas)" }}
-              className="w-full h-9 px-3 rounded-md border font-mono text-xs"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="site-desc-input" className="block font-medium mb-1">
-              网站简介说明 *
-            </label>
-            <textarea
-              id="site-desc-input"
-              required
-              rows={3}
-              maxLength={240}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="简明描述该网站的主要用途或核心资源..."
-              style={{ backgroundColor: "var(--bg-canvas)" }}
-              className="w-full p-2.5 rounded-md border text-xs resize-none"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="site-tags-input" className="block font-medium mb-1">
-              检索标签（使用逗号分隔，最多 6 个）
-            </label>
-            <input
-              id="site-tags-input"
-              type="text"
-              value={tagsInput}
-              onChange={(e) => setTagsInput(e.target.value)}
-              placeholder="例如：Rust, 包管理, 开源库"
-              style={{ backgroundColor: "var(--bg-canvas)" }}
-              className="w-full h-9 px-3 rounded-md border text-xs"
-            />
-          </div>
-        </div>
-
-        <div className="px-5 py-3 border-t flex items-center justify-end gap-2 text-xs">
+        )}
+        <div className="em-actions">
           <button
             type="button"
+            className="em-btn"
+            disabled={submitting}
             onClick={onClose}
-            style={{ backgroundColor: "var(--bg-subtle)" }}
-            className="h-8 px-3.5 rounded-md border font-medium"
           >
             取消
           </button>
           <button
-            type="submit"
             id="site-submit-btn"
+            className="em-btn em-primary"
             disabled={submitting}
-            style={{
-              backgroundColor: "var(--accent-primary)",
-              color: "var(--accent-foreground)",
-            }}
-            className="h-8 px-4 rounded-md font-medium inline-flex items-center gap-1.5 disabled:opacity-60"
           >
             {submitting ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <Loader2 className="animate-spin" />
             ) : editingSite ? (
-              <Save className="h-3.5 w-3.5" />
+              <Save />
             ) : (
-              <Plus className="h-3.5 w-3.5" />
+              <Plus />
             )}
-            <span>{editingSite ? "保存修改" : "确认添加"}</span>
+            {editingSite ? "保存修改" : "确认添加"}
           </button>
         </div>
       </form>
-    </div>
+    </Dialog>
   );
 }
