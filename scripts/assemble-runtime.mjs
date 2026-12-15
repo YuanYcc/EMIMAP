@@ -90,14 +90,20 @@ copy(path.join(web, ".next", "static"), path.join(dest, ".next", "static"));
 copy(path.join(web, "drizzle"), path.join(dest, "drizzle"));
 copy(path.join(root, "LICENSE"), path.join(dest, "LICENSE"));
 copy(path.join(root, "licenses"), path.join(dest, "licenses"));
-if (existsSync(path.join(root, "THIRD_PARTY_NOTICES.md")))
-  copy(
-    path.join(root, "THIRD_PARTY_NOTICES.md"),
-    path.join(dest, "THIRD_PARTY_NOTICES.md"),
-  );
+copy(
+  path.join(root, "THIRD_PARTY_NOTICES.md"),
+  path.join(dest, "THIRD_PARTY_NOTICES.md"),
+);
 for (const rel of [
   "server.js",
   "public/atlas/countries.geojson",
+  "public/atlas/cities.json",
+  "public/atlas/manifest.json",
+  "public/jimi/jimi-device.png",
+  "public/EMIMAP-LICENSE.txt",
+  "public/local-ops-LICENSE.txt",
+  "public/third-party-licenses.txt",
+  "THIRD_PARTY_NOTICES.md",
   "public/bench/workload.mjs",
   "node_modules/@electric-sql/pglite/dist/pglite.data",
   "node_modules/@electric-sql/pglite/dist/pglite.wasm",

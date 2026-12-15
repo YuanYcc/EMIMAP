@@ -54,3 +54,6 @@ __pycache__/
 # Self-hosted backups
 /backups/
 *.dump
+
+# Generated from pinned runtime package manifests and license files
+apps/web/public/third-party-licenses.txt

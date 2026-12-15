@@ -31,3 +31,5 @@ apps/android
 apps/jimi-desktop
 docs
 deploy
+
+apps/web/public/third-party-licenses.txt

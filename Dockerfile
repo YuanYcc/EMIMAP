@@ -1,5 +1,5 @@
 FROM scratch AS sources
-COPY LICENSE THIRD_PARTY_NOTICES.md* ./
+COPY LICENSE THIRD_PARTY_NOTICES.md ./
 COPY licenses/ licenses/
 COPY packages/shared/ packages/shared/
 COPY scripts/ scripts/
@@ -9,6 +9,7 @@ COPY apps/web/scripts/ apps/web/scripts/
 COPY apps/web/src/ apps/web/src/
 COPY apps/web/public/atlas/ apps/web/public/atlas/
 COPY apps/web/public/bench/ apps/web/public/bench/
+COPY apps/web/public/jimi/ apps/web/public/jimi/
 COPY apps/web/public/*.txt apps/web/public/*.svg apps/web/public/
 COPY apps/web/public/downloads/jimi-release.json apps/web/public/downloads/
 

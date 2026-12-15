@@ -192,6 +192,9 @@ export default async function DownloadsPage() {
             <a className="em-link" href="/local-ops-LICENSE.txt" download>
               Local Ops 许可
             </a>
+            <a className="em-link" href="/third-party-licenses.txt" download>
+              第三方许可
+            </a>
             <a
               className="em-link"
               href="https://github.com/YuanYcc/OrbitRun"
