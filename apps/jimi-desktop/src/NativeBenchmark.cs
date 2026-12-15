@@ -2,6 +2,19 @@ using System.Diagnostics;
 
 namespace JimiMaster;
 
+internal sealed record NativeRates(double Cpu, double ParallelCpu, int Workers, double Memory, double? Write, double? Read)
+{
+    internal string Compare(NativeRates? earlier)
+    {
+        if (earlier is null) return "本次为会话基线，再次运行可比较变化。";
+        static string Delta(double value, double before) => (value / before - 1).ToString("+0.0%;-0.0%;0.0%");
+        string parallel = Workers == earlier.Workers ? Delta(ParallelCpu, earlier.ParallelCpu) : "并发数不同";
+        return $"与本次会话的上次成绩对比\n单线程 {Delta(Cpu, earlier.Cpu)}      并行 {parallel}      内存复制 {Delta(Memory, earlier.Memory)}";
+    }
+}
+
+internal sealed record NativeResult(NativeRates Rates, string Details);
+
 internal static class NativeBenchmark
 {
     private static uint Compute(uint seed, int iterations)
@@ -28,7 +41,10 @@ internal static class NativeBenchmark
         return rates[1];
     }
 
-    internal static Task<string> Run(IProgress<string> progress, CancellationToken token = default, bool withDisk = true)
+    internal static async Task<string> Run(IProgress<string> progress, CancellationToken token = default, bool withDisk = true) =>
+        (await RunDetailed(progress, token, withDisk)).Details;
+
+    internal static Task<NativeResult> RunDetailed(IProgress<string> progress, CancellationToken token = default, bool withDisk = true)
     {
         return Task.Run(() =>
         {
@@ -64,18 +80,24 @@ internal static class NativeBenchmark
             }, 1024, token);
             if (!target.AsSpan().SequenceEqual(source)) throw new InvalidDataException("复制校验失败");
 
+            double? write = null, read = null;
             string disk = "临时卷测试      已跳过";
             if (withDisk)
             {
                 progress.Report("4/4  写入并读取 32 MiB 临时文件…");
-                try { disk = TestVolume(source, target, token); }
+                try
+                {
+                    (write, read) = TestVolume(source, target, token);
+                    disk = $"临时卷写入刷新  {write:N1} MiB/秒{Environment.NewLine}临时卷读取      {read:N1} MiB/秒";
+                }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 {
                     disk = "临时卷测试      未完成。请检查可用空间、写入权限或磁盘状态。其余项目已保留。";
                 }
             }
             token.ThrowIfCancellationRequested();
-            return $"""
+            var rates = new NativeRates(cpu, multi, workers, memory, write, read);
+            return new NativeResult(rates, $"""
                 基米大师 · 原生套件 0.4 · {DateTimeOffset.Now:g}
                 {Environment.OSVersion.VersionString}
 
@@ -87,11 +109,11 @@ internal static class NativeBenchmark
                 CPU 校验值      {value:X8} / {proofs.Aggregate(0u, (left, right) => left ^ right):X8}
                 CPU 和内存取 3 轮中位数。临时卷读写各一次，读取包含系统缓存。
                 原生负载与浏览器负载不同，请分开比较。
-                """;
+                """);
         }, token);
     }
 
-    private static string TestVolume(byte[] source, byte[] target, CancellationToken token)
+    private static (double Write, double Read) TestVolume(byte[] source, byte[] target, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         string file = Path.Combine(Path.GetTempPath(), $"jimi-bench-{Guid.NewGuid():N}.tmp");
@@ -108,6 +130,7 @@ internal static class NativeBenchmark
         stream.ReadExactly(target);
         double read = 32 / timer.Elapsed.TotalSeconds;
         if (!target.AsSpan().SequenceEqual(source)) throw new InvalidDataException("临时文件校验失败");
-        return $"临时卷写入刷新  {write:N1} MiB/秒{Environment.NewLine}临时卷读取      {read:N1} MiB/秒";
+        if (!double.IsFinite(read) || !double.IsFinite(write)) throw new InvalidDataException("临时卷计时精度不足。");
+        return (write, read);
     }
 }

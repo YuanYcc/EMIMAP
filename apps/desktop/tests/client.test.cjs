@@ -11,7 +11,11 @@ const {
   connections,
   publishBody,
 } = require("../lib/ranking.cjs");
-const { safeFields, childEnvironment } = require("../lib/host.cjs");
+const {
+  safeFields,
+  snapshotFields,
+  childEnvironment,
+} = require("../lib/host.cjs");
 
 test("only a site origin can be saved", () => {
   for (const url of [
@@ -117,6 +121,22 @@ test("the desktop rejects extra hardware and server credentials", () => {
     { cpu: "processor" },
   );
   assert.throws(() => safeFields("[]"));
+  assert.deepEqual(
+    snapshotFields(
+      JSON.stringify({
+        cpu: "Sample",
+        threads: "2",
+        serial: "NEVER",
+        _nativeFields: ["threads", "threads", "serial", "os", "ip"],
+        _compatibility: true,
+      }),
+    ),
+    {
+      info: { cpu: "Sample", threads: "2" },
+      nativeFields: ["threads"],
+      compatibility: true,
+    },
+  );
   process.env.OPENAI_API_KEY = "sample";
   process.env.ADMIN_PASSWORD = "password";
   const env = childEnvironment({ file: "desktop.json" }, "home", "test", 4555);

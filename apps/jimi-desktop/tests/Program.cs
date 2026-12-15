@@ -34,9 +34,14 @@ Check(Rejects(() => PersonalAssistant.Endpoint(PersonalAssistant.Local, "sample"
 Check(PersonalAssistant.Endpoint(PersonalAssistant.Local, "", "model").AbsolutePath == "/v1/chat/completions", "Ollama v1");
 Check(PersonalAssistant.Parse("""{"choices":[{"message":{"content":"<think>excluded</think>可见文本"}}]}""") == "可见文本", "visible reply only");
 Check(Rejects(() => PersonalAssistant.Parse("""{"choices":[]}""")), "malformed response");
+Check(PersonalAssistant.Parse("""{"choices":[{"message":{"content":"**核对字段**"}}]}""") == "核对字段", "no markdown markers in Windows plain-text display");
 var progress = new Progress<string>(Console.WriteLine);
 var initial = Directory.GetFiles(Path.GetTempPath(), "jimi-bench-*.tmp");
-string actual = await NativeBenchmark.Run(progress);
+var first = await NativeBenchmark.RunDetailed(progress);
+string actual = first.Details;
+Check(first.Rates is { Cpu: > 0, ParallelCpu: > 0, Memory: > 0, Read: > 0, Write: > 0 }, "typed measurements for all five displayed fields");
+Check(first.Rates.Compare(null).Contains("基线") && first.Rates.Compare(first.Rates).Contains("0.0%"), "benchmark session comparison");
+Check(first.Rates.Compare(first.Rates with { Workers = 30 }).Contains("并发数不同"), "different parallelism is never compared");
 Console.WriteLine(actual);
 Check(actual.Contains("临时卷写入刷新") && !actual.Contains(Path.GetTempPath(), StringComparison.Ordinal), "measured I/O without local paths");
 Check(Directory.GetFiles(Path.GetTempPath(), "jimi-bench-*.tmp").Except(initial).Count() == 0, "temporary files removed");
@@ -45,3 +50,10 @@ bool cancelled = false;
 try { await NativeBenchmark.Run(progress, new CancellationToken(true)); }
 catch (OperationCanceledException) { cancelled = true; }
 Check(cancelled, "cancelled before benchmark");
+string histories = OperationHistory.Format(new[] {
+    """{"at":"2026-03-06T10:09:00+00:00","action":"首次","status":"完成","other":"NEVER"}""",
+    "bad",
+    """{"at":"2026-03-07T10:09:00+00:00","action":"第二次","status":"取消"}""",
+});
+Check(histories.StartsWith("2026-03-07") && histories.Contains("第二次") && histories.Contains("首次")
+    && histories.Contains("略过") && !histories.Contains("NEVER"), "safe readable operation history");

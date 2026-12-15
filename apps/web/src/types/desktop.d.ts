@@ -7,6 +7,8 @@ declare global {
       readHardware(): Promise<{
         ok: boolean;
         info?: Record<string, string>;
+        nativeFields?: string[];
+        compatibility?: boolean;
         message?: string;
       }>;
       connection(): Promise<{ url: string; online: boolean; news: boolean }>;

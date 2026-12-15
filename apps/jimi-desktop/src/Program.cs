@@ -13,8 +13,11 @@ internal static class Program
         {
             try
             {
-                var data = SystemTasks.ReadHardware().GetAwaiter().GetResult();
+                var snapshot = WindowsSnapshot.Read(CancellationToken.None).GetAwaiter().GetResult();
                 using var stdout = Console.OpenStandardOutput();
+                var data = snapshot.Fields.ToDictionary(x => x.Key, x => (object)x.Value);
+                data["_nativeFields"] = snapshot.NativeFields;
+                data["_compatibility"] = snapshot.Compatibility;
                 JsonSerializer.Serialize(stdout, data);
                 return 0;
             }
@@ -27,11 +30,10 @@ internal static class Program
     }
 }
 
-internal sealed class MainForm : Form
+internal sealed partial class MainForm : Form
 {
     private static readonly Color Dark = Color.FromArgb(13, 25, 46);
     private static readonly Color Accent = Color.FromArgb(28, 93, 203);
-    private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly Label status = new() { Dock = DockStyle.Bottom, Height = 36, Padding = new Padding(18, 8, 0, 0), Text = "就绪" };
     private readonly ComboBox adapters = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 240, DisplayMember = "Name" };
     private readonly TextBox dns = new() { PlaceholderText = "IPv4 DNS，例如 1.1.1.1", Width = 208 };
@@ -40,7 +42,7 @@ internal sealed class MainForm : Form
     private readonly Button stop = new() { Text = "停止", Dock = DockStyle.Right, Width = 96, Enabled = false };
     private readonly CheckBox includeDisk = new() { Text = "含临时卷读写 32 MiB", AutoSize = true, Checked = true, Margin = new Padding(8, 10, 8, 4) };
     private CancellationTokenSource? running;
-    private Dictionary<string, string>? snapshot;
+    private WindowsSnapshot? snapshot;
     private readonly Dictionary<string, string> sections = new();
     private readonly List<FlowLayoutPanel> toolbars = new();
 
@@ -48,22 +50,8 @@ internal sealed class MainForm : Form
     {
         Text = "基米大师 · EMIMAP 0.4";
         StartPosition = FormStartPosition.CenterScreen;
-        AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(1010, 690);
-        MinimumSize = new Size(660, 520);
-        BackColor = Color.White;
-        Font = new Font("Microsoft YaHei UI", 10);
-
-        var header = new Panel { Dock = DockStyle.Top, Height = 89, BackColor = Dark };
-        var title = new Label { Text = "基米大师", Font = new Font(Font.FontFamily, 19, FontStyle.Bold), ForeColor = Color.White, AutoSize = true, Location = new Point(22, 17) };
-        var detail = new Label { Text = "EMIMAP   /   Windows 硬件与系统管理     ·     本机优先", ForeColor = Color.FromArgb(181, 207, 244), AutoSize = true, Location = new Point(22, 52) };
-        header.Controls.AddRange([title, detail]);
-        Controls.Add(tabs);
-        var footer = new Panel { Dock = DockStyle.Bottom, Height = 42, Padding = new Padding(2, 3, 14, 3) };
-        status.Dock = DockStyle.Fill;
-        footer.Controls.Add(status);
-        footer.Controls.Add(stop);
-        Controls.Add(footer);
+        SuspendLayout();
+        BuildWorkspace();
         stop.Click += (_, _) =>
         {
             stop.Enabled = false;
@@ -77,18 +65,19 @@ internal sealed class MainForm : Form
             e.Cancel = true;
             status.Text = running is null ? "请等待当前操作结束后再关闭" : "正在停止，请稍后关闭";
         };
-        Controls.Add(header);
+
 
         var (inspectButtons, inspectText) = AddPage("设备与性能", "检测和跑分仅在本机完成。个人 AI 需确认字段和接口后单独发送。");
         AddButton(inspectButtons, "读取硬件", () => Inspect("配置快照", inspectText, async token =>
         {
-            snapshot = await SystemTasks.ReadHardware(token);
-            return $"读取时间  {DateTimeOffset.Now:g}\n\n" + HardwareReport.Text(snapshot);
+            var next = await Task.Run(() => WindowsSnapshot.Read(token), token);
+            token.ThrowIfCancellationRequested();
+            snapshot = next;
+            return $"读取时间  {DateTimeOffset.Now:g}\n{next.Describe()}\n\n" + HardwareReport.Text(next.Fields);
         }));
-        AddButton(inspectButtons, "个人 AI 解读", () => Interpret(inspectText));
+        AddButton(inspectButtons, "运行原生测试", () => Inspect("原生基准测试", inspectText, RunBenchmark));
         inspectButtons.Controls.Add(includeDisk);
-        AddButton(inspectButtons, "运行原生测试", () => Inspect("原生基准测试", inspectText, token =>
-            NativeBenchmark.Run(new Progress<string>(msg => { if (busy && !token.IsCancellationRequested) status.Text = msg; }), token, includeDisk.Checked)));
+        AddButton(inspectButtons, "个人 AI 解读", () => Interpret(inspectText));
         AddButton(inspectButtons, "WinSAT 图形测试", () => Inspect("WinSAT 图形测试", inspectText, SystemTasks.GraphicsAssessment));
         AddButton(inspectButtons, "保存完整报告", SaveReport);
 
@@ -122,13 +111,13 @@ internal sealed class MainForm : Form
         AddButton(developmentButtons, "生成本地方案", () => ExplainPlan(developmentText));
         AddButton(developmentButtons, "查看 CMD 命令", () => developmentText.Text = "只读诊断\n\nCMD：ipconfig /all\nPowerShell：Get-NetIPConfiguration\n\n请在「网络与 DNS」页点击对应按钮运行。");
 
-        var (historyButtons, historyText) = AddPage("操作历史", "此日志记录本机操作和完成状态。");
+        var (historyButtons, historyText) = AddPage("操作历史", "仅在本机记录时间、操作名和完成状态。");
         AddButton(historyButtons, "刷新历史", () =>
         {
             try
             {
                 string path = Path.Combine(SystemTasks.DataDirectory, "history.jsonl");
-                historyText.Text = File.Exists(path) ? string.Join(Environment.NewLine, File.ReadLines(path).TakeLast(150).Reverse()) : "当前没有操作记录。";
+                historyText.Text = File.Exists(path) ? OperationHistory.Format(File.ReadLines(path)) : "当前没有操作记录。";
             }
             catch (IOException error) { historyText.Text = error.Message; }
         });
@@ -137,33 +126,22 @@ internal sealed class MainForm : Form
             Directory.CreateDirectory(SystemTasks.DataDirectory);
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(SystemTasks.DataDirectory) { UseShellExecute = true });
         });
-    }
-
-    private (FlowLayoutPanel Buttons, RichTextBox Output) AddPage(string label, string detail)
-    {
-        var page = new TabPage(label) { Padding = new Padding(14), BackColor = Color.White };
-        var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 39));
-        grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Padding = new Padding(2, 2, 2, 8) };
-        toolbars.Add(buttons);
-        var output = new RichTextBox
-        {
-            Dock = DockStyle.Fill, ReadOnly = true, WordWrap = true, BorderStyle = BorderStyle.FixedSingle, BackColor = Color.FromArgb(244, 248, 253),
-            ForeColor = Dark, Font = new Font("Consolas", 11), Text = "选择上方操作查看结果。", DetectUrls = false,
-        };
-        grid.Controls.Add(new Label { Text = detail, Dock = DockStyle.Fill, ForeColor = Dark, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
-        grid.Controls.Add(buttons, 0, 1);
-        grid.Controls.Add(output, 0, 2);
-        page.Controls.Add(grid);
-        tabs.TabPages.Add(page);
-        return (buttons, output);
+        SelectPage(0);
+        ResumeLayout(true);
     }
 
     private void AddButton(FlowLayoutPanel panel, string label, Action action)
     {
-        var button = new Button { Text = label, AutoSize = true, FlatStyle = FlatStyle.Flat, Padding = new Padding(5, 3, 5, 3), ForeColor = Accent, BackColor = Color.White };
+        bool primary = label is "读取硬件" or "读取网卡" or "刷新历史" or "检查开发工具";
+        var button = new Button
+        {
+            Text = label, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlatStyle = FlatStyle.Flat, Padding = new Padding(9, 4, 9, 4),
+            ForeColor = primary ? Color.White : label == "运行原生测试" ? Accent : Dark,
+            BackColor = primary ? Accent : Color.White, Cursor = Cursors.Hand
+        };
+        button.FlatAppearance.BorderColor = primary ? Accent : Line;
+        button.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(20, 76, 168) : Color.FromArgb(229, 239, 252);
         button.Click += (_, _) =>
         {
             if (busy) return;
@@ -174,7 +152,11 @@ internal sealed class MainForm : Form
     }
 
     private void AddButton(FlowLayoutPanel panel, string label, Func<Task> action) =>
-        AddButton(panel, label, (Action)(async () => await action()));
+        AddButton(panel, label, (Action)(async () =>
+        {
+            try { await action(); }
+            catch (Exception e) { MessageBox.Show(this, e.Message, label, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        }));
 
     private async Task Interpret(RichTextBox output)
     {
@@ -196,6 +178,7 @@ internal sealed class MainForm : Form
             running.Token.ThrowIfCancellationRequested();
             if (action == "配置快照") sections.Remove("个人 AI 解读");
             sections[action] = text;
+            ShowSection(action);
             return text;
         }, true);
 
@@ -203,6 +186,8 @@ internal sealed class MainForm : Form
     {
         if (busy) return;
         busy = true;
+        reports.Enabled = false;
+        progress.Visible = true;
         status.Text = $"{action}…";
         foreach (var bar in toolbars) bar.Enabled = false;
         if (cancellable) running = new CancellationTokenSource();
@@ -231,6 +216,7 @@ internal sealed class MainForm : Form
         }
         catch (Exception error)
         {
+            if (output.Parent?.Parent == views[0]) reports.SelectedIndex = -1;
             output.Text = error.Message;
             status.Text = $"{action}失败";
             TryLog(action, "失败");
@@ -238,6 +224,8 @@ internal sealed class MainForm : Form
         finally
         {
             busy = false;
+            progress.Visible = false;
+            reports.Enabled = true;
             stop.Enabled = false;
             running?.Dispose();
             running = null;

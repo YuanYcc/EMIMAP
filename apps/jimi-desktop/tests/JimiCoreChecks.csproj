@@ -7,6 +7,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../src/OperationHistory.cs" Link="OperationHistory.cs" />
     <Compile Include="../src/HardwareReport.cs" Link="HardwareReport.cs" />
     <Compile Include="../src/NativeBenchmark.cs" Link="NativeBenchmark.cs" />
     <Compile Include="../src/PersonalAssistant.cs" Link="PersonalAssistant.cs" />

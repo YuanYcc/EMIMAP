@@ -41,6 +41,7 @@ export function DevicePanel({
   const mobile = isHandheld(platform);
   const [details, setDetails] = useState<Hardware>({});
   const [native, setNative] = useState<Hardware>({});
+  const [nativeSource, setNativeSource] = useState("");
   const [sample, setSample] = useState("");
   const [active, setActive] = useState<"details" | "sample" | "native">();
   const [expanded, expand] = useState(false);
@@ -91,6 +92,23 @@ export function DevicePanel({
           warn("未取得可显示的硬件字段。");
           return;
         }
+        const fields = (Object.keys(safe) as HardwareKey[]).filter((k) =>
+          result.nativeFields?.includes(k),
+        );
+        const source =
+          fields.length === 0
+            ? "硬件来源为 Windows CIM。"
+            : (fields.length === Object.keys(safe).length
+                ? "未获得 CIM 数据，以下项目来自 Windows 本机接口"
+                : "本机接口补充了以下 CIM 缺项") +
+              " · " +
+              fields.map((k) => labels[k]).join("、") +
+              "。";
+        setNativeSource(
+          (result.compatibility
+            ? "兼容环境报告，不能代表 Windows 真机。"
+            : "") + source,
+        );
         setNative(safe);
         expand(true);
         setNote("已读取系统配置，仅保留在当前页面。");
@@ -201,6 +219,7 @@ export function DevicePanel({
                 "EMIMAP · 当前配置和本次访问的最近实测\n" +
                   new Date().toISOString() +
                   "\n\n" +
+                  (nativeSource ? nativeSource + "\n\n" : "") +
                   hardwareText(data) +
                   "\n\n浏览器数据可能受权限和节能策略影响。各次测试时间另见历史导出。",
               )
@@ -230,6 +249,7 @@ export function DevicePanel({
               </div>
             ))}
           </dl>
+          {nativeSource && <p className="em-note">{nativeSource}</p>}
           <p className="em-note">
             浏览器可能限制线程数和内存精度。屏幕尺寸按 CSS
             像素显示，站点额度仅指当前来源可用的存储上限。

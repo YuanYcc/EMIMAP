@@ -15,6 +15,8 @@ internal static class HardwareReport
         ("disks", "物理磁盘"), ("systemVolume", "系统卷容量 GiB"), ("free", "系统卷可用 GiB")
     ];
 
+    internal static string Label(string key) => Fields.First(e => e.Key == key).Label;
+
     // 各 CIM 类独立读取。避免读取序列号、主机名、用户、网卡、文件路径和产品密钥。
     internal const string Script = """
         $snapshot = [ordered]@{}

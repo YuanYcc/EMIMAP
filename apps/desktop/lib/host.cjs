@@ -162,6 +162,18 @@ function safeFields(text) {
   return result;
 }
 
+function snapshotFields(text) {
+  const info = safeFields(text);
+  const data = JSON.parse(text);
+  return {
+    info,
+    nativeFields: Object.keys(info).filter(
+      (key) =>
+        Array.isArray(data._nativeFields) && data._nativeFields.includes(key),
+    ),
+    compatibility: data._compatibility === true,
+  };
+}
 function jimi(root) {
   const cwd = join(root, "jimi");
   const exe = join(cwd, "JimiMaster.exe");
@@ -233,7 +245,7 @@ function jimi(root) {
             try {
               return resolve({
                 ok: true,
-                info: safeFields(Buffer.concat(parts).toString("utf8")),
+                ...snapshotFields(Buffer.concat(parts).toString("utf8")),
               });
             } catch {
               /* No raw process output reaches the renderer. */
@@ -250,4 +262,4 @@ function jimi(root) {
   };
 }
 
-module.exports = { launch, childEnvironment, safeFields, jimi };
+module.exports = { launch, childEnvironment, safeFields, snapshotFields, jimi };
