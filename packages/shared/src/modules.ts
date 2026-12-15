@@ -54,11 +54,11 @@ export const PLATFORM_MODULES: PlatformModuleMeta[] = [
     executionBoundary: "Web 全功能",
     summary: "地图、常用站点与本机工具的快捷入口。",
     webCapabilities: [
-      "PostgreSQL / 缓存 / AI 网关实时健康状态监测",
+      "通过项目控制台按权限查看服务、数据库与缓存状态",
       "可回缩悬停弹出式导航栏与 Cmd/Ctrl + K 全局命令调板",
-      "常用权威站点一键速达与深浅色精密仪器主题切换",
+      "常用站点、国家简报、深浅主题与下载入口",
     ],
-    nativeCapabilities: ["支持检测本地「基米大师」桥接守护服务在线状态"],
+    nativeCapabilities: ["桌面工作台可按需打开内置的 Windows 工具"],
     techStackNotes: ["Next.js App Router", "Tailwind CSS v4", "Drizzle ORM"],
   },
   {
@@ -89,11 +89,13 @@ export const PLATFORM_MODULES: PlatformModuleMeta[] = [
     summary:
       "覆盖游戏平台、开发社区、大模型与官方技术文档的可搜索、分类、收藏与自定义导航中心。",
     webCapabilities: [
-      "预置 Steam、PlayStation、Xbox、Epic、GitHub、OpenAI、Gemini 等 24+ 权威站点",
+      "预置 Steam、PlayStation、Xbox、Epic、GitHub、OpenAI、Gemini 等 24 个常用站点",
       "多维度实时搜索、分类过滤、官方来源筛选与星标收藏置顶",
       "支持用户新增/编辑/删除自定义网址及 JSON 书签导入导出",
     ],
-    nativeCapabilities: ["桌面客户端共享同一套云端/本地书签Schema"],
+    nativeCapabilities: [
+      "桌面端本机存储与网页版使用相同的备份格式，可手动迁移",
+    ],
     techStackNotes: ["PostgreSQL 持久化", "URL 协议安全校验", "JSON 备份恢复"],
   },
   {
@@ -108,11 +110,11 @@ export const PLATFORM_MODULES: PlatformModuleMeta[] = [
     executionBoundary: "Web 全功能",
     summary: "选择国家生成要闻简报，检索地点、测量距离与分析空间信息。",
     webCapabilities: [
-      "全球无级缩放平移、关键词搜索、任意坐标点击拾取与行政区识别",
-      "接入 OpenAI / Gemini 支持针对选中地点进行自然语言提问",
+      "地图缩放平移、地名检索、坐标选点和逆地理编码",
+      "个人模型地点问答、多国关联判断与至多十条要闻简报",
       "地点收藏、查询历史、多点对比矩阵与 GeoJSON/Markdown 导出",
     ],
-    nativeCapabilities: ["无需安装客户端，浏览器 WebGL2 硬件加速直出"],
+    nativeCapabilities: ["桌面端可使用本机模型处理所选站点的公开候选"],
     techStackNotes: [
       "MapLibre GL JS (BSD-3)",
       "OpenStreetMap (ODbL)",
@@ -130,13 +132,13 @@ export const PLATFORM_MODULES: PlatformModuleMeta[] = [
     iconName: "Sparkles",
     executionBoundary: "Web 全功能",
     summary:
-      "自主规划检索步骤的 AI 搜索代理，精准定位正版游戏购买渠道、开源项目、开发工具与权威文档。",
+      "检索正版游戏、开源项目、开发工具和技术文档，核对来源，可选个人模型与扩展搜索。",
     webCapabilities: [
       "展示「需求拆解 → 多源检索 → 官方性核验 → 综合结论」完整轨迹",
-      "输出资源名称、原始链接、版本时间、官方认证依据与安全注意事项",
+      "输出原始链接、版本与来源判断依据，保留不确定状态",
       "支持多轮追问、来源类型筛选与 SSRF 安全抓取防护",
     ],
-    nativeCapabilities: ["严格遵循合法公开访问原则，绝不绕过付费或授权门禁"],
+    nativeCapabilities: ["本机工作台支持同一套索引和个人搜索配置"],
     techStackNotes: [
       "Unified AI Adapter",
       "Multi-Source Search Agent",
@@ -201,44 +203,40 @@ export const PLATFORM_MODULES: PlatformModuleMeta[] = [
     status: "active",
     iconName: "Smartphone",
     executionBoundary: "Web + 本地客户端协同",
-    summary: "手机配置、屏幕刷新率、浏览器基准测试与历史对比。",
+    summary: "查看手机可用配置、页面帧率和本机跑分，比较历史记录。",
     webCapabilities: [
-      "基于 User-Agent Client Hints 识别真实机型/系统版本，rAF 实测屏幕刷新率",
+      "按浏览器支持情况读取型号和系统提示，rAF 采样页面帧率",
       "测量 HTTP 服务往返延迟",
       "浏览器工作线程跑分与本地历史记录",
     ],
     nativeCapabilities: [
-      "SoC 详细频率簇、电池健康循环、传感器明细等浏览器受限字段支持客户端扩展读取",
+      "Android 系统配置、电池信息、传感器列表、五项本机测试和远端浏览器榜单",
     ],
-    techStackNotes: [
-      "UA Client Hints",
-      "Multi-Source IP & ASN Telemetry",
-      "DoH DNS Check",
-    ],
+    techStackNotes: ["UA Client Hints", "Android SDK 36", "OpenGL ES 2.0"],
   },
   {
     id: "wanjiqi",
     href: "/wanjiqi",
     name: "玩机器",
-    englishTag: "Cross-Device Bridge",
+    englishTag: "Connection Guide",
     group: "hardware_cross",
     phase: 4,
     status: "active",
     iconName: "Cable",
-    executionBoundary: "Web + 本地客户端协同",
+    executionBoundary: "连接引导与可选预检",
     summary: "检查 USB 连接条件，按设备类型排查文件传输与投屏问题。",
     webCapabilities: [
       "分步骤交互式 USB 连接向导、常见连接故障树诊断与 AI 辅助排查",
       "桌面 Chromium 浏览器可选 WebUSB 设备连接状态预检",
     ],
     nativeCapabilities: [
-      "本地客户端执行 ADB 环境配置、Android 设备识别、文件传输与 scrcpy 低延迟投屏",
-      "本地检测 Apple Mobile Device 驱动状态，基于 libimobiledevice/AFC 管理受支持文件",
+      "提供 Android 与 Apple 设备的有线和无线连接排查清单",
+      "实际传输和投屏需借助系统功能或独立工具",
     ],
     techStackNotes: [
-      "Android ADB + scrcpy",
-      "Apple AMDS + libimobiledevice",
-      "一键排障向导",
+      "WebUSB（浏览器支持时）",
+      "连接条件与官方文档",
+      "可导出的排查清单",
     ],
   },
 ];
