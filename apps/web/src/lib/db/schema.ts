@@ -13,8 +13,8 @@ import {
 } from "drizzle-orm/pg-core";
 
 /**
- * 核心数据库表结构 (PostgreSQL 17 / PGlite 100% 兼容)
- * 包含第一阶段完整使用的「常用网址导引」表，以及为后续阶段规范预留的地理分析与跑分表结构。
+ * 网址、地理分析、跑分与新闻快照共用的表结构。变更时同步维护
+ * drizzle/ 增量迁移，并在 PostgreSQL 17 和 PGlite 两条路径上验证。
  */
 
 export const siteBookmarks = pgTable(
@@ -127,7 +127,7 @@ export const geoQueryHistory = pgTable(
   ]
 );
 
-/** 第三阶段预留：跑分挑战 Nonce 与排行榜记录表 */
+/** 跑分挑战 Nonce 与排行榜记录表 */
 export const benchmarkRuns = pgTable(
   "benchmark_runs",
   {

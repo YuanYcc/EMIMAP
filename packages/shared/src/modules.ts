@@ -1,6 +1,6 @@
 /**
  * 全站模块注册表与阶段规划元数据
- * 统一驱动可回缩导航栏、全局命令面板 (Cmd/Ctrl+K)、首页工作台矩阵与阶段架构蓝图页。
+ * 统一驱动可回缩导航栏、全局命令面板 (Cmd/Ctrl+K)与首页工作台，按客户端平台筛选工具。
  */
 
 export type ModuleDomainGroup = "workspace" | "ai_explore" | "hardware_cross";

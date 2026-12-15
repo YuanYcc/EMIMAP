@@ -16,7 +16,7 @@ import { extractDomain } from "../http/safe-url";
 /**
  * 数据库双模连接与幂等迁移引擎
  * - 当 DATABASE_URL 为 postgresql:// 或 postgres:// 时，使用标准 pg 连接池连接外部 PostgreSQL 服务（生产环境 / Docker Compose）。
- * - 当 DATABASE_URL 为空、memory:// 或 pglite:// 时，自动启动内嵌原生 PostgreSQL 引擎 PGlite，保证零守护进程环境下 100% SQL 兼容。
+ * - 当 DATABASE_URL 为空、memory:// 或 pglite:// 时，自动启动内嵌原生 PostgreSQL 引擎 PGlite，复用同一套建表与增量升级脚本。
  */
 
 export type DatabaseDriverType = "postgres" | "pglite";

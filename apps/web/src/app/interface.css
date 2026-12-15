@@ -677,19 +677,6 @@ dialog.em-mobile-rail {
   padding: clamp(18px, 2.15vw, 32px) clamp(18px, 3vw, 44px);
   margin-inline: auto;
 }
-.workspace-heading {
-  background: none;
-  padding: 0;
-  border: 0;
-}
-.workspace-title {
-  font-size: clamp(24px, 2.15vw, 32px);
-  font-weight: 700;
-  letter-spacing: -0.035em;
-}
-.workspace-description {
-  margin-top: 8px;
-}
 @media (max-width: 1000px) {
   #header-search-trigger {
     margin: 0;

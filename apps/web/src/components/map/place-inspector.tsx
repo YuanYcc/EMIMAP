@@ -24,6 +24,7 @@ import {
   type ReverseGeocodeResult,
 } from "@omnikit/shared";
 import { useAppUI } from "@/components/providers/app-providers";
+import { ProvenanceBadge } from "@/components/ui/provenance-badge";
 import { SourceReceipts } from "@/components/ui/source-receipts";
 import { matchingHub } from "@/lib/geo/atlas";
 import { degrees, type Point } from "@/lib/geo/drawing";
@@ -342,7 +343,11 @@ export function PlaceInspector({
             </article>
             <article id="geo-result-inferred">
               <h3>
-                {answer.aiInferred.available ? "模型推断" : "尚无模型推断"}
+                {answer.aiInferred.available ? (
+                  <ProvenanceBadge kind="ai_inferred" customLabel="模型推断" />
+                ) : (
+                  "尚无模型推断"
+                )}
                 {answer.aiInferred.available && (
                   <small> · {answer.aiInferred.model}</small>
                 )}

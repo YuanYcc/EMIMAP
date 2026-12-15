@@ -550,10 +550,3 @@ export function DirectoryBrandArt({ brand }: { brand: ReturnType<typeof resolveS
     </span>
   );
 }
-
-/** 整张卡片共用品牌色，水印只作背景，不截获点击。 */
-export function BrandCardBackdrop({brand}: {brand: ReturnType<typeof resolveSiteBrandAppearance>}) {
-  return <span aria-hidden="true" className="brand-card-surface" style={{backgroundImage: brand.gradient}}>
-    {brand.spec?.renderGlyph("brand-watermark")}
-  </span>;
-}
