@@ -53,14 +53,29 @@ assert.ok((await atlas.json()).features.length >= 180);
 assert.ok(Array.isArray(await ranking.json()));
 const page = await downloads.text();
 assert.match(page, /下载中心/);
-console.log("站点、工作区、管理权限、地图、榜单和下载页通过");
+const [notices, gallery] = await Promise.all([
+  request("/third-party-licenses.txt"),
+  request("/jimi/jimi-device.png"),
+]);
+assert.match(page, /third-party-licenses\.txt/);
+assert.match(await notices.text(), /laogou717/);
+assert.equal(
+  Buffer.from(await gallery.arrayBuffer())
+    .subarray(0, 8)
+    .toString("hex"),
+  "89504e470d0a1a0a",
+);
+console.log("站点、工作区、管理权限、地图、榜单、截图、许可和下载页通过");
 if (verify) {
   const manifest = await (await request("/downloads/clients.json")).json();
-  for (const os of ["windows", "android"]) {
+  const jimi = await (await request("/jimi-master")).text();
+  manifest.jimi = await (await request("/downloads/jimi-release.json")).json();
+  for (const os of ["windows", "android", "jimi"]) {
     const item = manifest[os];
-    assert.match(item.file, /^EMIMAP-[\w.-]{1,60}\.(zip|apk)$/);
+    const view = os === "jimi" ? jimi : page;
+    assert.match(item.file, /^(?:EMIMAP|JimiMaster)-[\w.-]{1,60}\.(zip|apk)$/);
     assert.ok(
-      page.includes(item.sha256) && page.includes(item.file),
+      view.includes(item.sha256) && view.includes(item.file),
       "下载页未展示 " + os + " 安装包",
     );
     if (os === "android") assert.match(item.certificate, /^[0-9a-f]{64}$/);
