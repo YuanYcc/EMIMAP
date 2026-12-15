@@ -148,7 +148,11 @@ export async function countryBrief(
     assessed: result.assessed,
     note: result.issue || plan.info.note,
   };
-  if (ai.used && result.articles.some((x) => x.pickedBy === "rules"))
+  if (
+    ai.used &&
+    !result.issue &&
+    result.articles.some((x) => x.pickedBy === "rules")
+  )
     ai.note += "，部分条目由规则补充";
   if (index)
     ai.note =

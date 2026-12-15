@@ -243,6 +243,53 @@ describe("新闻索引与归因", () => {
     expect(result.articles).toHaveLength(3);
     expect(result.articles[2]?.pickedBy).toBe("rules");
   });
+  it("首轮先选共同议题，第二轮单独选剩余名额，重复引用不占两个位置", async () => {
+    const source = [
+      rows[0]!,
+      ...Array.from({ length: 13 }, (_, i) =>
+        item("single" + i, "Canada new law " + (100 + i), ["CA"]),
+      ),
+    ];
+    const codes = ["JP", "FR", "CA"];
+    const ranked = rankCandidates(source, codes, 30);
+    const first = ranked.findIndex((item) => item.id === "joint") + 1;
+    const otherIds = ranked
+      .map((_, i) => i + 1)
+      .filter((i) => i !== first)
+      .reverse()
+      .slice(0, 9);
+    const model = vi
+      .fn()
+      .mockResolvedValueOnce(
+        JSON.stringify({ related: true, evidence: [first] }),
+      )
+      .mockResolvedValueOnce(JSON.stringify({ picks: [first, ...otherIds] }));
+    const result = await selectArticles(ranked, codes, model);
+    expect(model.mock.calls[1]?.[1]).not.toContain(rows[0]!.title);
+    expect(model.mock.calls[1]?.[1]).toContain("选出 9 条");
+    expect(result.articles.map((a) => a.id)).toEqual([
+      "joint",
+      ...otherIds.map((i) => ranked[i - 1]!.id),
+    ]);
+    expect(result.articles.every((i) => i.pickedBy === "model")).toBe(true);
+  });
+  it("第二轮超时保留真实首轮证据，规则补位不记为 AI", async () => {
+    const model = vi
+      .fn()
+      .mockResolvedValueOnce('{"related":true,"evidence":[1]}')
+      .mockRejectedValueOnce(new Error("failure"));
+    const result = await selectArticles(
+      rankCandidates(rows, ["JP", "CA", "FR"], 30),
+      ["JP", "CA", "FR"],
+      model,
+    );
+    expect(result.articles.map((i) => i.pickedBy)).toEqual([
+      "model",
+      "rules",
+      "rules",
+    ]);
+    expect(result.issue).toContain("其余报道");
+  });
   it("没有共同议题时合并三国选十篇，按重要性排序不硬分名额", async () => {
     const source = Array.from({ length: 14 }, (_, i) =>
       item("abc" + i, "经济政策" + (i + 1), [
