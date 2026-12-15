@@ -1,8 +1,9 @@
+import { getCacheStore } from "@/lib/cache/store";
 import { readJsonBody } from "@/lib/http/api-response";
 import { NextRequest } from "next/server";
 import { ImportCustomSitesSchema } from "@omnikit/shared";
 import { importCustomSites, listHubSites } from "@/lib/hub/service";
-import { apiOk, handleUnexpectedApiError } from "@/lib/http/api-response";
+import { apiError, apiOk, handleUnexpectedApiError } from "@/lib/http/api-response";
 import {
   buildClientCookieHeader,
   resolveClientWorkspaceId,
@@ -47,6 +48,7 @@ export async function POST(req: NextRequest) {
   const startedAt = Date.now();
   try {
     const { clientId, isNewCookie } = await resolveClientWorkspaceId();
+    if (!(await getCacheStore().checkRateLimit("hub:import:" + clientId,4,60)).allowed) return apiError("RATE_LIMITED","导入过于频繁，请稍后重试",{status:429});
     const body = await readJsonBody(req, 512 * 1024);
     const parsed = ImportCustomSitesSchema.parse(body);
     const summary = await importCustomSites(clientId, parsed.sites);

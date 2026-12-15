@@ -305,7 +305,7 @@ export async function deleteCustomSite(
   const [target] = await db
     .select()
     .from(siteBookmarks)
-    .where(eq(siteBookmarks.id, siteId));
+    .where(and(eq(siteBookmarks.id, siteId),or(eq(siteBookmarks.ownerClientId,clientId),eq(siteBookmarks.ownerClientId,"system"))));
 
   if (!target) {
     throw new HubServiceError("NOT_FOUND", "目标网站条目不存在");
@@ -317,7 +317,7 @@ export async function deleteCustomSite(
     );
   }
 
-  await db.delete(siteBookmarks).where(eq(siteBookmarks.id, siteId));
+  await db.delete(siteBookmarks).where(and(eq(siteBookmarks.id, siteId),eq(siteBookmarks.ownerClientId, clientId)));
   return { deletedId: siteId };
 }
 
@@ -329,25 +329,21 @@ export async function importCustomSites(
   items: CreateCustomSiteInput[]
 ): Promise<{ importedCount: number; skippedCount: number }> {
   const { db } = await getReadyDb();
-  const existing = await db
-    .select({ url: siteBookmarks.url })
-    .from(siteBookmarks)
-    .where(eq(siteBookmarks.ownerClientId, clientId));
-
-  const seenUrls = new Set(existing.map((e) => e.url.toLowerCase()));
-  let importedCount = 0;
-  let skippedCount = 0;
-
-  for (const item of items) {
-    const normalizedUrl = normalizeExternalHttpUrl(item.url);
-    if (seenUrls.has(normalizedUrl.toLowerCase())) {
-      skippedCount += 1;
-      continue;
-    }
-    seenUrls.add(normalizedUrl.toLowerCase());
-    await createCustomSite(clientId, { ...item, url: normalizedUrl });
-    importedCount += 1;
-  }
-
-  return { importedCount, skippedCount };
+  // 先完成全部规范化，再一次性写入。保留路径及查询参数的大小写。
+  const normalized = items.map(item => ({...item, url: normalizeExternalHttpUrl(item.url)}));
+  return db.transaction(async tx => {
+    const existing = await tx.select({url:siteBookmarks.url}).from(siteBookmarks)
+      .where(eq(siteBookmarks.ownerClientId,clientId));
+    const seen = new Set(existing.map(e=>e.url));
+    const inserts = normalized.flatMap(item => {
+      if (seen.has(item.url)) return [];
+      seen.add(item.url);
+      return [{ ...item, name:item.name.trim(), description:item.description.trim(),
+        ownerClientId:clientId, slug:buildCustomSiteSlug(item.name), domain:extractDomain(item.url),
+        isOfficial:false, isBuiltin:false, verifiedNote:"用户导入", sortOrder:50,
+      }];
+    });
+    if (inserts.length) await tx.insert(siteBookmarks).values(inserts);
+    return {importedCount:inserts.length,skippedCount:items.length-inserts.length};
+  });
 }

@@ -9,7 +9,7 @@ export interface SiteBrandSpec {
 
 function resolveBrandKey(slug?: string, domain?: string): string {
   const s = (slug || "").toLowerCase().trim();
-  if (s && BRAND_SPECS[s]) return s;
+  if (s && Object.hasOwn(BRAND_SPECS,s)) return s;
 
   const d = (domain || "")
     .toLowerCase()
@@ -18,36 +18,37 @@ function resolveBrandKey(slug?: string, domain?: string): string {
     .replace(/^www\./, "");
 
   if (!d) return s || "custom";
-  if (d.includes("steampowered.com") || d === "steamcommunity.com") return "steam";
-  if (d.includes("steamdb.info")) return "steamdb";
-  if (d.includes("playstation.com")) return "playstation";
-  if (d.includes("xbox.com")) return "xbox";
-  if (d.includes("epicgames.com") || d.includes("unrealengine.com")) return "epic-games";
-  if (d.includes("gog.com")) return "gog";
-  if (d.includes("nintendo.com")) return "nintendo";
+  const matches = (root: string) => d === root || d.endsWith("." + root);
+  if (matches("steampowered.com") || d === "steamcommunity.com") return "steam";
+  if (matches("steamdb.info")) return "steamdb";
+  if (matches("playstation.com")) return "playstation";
+  if (matches("xbox.com")) return "xbox";
+  if (matches("epicgames.com") || matches("unrealengine.com")) return "epic-games";
+  if (matches("gog.com")) return "gog";
+  if (matches("nintendo.com")) return "nintendo";
   if (d === "github.com" && s.includes("scrcpy")) return "scrcpy-github";
-  if (d.includes("github.com") || d.includes("githubusercontent.com")) return "github";
-  if (d.includes("openai.com") || d.includes("chatgpt.com")) return "openai";
-  if (d.includes("aistudio.google.com")) return "google-ai-studio";
-  if (d.includes("gemini.google.com")) return "google-gemini";
-  if (d.includes("developers.google.com") || d.includes("web.dev")) return "google-developers";
-  if (d.includes("developer.android.com") || d.includes("android.com")) return "android-developers";
-  if (d.includes("learn.microsoft.com")) return "microsoft-learn";
-  if (d.includes("microsoft.com") || d.includes("visualstudio.com")) return "microsoft";
-  if (d.includes("mozilla.org")) return "mdn-web-docs";
-  if (d.includes("rust-lang.org") || d.includes("crates.io")) return "rust-lang";
-  if (d.includes("tauri.app")) return "tauri";
-  if (d.includes("maplibre.org")) return "maplibre";
-  if (d.includes("huggingface.co")) return "huggingface";
-  if (d.includes("anthropic.com") || d.includes("claude.ai")) return "anthropic";
-  if (d.includes("openstreetmap.org") || d.includes("openfreemap.org")) return "openstreetmap";
-  if (d.includes("cloudflare.com")) return "cloudflare-radar";
-  if (d.includes("npmjs.com")) return "npm";
-  if (d.includes("wikipedia.org") || d.includes("wikidata.org")) return "wikipedia";
-  if (d.includes("playwright.dev")) return "playwright";
-  if (d.includes("docker.com")) return "docker";
-  if (d.includes("python.org") || d.includes("pypi.org")) return "python";
-  if (d.includes("nodejs.org")) return "nodejs";
+  if (matches("github.com") || matches("githubusercontent.com")) return "github";
+  if (matches("openai.com") || matches("chatgpt.com")) return "openai";
+  if (matches("aistudio.google.com")) return "google-ai-studio";
+  if (matches("gemini.google.com")) return "google-gemini";
+  if (matches("developers.google.com") || matches("web.dev")) return "google-developers";
+  if (matches("developer.android.com") || matches("android.com")) return "android-developers";
+  if (matches("learn.microsoft.com")) return "microsoft-learn";
+  if (matches("microsoft.com") || matches("visualstudio.com")) return "microsoft";
+  if (matches("mozilla.org")) return "mdn-web-docs";
+  if (matches("rust-lang.org") || matches("crates.io")) return "rust-lang";
+  if (matches("tauri.app")) return "tauri";
+  if (matches("maplibre.org")) return "maplibre";
+  if (matches("huggingface.co")) return "huggingface";
+  if (matches("anthropic.com") || matches("claude.ai")) return "anthropic";
+  if (matches("openstreetmap.org") || matches("openfreemap.org")) return "openstreetmap";
+  if (matches("cloudflare.com")) return "cloudflare-radar";
+  if (matches("npmjs.com")) return "npm";
+  if (matches("wikipedia.org") || matches("wikidata.org")) return "wikipedia";
+  if (matches("playwright.dev")) return "playwright";
+  if (matches("docker.com")) return "docker";
+  if (matches("python.org") || matches("pypi.org")) return "python";
+  if (matches("nodejs.org")) return "nodejs";
   return d;
 }
 
@@ -460,7 +461,7 @@ export function resolveSiteBrandAppearance(params: {
   spec: SiteBrandSpec | null;
 } {
   const key = resolveBrandKey(params.slug, params.domain);
-  const spec = BRAND_SPECS[key] ?? null;
+  const spec = Object.hasOwn(BRAND_SPECS,key) ? BRAND_SPECS[key] : null;
   if (spec) {
     return {
       brandKey: spec.key,

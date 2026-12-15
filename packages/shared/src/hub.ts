@@ -36,12 +36,14 @@ export const SafeHttpUrlSchema = z
     (val) => {
       try {
         const parsed = new URL(val);
-        return parsed.protocol === "http:" || parsed.protocol === "https:";
+        return (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+          !parsed.username && !parsed.password && parsed.hostname.length <= 160 &&
+          parsed.href.length <= 512;
       } catch {
         return false;
       }
     },
-    { message: "仅支持以 http:// 或 https:// 开头的完整有效网址" }
+    { message: "请使用不含账号密码的 HTTP 或 HTTPS 网址，编码后不超过 512 个字符" }
   );
 
 export const CreateCustomSiteSchema = z.object({

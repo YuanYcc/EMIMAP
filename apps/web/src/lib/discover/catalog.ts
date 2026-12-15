@@ -19,49 +19,6 @@ export interface CuratedResourceSeed {
   tags: string[];
 }
 
-export const VERIFIED_OFFICIAL_DOMAINS = new Set<string>([
-  "store.steampowered.com",
-  "steamcommunity.com",
-  "playstation.com",
-  "store.playstation.com",
-  "xbox.com",
-  "store.epicgames.com",
-  "unrealengine.com",
-  "gog.com",
-  "nintendo.com",
-  "github.com",
-  "openai.com",
-  "platform.openai.com",
-  "gemini.google.com",
-  "ai.google.dev",
-  "aistudio.google.com",
-  "developers.google.com",
-  "microsoft.com",
-  "learn.microsoft.com",
-  "developer.android.com",
-  "developer.mozilla.org",
-  "rust-lang.org",
-  "crates.io",
-  "v2.tauri.app",
-  "tauri.app",
-  "maplibre.org",
-  "huggingface.co",
-  "anthropic.com",
-  "docs.anthropic.com",
-  "openstreetmap.org",
-  "radar.cloudflare.com",
-  "npmjs.com",
-  "nodejs.org",
-  "python.org",
-  "pypi.org",
-  "playwright.dev",
-  "docker.com",
-  "obsproject.com",
-  "blender.org",
-  "ffmpeg.org",
-  "videolan.org",
-]);
-
 export const CURATED_AUTHORITATIVE_RESOURCES: CuratedResourceSeed[] = [
   // === 正版游戏与官方发行渠道 ===
   {
@@ -75,7 +32,7 @@ export const CURATED_AUTHORITATIVE_RESOURCES: CuratedResourceSeed[] = [
     summary:
       "Valve 运营的全球核心 PC 数字游戏发行平台，支持正版购买、自动补丁更新、Steam 云存档、创意工坊与家庭共享。",
     isOfficial: true,
-    versionOrUpdatedAt: "2026 持续在线运营",
+    versionOrUpdatedAt: "版本以来源页面为准",
     licenseOrPricing: "免费客户端 · 游戏按项正版购买 / 免费游玩",
     platforms: ["Windows", "macOS", "Linux", "SteamOS"],
     credibilityBasis:
@@ -109,7 +66,7 @@ export const CURATED_AUTHORITATIVE_RESOURCES: CuratedResourceSeed[] = [
     summary:
       "研发商 CD PROJEKT 自营商店直供的《赛博朋克 2077》正版页面，100% 收益归属开发团队并提供 DRM-Free 独立离线安装包。",
     isOfficial: true,
-    versionOrUpdatedAt: "Patch 2.2+ 持续维护",
+    versionOrUpdatedAt: "版本以来源页面为准",
     licenseOrPricing: "商业正版买断（无 DRM 加密限制）",
     platforms: ["Windows", "macOS (Apple Silicon)"],
     credibilityBasis:
@@ -139,7 +96,7 @@ export const CURATED_AUTHORITATIVE_RESOURCES: CuratedResourceSeed[] = [
     summary:
       "CD PROJEKT RED 官方上架于 Steam 的正版商店页面，支持 Steam Deck 验证配置、成就系统与跨端云存档。",
     isOfficial: true,
-    versionOrUpdatedAt: "AppID 1091500 · 官方同步更新",
+    versionOrUpdatedAt: "版本以来源页面为准",
     licenseOrPricing: "商业正版买断（支持往日之影资料片捆绑）",
     platforms: ["Windows", "SteamOS"],
     credibilityBasis:
@@ -160,7 +117,7 @@ export const CURATED_AUTHORITATIVE_RESOURCES: CuratedResourceSeed[] = [
     summary:
       "Epic Games 官方正版数字商城，除大作发行外每周定期提供正版买断游戏限时免费入库，并集成 Unreal Engine 下载。",
     isOfficial: true,
-    versionOrUpdatedAt: "每周四常态化正版限免更新",
+    versionOrUpdatedAt: "版本以来源页面为准",
     licenseOrPricing: "免费客户端 · 每周正版限免 + 商业买断",
     platforms: ["Windows", "macOS"],
     credibilityBasis: "Epic Games, Inc. 官方商店主域名 store.epicgames.com。",
@@ -188,7 +145,7 @@ export const CURATED_AUTHORITATIVE_RESOURCES: CuratedResourceSeed[] = [
     summary:
       "索尼互动娱乐官方入口，提供 PS5 / PS5 Pro 固件更新、数字版游戏购买及 PC 移植第一方作品官方页面。",
     isOfficial: true,
-    versionOrUpdatedAt: "PS5 系统软件持续更新",
+    versionOrUpdatedAt: "版本以来源页面为准",
     licenseOrPricing: "官方主机生态 / 数字商店按项购买或 PS Plus 订阅",
     platforms: ["PS5", "PS4", "Windows (PC 发行作品)"],
     credibilityBasis: "Sony Interactive Entertainment 全球官方网站主域名。",
@@ -207,7 +164,7 @@ export const CURATED_AUTHORITATIVE_RESOURCES: CuratedResourceSeed[] = [
     summary:
       "微软 Xbox 官方平台，整合主机商城、Windows PC Game Pass 正版游戏订阅库与 Xbox Play Anywhere 跨端权益。",
     isOfficial: true,
-    versionOrUpdatedAt: "2026 Game Pass 目录月度轮换",
+    versionOrUpdatedAt: "版本以来源页面为准",
     licenseOrPricing: "正版买断或按月订阅 PC / Xbox Game Pass",
     platforms: ["Windows 11/10", "Xbox Series X|S", "Cloud"],
     credibilityBasis: "Microsoft Corporation 旗下 Xbox 官方主域名。",
@@ -226,7 +183,7 @@ export const CURATED_AUTHORITATIVE_RESOURCES: CuratedResourceSeed[] = [
     summary:
       "公开透明的第三方 Steam 应用元数据索引站，可查询正版游戏历史最低折扣、各区定价对比、在线人数与补丁记录。",
     isOfficial: false,
-    versionOrUpdatedAt: "实时同步 Steam 公开变更流",
+    versionOrUpdatedAt: "版本以来源页面为准",
     licenseOrPricing: "免费公开查询（不售卖游戏密钥）",
     platforms: ["Web"],
     credibilityBasis:
@@ -249,7 +206,7 @@ export const CURATED_AUTHORITATIVE_RESOURCES: CuratedResourceSeed[] = [
     summary:
       "基于 ADB 与 H.264/H.265/AV1 硬件编码的开源低延迟 Android 屏幕镜像与键鼠控制工具，无需在手机端安装商业广告 App。",
     isOfficial: true,
-    versionOrUpdatedAt: "v3.x 活跃维护 (GitHub Releases)",
+    versionOrUpdatedAt: "版本以来源页面为准",
     licenseOrPricing: "Apache-2.0 开源免费",
     platforms: ["Windows", "macOS", "Linux"],
     credibilityBasis:
@@ -279,7 +236,7 @@ export const CURATED_AUTHORITATIVE_RESOURCES: CuratedResourceSeed[] = [
     summary:
       "使用系统原生 WebView 与 Rust 后端替代庞大 Chromium 捆绑包的跨平台应用框架，具备细粒度 Capability 权限隔离机制。",
     isOfficial: true,
-    versionOrUpdatedAt: "Tauri v2 Stable",
+    versionOrUpdatedAt: "版本以来源页面为准",
     licenseOrPricing: "MIT / Apache-2.0 双许可开源",
     platforms: ["Windows", "macOS", "Linux", "Android", "iOS"],
     credibilityBasis:
@@ -307,7 +264,7 @@ export const CURATED_AUTHORITATIVE_RESOURCES: CuratedResourceSeed[] = [
     summary:
       "社区中立治理的高性能 GPU 加速交互式矢量地图引擎，无需商业专有 Token 即可自由接入 OpenStreetMap / PMTiles 瓦片源。",
     isOfficial: true,
-    versionOrUpdatedAt: "v5 / v6 持续发布",
+    versionOrUpdatedAt: "版本以来源页面为准",
     licenseOrPricing: "BSD-3-Clause 开源免费",
     platforms: ["Web (WebGL2)"],
     credibilityBasis:
@@ -327,7 +284,7 @@ export const CURATED_AUTHORITATIVE_RESOURCES: CuratedResourceSeed[] = [
     summary:
       "全球标准级开源音视频采集、硬件编码录屏（NVENC / AMF / QSV）与多路推流软件。",
     isOfficial: true,
-    versionOrUpdatedAt: "v31.x 官方稳定版",
+    versionOrUpdatedAt: "版本以来源页面为准",
     licenseOrPricing: "GPL-2.0 开源免费",
     platforms: ["Windows", "macOS", "Linux"],
     credibilityBasis:
@@ -347,7 +304,7 @@ export const CURATED_AUTHORITATIVE_RESOURCES: CuratedResourceSeed[] = [
     summary:
       "涵盖三维建模、雕刻、Cycles 光追渲染、几何节点与视频剪辑的工业级开源创作工具。",
     isOfficial: true,
-    versionOrUpdatedAt: "v4.x LTS & Stable",
+    versionOrUpdatedAt: "版本以来源页面为准",
     licenseOrPricing: "GPL 开源永久免费",
     platforms: ["Windows", "macOS", "Linux"],
     credibilityBasis: "Blender Foundation 荷兰非营利基金会官方站点 blender.org。",
@@ -368,7 +325,7 @@ export const CURATED_AUTHORITATIVE_RESOURCES: CuratedResourceSeed[] = [
     summary:
       "Rust 编译器（rustc）、包管理器 Cargo 与多目标交叉编译工具链管理器 rustup 的官方获取入口。",
     isOfficial: true,
-    versionOrUpdatedAt: "每 6 周稳定版滚动发布",
+    versionOrUpdatedAt: "版本以来源页面为准",
     licenseOrPricing: "MIT / Apache-2.0 开源免费",
     platforms: ["Windows", "macOS", "Linux", "WSL2"],
     credibilityBasis: "Rust Foundation 官方主域名 rust-lang.org。",
@@ -387,7 +344,7 @@ export const CURATED_AUTHORITATIVE_RESOURCES: CuratedResourceSeed[] = [
     summary:
       "支持 Chromium、WebKit 与 Firefox 真实渲染引擎的现代化端到端测试、网络隔离拦截与无障碍回归验证工具。",
     isOfficial: true,
-    versionOrUpdatedAt: "v1.50+ 持续迭代",
+    versionOrUpdatedAt: "版本以来源页面为准",
     licenseOrPricing: "Apache-2.0 开源免费",
     platforms: ["Node.js", "Python", ".NET", "Java"],
     credibilityBasis:
@@ -407,7 +364,7 @@ export const CURATED_AUTHORITATIVE_RESOURCES: CuratedResourceSeed[] = [
     summary:
       "Google 官方发布的轻量独立命令行工具包（包含 adb、fastboot），无需安装完整 Android Studio 即可调试连接 Android 设备。",
     isOfficial: true,
-    versionOrUpdatedAt: "r35.x 官方签名发行版",
+    versionOrUpdatedAt: "版本以来源页面为准",
     licenseOrPricing: "Android SDK 免费官方工具许可",
     platforms: ["Windows", "macOS", "Linux"],
     credibilityBasis: "Google Android 官方开发者门户 developer.android.com 直供下载。",
@@ -426,7 +383,7 @@ export const CURATED_AUTHORITATIVE_RESOURCES: CuratedResourceSeed[] = [
     summary:
       "多媒体工程领域事实标准的命令行转码、容器封装、滤镜处理与硬件加速解码工具集。",
     isOfficial: true,
-    versionOrUpdatedAt: "v7.x 官方源码与认证构建指引",
+    versionOrUpdatedAt: "版本以来源页面为准",
     licenseOrPricing: "LGPL v2.1+ / GPL v2+（视编译组件而定）",
     platforms: ["Linux", "Windows", "macOS"],
     credibilityBasis: "FFmpeg 官方项目站点 ffmpeg.org。",
@@ -446,7 +403,7 @@ export const CURATED_AUTHORITATIVE_RESOURCES: CuratedResourceSeed[] = [
     summary:
       "全球软件开发与开源发行核心基础设施，支持源码审查、Release 资产签名核验（Attestations）与 GitHub Actions 自动构建。",
     isOfficial: true,
-    versionOrUpdatedAt: "实时代码托管服务",
+    versionOrUpdatedAt: "版本以来源页面为准",
     licenseOrPricing: "公开仓库免费 · 支持开源许可证筛选",
     platforms: ["Web", "Git CLI", "GitHub CLI (gh)"],
     credibilityBasis: "GitHub 官方主站 github.com。",
@@ -468,7 +425,7 @@ export const CURATED_AUTHORITATIVE_RESOURCES: CuratedResourceSeed[] = [
     summary:
       "涵盖 HTML、CSS、JavaScript、HTTP 安全头、WebGL2/WebGPU、WebUSB 与无障碍 ARIA 规范的标准参考文档库。",
     isOfficial: true,
-    versionOrUpdatedAt: "与 W3C / WHATWG 规范持续同步",
+    versionOrUpdatedAt: "版本以来源页面为准",
     licenseOrPricing: "CC-BY-SA 2.5 开放文档许可",
     platforms: ["Web"],
     credibilityBasis: "Mozilla 联合 Open Web Docs 与主流浏览器引擎团队共同维护。",
@@ -487,7 +444,7 @@ export const CURATED_AUTHORITATIVE_RESOURCES: CuratedResourceSeed[] = [
     summary:
       "微软官方技术知识库，提供 PowerShell 模块手册、WinGet 包管理器指南、WMI/CIM 硬件查询类定义与网络故障排查规范。",
     isOfficial: true,
-    versionOrUpdatedAt: "随 Windows 11 / Server 版本持续更新",
+    versionOrUpdatedAt: "版本以来源页面为准",
     licenseOrPricing: "官方免费公开技术文档",
     platforms: ["Windows 11", "Windows 10", "Windows Server"],
     credibilityBasis: "Microsoft 官方文档门户 learn.microsoft.com。",
@@ -513,7 +470,7 @@ export const CURATED_AUTHORITATIVE_RESOURCES: CuratedResourceSeed[] = [
     summary:
       "Google 官方工程技术文档门户，涵盖 Core Web Vitals 性能指标、Chromium 调试协议、Android 与 Gemini API 集成指南。",
     isOfficial: true,
-    versionOrUpdatedAt: "2026 官方持续更新",
+    versionOrUpdatedAt: "版本以来源页面为准",
     licenseOrPricing: "官方免费开放技术文档",
     platforms: ["Web", "Android", "Cloud"],
     credibilityBasis: "Google LLC 官方开发者域名 developers.google.com。",
@@ -534,7 +491,7 @@ export const CURATED_AUTHORITATIVE_RESOURCES: CuratedResourceSeed[] = [
     summary:
       "OpenAI 官方开发者控制台与接口文档，涵盖 GPT-4.1 / o 系列推理模型、结构化输出、工具调用与安全最佳实践。",
     isOfficial: true,
-    versionOrUpdatedAt: "REST API v1 持续更新",
+    versionOrUpdatedAt: "版本以来源页面为准",
     licenseOrPricing: "按 Token 用量计费商业 API",
     platforms: ["HTTPS REST API", "Node.js / Python / Go SDK"],
     credibilityBasis: "OpenAI 官方开发者域名 platform.openai.com。",
@@ -554,7 +511,7 @@ export const CURATED_AUTHORITATIVE_RESOURCES: CuratedResourceSeed[] = [
     summary:
       "Google 官方 Gemini 系列多模态模型在线实验台与 API Key 管理入口，支持百万级长上下文代码与文档推理。",
     isOfficial: true,
-    versionOrUpdatedAt: "Gemini 2.5 系列接口持续更新",
+    versionOrUpdatedAt: "版本以来源页面为准",
     licenseOrPricing: "提供免费开发额度层与按量付费层",
     platforms: ["HTTPS REST API", "Web Console", "SDK"],
     credibilityBasis: "Google 官方域名 aistudio.google.com 与 ai.google.dev。",
@@ -573,7 +530,7 @@ export const CURATED_AUTHORITATIVE_RESOURCES: CuratedResourceSeed[] = [
     summary:
       "汇聚 Qwen、Llama、Mistral、DeepSeek 等主流开源模型权重、Model Card 许可证声明与 Safetensors 安全格式分发平台。",
     isOfficial: true,
-    versionOrUpdatedAt: "实时社区与官方实验室发布",
+    versionOrUpdatedAt: "版本以来源页面为准",
     licenseOrPricing: "开放访问 · 具体商用授权遵循各模型 Model Card（Apache-2.0 / MIT / 社区许可）",
     platforms: ["PyTorch", "Transformers", "GGUF / llama.cpp", "ONNX"],
     credibilityBasis: "Hugging Face 官方平台主域名 huggingface.co。",
@@ -602,7 +559,7 @@ export const CURATED_AUTHORITATIVE_RESOURCES: CuratedResourceSeed[] = [
     summary:
       "Anthropic 官方网站与工程文档入口，涵盖 Claude 模型接口规范、Agent 工具编排与开放 MCP 上下文连接协议。",
     isOfficial: true,
-    versionOrUpdatedAt: "2026 官方持续更新",
+    versionOrUpdatedAt: "版本以来源页面为准",
     licenseOrPricing: "商业 API + 开放协议规范",
     platforms: ["HTTPS API", "TypeScript / Python MCP SDK"],
     credibilityBasis: "Anthropic PBC 官方网站 anthropic.com。",

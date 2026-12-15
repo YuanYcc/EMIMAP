@@ -118,7 +118,7 @@ export async function selectArticles(candidates:Candidate[], codes:string[], mod
         } else if (evidence.length && evidence.length===result.evidence.length) {
           const lead=evidence[0]!;
           const actors=lead.regions.filter(code=>codes.includes(code)).map(code=>regionByCode.get(code)?.name);
-          situation={kind:"related", summary:actors.join("、")+"的相关报道入选共同议题，重点关注"+lead.topic+"。",evidenceIds:evidence.map(c=>c.id)};
+          situation={kind:"related", summary:actors.join("、")+"的相关报道入选共同议题，重点关注"+lead.topic+"。",evidenceIds:evidence.filter(c=>c.topic===lead.topic).map(c=>c.id)};
         } else {
           throw new Error("unsupported association");
         }

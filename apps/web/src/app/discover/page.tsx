@@ -14,11 +14,11 @@ export const metadata: Metadata = {
 
 export default async function ResourceDiscoveryPage() {
   const initialResult = await runResourceDiscoveryAgent({
-    query: "Cyberpunk 2077 官方正版购买渠道",
+    query: "MapLibre 开源地图引擎",
     category: "all",
     officialOnly: false,
     conversationHistory: [],
-  }, { env: {}, httpsGet: async () => { throw new Error("local catalog"); } });
+  }, { env: {}, catalogOnly:true });
 
   return <DiscoverWorkspace initialResult={initialResult} />;
 }

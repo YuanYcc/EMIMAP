@@ -79,7 +79,7 @@ export interface DiscoveredResourceItem {
   platforms: string[];
   credibilityBasis: string;
   cautionNotes: string;
-  provenance: "web_verified";
+  provenance: "web_verified" | "catalog";
   liveVerified: boolean;
   receipt?: SourceReceipt;
   tags: string[];
