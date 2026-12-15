@@ -4,7 +4,7 @@ import {
   ArrowUpRight,
   Download,
   Earth,
-  Link2,
+  ArrowDown,
   Loader2,
   Newspaper,
   RefreshCw,
@@ -18,14 +18,9 @@ import {
   type CountryBrief,
 } from "@omnikit/shared";
 import { useAppUI } from "@/components/providers/app-providers";
-import { SourceReceipts } from "@/components/ui/source-receipts";
+import { BriefFeed, attributionLicense, type ReadBrief } from "./brief-feed";
 import { regionByCode } from "@/lib/geo/regions";
-import {
-  dateUTC,
-  describeFailure,
-  downloadText,
-  requestData,
-} from "@/lib/client/api";
+import { describeFailure, downloadText, requestData } from "@/lib/client/api";
 
 const regionName = (code: string) => regionByCode.get(code)?.name ?? code;
 const sampleCodes = [
@@ -42,19 +37,6 @@ const sampleCodes = [
   "CA",
   "ES",
 ];
-const authorization = {
-  server: "授权模型",
-  user: "个人模型",
-  desktop: "本机模型",
-};
-const decision = {
-  single: "重点报道",
-  related: "共同国际议题",
-  independent: "合并选读",
-  unverified: "跨国选读",
-};
-const license = "https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hans";
-
 function exportBrief(data: CountryBrief) {
   // 保留每条上游链接、索引署名和来源状态，个人搜索密钥不出现在响应中。
   downloadText(
@@ -68,7 +50,7 @@ function exportBrief(data: CountryBrief) {
         ...data,
         attribution:
           "时事条目节选及整理来自 Wikipedia 贡献者，原文见各条 creditUrl，CC BY-SA 4.0。其余报道归各自发布者。",
-        license,
+        license: attributionLicense,
       },
       null,
       2,
@@ -83,12 +65,14 @@ export function CountryPanel({
   remove,
   active,
   interactive,
+  read,
 }: {
   codes: string[];
   selectRegions: (ids: string[]) => void;
   remove: (code?: string) => void;
   active: boolean;
   interactive: boolean;
+  read: ReadBrief;
 }) {
   const { aiSettings, ready, platform, setAiDrawerOpen } = useAppUI();
   const [range, setRange] = useState(30);
@@ -97,7 +81,11 @@ export function CountryPanel({
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [copied, setCopied] = useState("");
-  const [topic, setTopic] = useState("");
+  const [publicOnly, setPublicOnly] = useState(!interactive);
+  const visible = useRef(active);
+  useEffect(() => {
+    visible.current = active;
+  }, [active]);
   const request = useRef<AbortController | null>(null);
   const signature = codes.join(",");
   const allowed = interactive || refresh > 0;
@@ -107,7 +95,12 @@ export function CountryPanel({
   }, [aiSettings]);
 
   useEffect(() => {
-    if (!active || !ready || !signature) return;
+    if (!signature) {
+      setResult(undefined);
+      setBusy(false);
+      return;
+    }
+    if (!ready) return;
     if (
       result &&
       result.range === range &&
@@ -118,12 +111,17 @@ export function CountryPanel({
     request.current = ctrl;
     setBusy(true);
     setError("");
-    setTopic("");
+    setPublicOnly(!allowed);
     setResult(undefined);
     setCopied("");
     // 连续勾选只在停下后发起一次。修改设置、收起或重新打开已有结果不会重复扣费。
     const timer = setTimeout(
       async () => {
+        if (!visible.current) {
+          setBusy(false);
+          setError("简报已暂停。");
+          return;
+        }
         const config = settings.current;
         const useAI = allowed && config.useNewsAI;
         const own = platform === "desktop" && config.useLocalModel;
@@ -158,7 +156,8 @@ export function CountryPanel({
       clearTimeout(timer);
       ctrl.abort();
     };
-  }, [active, ready, signature, range, refresh, allowed]);
+    // 隐藏面板时让已发出的请求完成，避免来回切换对同一次筛选重复计费。
+  }, [ready, signature, range, refresh, allowed]);
 
   function reload() {
     setResult(undefined);
@@ -183,23 +182,23 @@ export function CountryPanel({
     result?.regions.join(",") === signature && result.range === range
       ? result
       : undefined;
-  const topics = Array.from(new Set(brief?.articles.map((item) => item.topic)));
-  const counts = brief
-    ? codes.map((code) => ({
-        code,
-        count: brief.articles.filter((a) => a.regions.includes(code)).length,
-      }))
-    : [];
-  const hasReceipts = !!brief?.receipts.some((r) => r.state !== "unavailable");
   return (
     <div hidden={!active} id="news-panel">
       <section className="inspector-block">
-        <div className="em-section-title">
-          <h2>
+        <div className="em-section-title news-heading">
+          <h2 tabIndex={-1}>
             <Earth />
             国家简报 <small>{codes.length} / 5</small>
           </h2>
           <div className="inline-actions">
+            {!!brief?.articles.length && (
+              <button
+                className="em-link news-read"
+                onClick={() => read("feed")}
+              >
+                阅读 {brief.articles.length} 条 <ArrowDown size={13} />
+              </button>
+            )}
             {!!codes.length && (
               <button className="em-link" onClick={() => remove()}>
                 清空
@@ -296,9 +295,9 @@ export function CountryPanel({
             {copied}
           </p>
         )}
-        {!allowed && codes.length > 0 && (
-          <p className="em-info">
-            外部链接默认仅读取公开索引。
+        {publicOnly && codes.length > 0 && (
+          <p className="news-public-only">
+            仅读取公开索引
             <button className="em-link" onClick={reload}>
               按个人设置重新筛选
             </button>
@@ -339,166 +338,14 @@ export function CountryPanel({
             </p>
           )}
           {brief && (
-            <div id="country-brief">
-              <section
-                className="inspector-block news-overview"
-                data-relation={brief.situation.kind}
-              >
-                <div className="em-section-title">
-                  <h3>{decision[brief.situation.kind]}</h3>
-                  <span className={"em-tag " + (brief.ai.used ? "good" : "")}>
-                    {brief.ai.used
-                      ? authorization[brief.ai.via!] || "AI 筛选"
-                      : "规则排序"}
-                  </span>
-                </div>
-                <p>
-                  {brief.ai.assessed && <strong>AI 关联判断 · </strong>}
-                  {brief.situation.summary}
-                </p>
-                <div
-                  className="news-coverage"
-                  title="各国涉及的报道数量。一篇报道可涉及多个国家。"
-                >
-                  {counts.map(({ code, count }) => (
-                    <div key={code}>
-                      <span>{regionName(code)}</span>
-                      <b>{count}</b>
-                      <i style={{ width: count * 10 + "%" }} />
-                    </div>
-                  ))}
-                </div>
-                <p className="em-note">
-                  {brief.ai.note}
-                  {brief.ai.used && brief.ai.model
-                    ? " · " + brief.ai.model
-                    : ""}
-                </p>
-                <SourceReceipts items={brief.receipts} />
-              </section>
-              <section className="inspector-block news-feed">
-                <div className="em-section-title">
-                  <h3>
-                    入选 {brief.articles.length} 条{" "}
-                    <small> / {brief.candidates} 条候选</small>
-                  </h3>
-                  {topics.length > 1 && (
-                    <select
-                      aria-label="筛选新闻分类"
-                      value={topic}
-                      onChange={(e) => setTopic(e.target.value)}
-                    >
-                      <option value="">全部主题</option>
-                      {topics.map((t) => (
-                        <option key={t}>{t}</option>
-                      ))}
-                    </select>
-                  )}
-                </div>
-                <p className="muted">
-                  筛选于 {dateUTC(brief.generatedAt, true)} · 按重要性
-                </p>
-                {brief.articles.length < 10 && (
-                  <p className="em-note">
-                    {!hasReceipts
-                      ? "新闻索引暂未就绪，可稍后重试。"
-                      : "可核对的候选不足十条。"}
-                    {range < 90 && (
-                      <button
-                        onClick={() => {
-                          setRange(90);
-                          reload();
-                        }}
-                        className="em-link"
-                      >
-                        扩大到 90 天
-                      </button>
-                    )}
-                  </p>
-                )}
-                <ol>
-                  {brief.articles.map((a, i) => {
-                    if (topic && topic !== a.topic) return null;
-                    const joint = brief.situation.evidenceIds.includes(a.id);
-                    return (
-                      <li key={a.id} value={i + 1} data-news-id={a.id}>
-                        <b aria-hidden="true">
-                          {String(i + 1).padStart(2, "0")}
-                        </b>
-                        <article>
-                          <div className="news-line">
-                            {joint && (
-                              <span className="em-tag blue">
-                                <Link2 size={12} />
-                                共同议题
-                              </span>
-                            )}
-                            <span>{a.topic}</span>
-                            <time dateTime={a.date}>
-                              {a.date.slice(0, 10)}{" "}
-                              {a.dateType === "event" ? "事件" : "发布"}
-                            </time>
-                          </div>
-                          <h4>
-                            <a href={a.url} target="_blank" rel="noreferrer">
-                              {a.title}
-                              <ArrowUpRight size={14} />
-                            </a>
-                          </h4>
-                          <p className="news-why">{a.reason}</p>
-                          <div className="news-line">
-                            <a href={a.url} target="_blank" rel="noreferrer">
-                              {a.publisher}
-                            </a>
-                            {a.creditUrl && (
-                              <a
-                                href={a.creditUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                              >
-                                {a.source}
-                              </a>
-                            )}
-                            {a.author && <span>{a.author}</span>}
-                            <span>
-                              {a.pickedBy === "model" ? "AI 选读" : "规则选读"}
-                            </span>
-                          </div>
-                          {!!a.related?.length && (
-                            <details className="news-related">
-                              <summary>相关报道 · {a.related.length}</summary>
-                              {a.related.map((url) => (
-                                <a
-                                  key={url}
-                                  href={url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                >
-                                  {new URL(url).hostname} ↗
-                                </a>
-                              ))}
-                            </details>
-                          )}
-                        </article>
-                      </li>
-                    );
-                  })}
-                </ol>
-                <p className="muted">
-                  结果限于可用来源。事件摘自 Wikipedia
-                  贡献者的时事索引，文字经节选与整理，适用{" "}
-                  <a
-                    className="em-link"
-                    href={license}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    CC BY-SA 4.0
-                  </a>
-                  。请核对原报道。
-                </p>
-              </section>
-            </div>
+            <BriefFeed
+              brief={brief}
+              read={read}
+              extendRange={() => {
+                setRange(90);
+                reload();
+              }}
+            />
           )}
         </>
       )}

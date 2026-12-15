@@ -140,6 +140,30 @@ export function MapWorkspace({
           8;
     });
   }
+  function readBrief(target: "top" | "feed") {
+    const feed = target === "feed";
+    if (
+      window.matchMedia(
+        "(max-width: 1050px) and (min-height: 526px), (max-width: 659px)",
+      ).matches
+    )
+      setExtended(feed);
+    requestAnimationFrame(() => {
+      const panel = scroll.current;
+      const block = document.getElementById(
+        feed ? "geo-news-feed" : "news-panel",
+      );
+      if (!panel || !block) return;
+      panel.scrollTop = feed
+        ? panel.scrollTop +
+          block.getBoundingClientRect().top -
+          panel.getBoundingClientRect().top
+        : 0;
+      block
+        .querySelector<HTMLElement>(feed ? "h3" : "h2")
+        ?.focus({ preventScroll: true });
+    });
+  }
   function switchMode(next: boolean) {
     setNews(next);
     setErrorBanner("");
@@ -464,6 +488,7 @@ export function MapWorkspace({
             </p>
           )}
           <CountryPanel
+            read={readBrief}
             codes={countries}
             active={news}
             interactive={interactive}

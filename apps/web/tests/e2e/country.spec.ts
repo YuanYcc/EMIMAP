@@ -135,3 +135,81 @@ test("离线地图从地名上缩放和平移不会误选，单击只切换一�
     .press("Enter");
   await expect(page.locator("#selected-countries")).toHaveCount(0);
 });
+test("筛选简报、展开标题和切换标签不重复请求，原始名次及出处保留", async ({
+  page,
+  isMobile,
+}) => {
+  let count = 0;
+  let release!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/news/brief", async (route) => {
+    const body = route.request().postDataJSON();
+    count++;
+    await ready;
+    const articles = Array.from({ length: 10 }, (_, i) => ({
+      id: "fixture" + i,
+      title: "界面测试材料 " + i,
+      date: "2026-04-10",
+      dateType: "event",
+      url: "https://example.org/source/" + i,
+      publisher: "测试来源",
+      regions: i % 2 ? ["CN"] : ["JP"],
+      topic: i > 5 ? "经济与贸易" : "科技与产业",
+      source: "测试索引",
+      creditUrl: "https://example.org/credits",
+      reason: "筛选依据示例",
+      pickedBy: "rules",
+    }));
+    await route.fulfill({
+      json: {
+        ok: true,
+        data: {
+          regions: body.regions,
+          range: body.range,
+          articles,
+          candidates: 28,
+          receipts: [],
+          generatedAt: new Date().toISOString(),
+          ai: { used: false, note: "模拟测试" },
+          situation: {
+            kind: "unverified",
+            summary: "离线夹具",
+            evidenceIds: [],
+          },
+        },
+      },
+    });
+  });
+  await page.goto("/map?panel=news");
+  await page.locator("#geo-search-input").fill("中国,日本");
+  await page.locator("#geo-search-input").press("Enter");
+  await expect.poll(() => count).toBe(1);
+  await page.locator("#geo-place-mode").click();
+  await page.locator("#geo-news-mode").click();
+  release();
+  await expect(page.locator("[data-news-id]")).toHaveCount(10);
+  await page.getByRole("button", { name: /筛选中国 ·/ }).click();
+  if (isMobile)
+    await expect(page.getByRole("button", { name: "展开地图" })).toBeVisible();
+  await expect(page.locator("[data-news-id]")).toHaveCount(5);
+  const row = page.locator("[data-news-id]").first();
+  await expect(row.locator("b")).toHaveText("02");
+  await expect(row.locator("a").first()).toHaveAttribute(
+    "href",
+    "https://example.org/source/1",
+  );
+  await row.locator("h4 button").click();
+  await expect(row.locator(".news-why")).toBeVisible();
+  await page.getByLabel("筛选新闻分类").selectOption("经济与贸易");
+  await expect(page.locator("[data-news-id]")).toHaveCount(2);
+  await page.getByRole("button", { name: "展开全部报道" }).click();
+  await expect(page.locator(".news-why:visible")).toHaveCount(2);
+  await page.getByRole("button", { name: "取消筛选中国" }).click();
+  await expect(page.locator("[data-news-id]")).toHaveCount(4);
+  await page.getByRole("button", { name: "回到简报选区" }).click();
+  await expect(page.locator("#selected-countries")).toBeInViewport();
+  await page.waitForTimeout(1100);
+  expect(count).toBe(1);
+});
