@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { load } from "cheerio/slim";
+import {publicDocument,content,find,direct,named,externalLink,hasClass,followingLists} from "./document";
 import type { NewsItem } from "@omnikit/shared";
 import { REGIONS, regionByCode } from "@/lib/geo/regions";
 import { assertSafeOutboundUrl } from "@/lib/http/safe-url";
@@ -100,83 +100,88 @@ export function makeItem(input: Entry): NewsItem | null {
   };
 }
 
-// 仅处理固定的公开订阅源。旧快照中不保存 XML、全文、脚本或外部媒体。
+// 仅处理固定的公开订阅源。快照中不保存 XML、全文、脚本或外部媒体。
 export function parseFeed(xml: string, source: string, host: string): NewsItem[] {
-  if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new Error("unexpected feed");
-  const $ = load(xml, {xml:true});
+  const doc = publicDocument(xml, true);
   const rows: NewsItem[] = [];
-  $("channel > item").slice(0,100).each((_,el)=>{
-    const item = $(el);
-    const raw = host === "news.un.org" ? item.children("guid").text() || item.children("link").text() : item.children("link").text();
+  const channel = find(doc, named("channel"), 1)[0];
+  if (!channel) return rows;
+  for (const el of direct(channel, named("item")).slice(0,100)) {
+    const field = (tag:string) => content(direct(el,named(tag))[0]);
+    const raw = (host === "news.un.org" && field("guid")) || field("link");
     const url = articleUrl(raw);
-    if (!url || new URL(url).hostname !== host) return;
+    if (!url || new URL(url).hostname !== host) continue;
     const entry = makeItem({
-      title:item.children("title").text(), date:item.children("pubDate").text(),
-      url, publisher:source, source, author:item.children("dc\\:creator").text(),
-      context:item.children("category").map((_,child)=>$(child).text()).get().join(" "),
+      title:field("title"), date:field("pubDate"), url, publisher:source,
+      source, author:field("dc:creator"),
+      context:direct(el,named("category")).map(child=>content(child)).join(" "),
     });
     if (entry) rows.push(entry);
-  });
+  }
   return rows;
 }
 
 /** 事件日历只作索引。把报道外链和 CC BY-SA 日历的署名链接同时保留。 */
 export function parseCalendar(html: string, creditUrl: string): NewsItem[] {
-  const $ = load(html);
+  const doc=publicDocument(html);
   const rows: NewsItem[] = [];
-  $(".current-events-main").slice(0,31).each((_,day)=>{
-    const date = $(day).find(".dtstart").first().text().trim();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
-    $(day).find(".current-events-content li").slice(0,160).each((_,el)=>{
-      const node = $(el);
-      const links = node.children("a.external").toArray().map(a => ({
-        url: articleUrl($(a).attr("href") ?? ""),
-        label: $(a).text().replace(/^[([]|[)\]]$/g,""),
+  for (const day of find(doc, hasClass("current-events-main"),31)){
+    const date = content(find(day,hasClass("dtstart"),1)[0]).trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    const block = find(day,hasClass("current-events-content"),1)[0];
+    if (!block) continue;
+    for(const el of find(block,named("li"),160)) {
+      const links = direct(el,externalLink).map(a => ({
+        url: articleUrl(a.attribs.href ?? ""),
+        label: content(a).replace(/^[([]|[)\]]$/g,""),
       })).filter(x => x.url && !new URL(x.url).hostname.endsWith("wikipedia.org"));
       const lead = links[0];
-      if (!lead?.url) return;
-      const summary = node.clone();
-      summary.children("ul,ol,a.external,sup,style").remove();
-      const title = summary.text().replace(/\s+\(\s*\)\s*$/, "");
+      if (!lead?.url) continue;
+      const title = content(el,(child,immediate)=>immediate&&
+          (child.name==="ul"||child.name==="ol"||child.name==="sup"||externalLink(child)))
+        .replace(/\s+\(\s*\)\s*$/, "");
       const item = makeItem({
         url: lead.url, title, date, dateType:"event", publisher:lead.label,
-        source:"Wikipedia 时事索引", creditUrl:creditUrl + "#" + ($(day).attr("id") ?? ""),
+        source:"Wikipedia 时事索引", creditUrl:creditUrl + "#" + (day.attribs.id ?? ""),
         related: links.slice(1).map(x=>x.url!),
       });
       if (item) rows.push(item);
-    });
-  });
+    }
+  }
   return rows;
 }
 
 /** 中文时事页把外链放在脚注。只取带可核实引文的条目。 */
 export function parseChineseCalendar(html: string, creditUrl: string, year: number, month: number) {
-  const $ = load(html);
+  const doc=publicDocument(html);
   const citations = new Map<string,string>();
-  $('li[id^="cite_note-"]').each((_,node) => {
-    const url = articleUrl($(node).find(".reference-text a.external").first().attr("href") ?? "");
-    if (url) citations.set("#" + $(node).attr("id"),url);
-  });
+  for (const node of find(doc,el=>el.name==="li"&&!!el.attribs.id?.startsWith("cite_note-"))) {
+    const ref=find(node,hasClass("reference-text"),1)[0];
+    if(!ref)continue;
+    const url = articleUrl(find(ref,externalLink,1)[0]?.attribs.href ?? "");
+    if (url) citations.set("#" + node.attribs.id,url);
+  }
   const rows: NewsItem[] = [];
-  $(".mw-heading2 h2").slice(0,36).each((_,head) => {
-    const m = $(head).text().match(/^(\d{1,2})月(\d{1,2})日$/);
-    if (!m || Number(m[1]) !== month) return;
+  for(const section of find(doc,hasClass("mw-heading2"),36)){
+    const heading=content(find(section,named("h2"),1)[0]);
+    const m = heading.match(/^(\d{1,2})月(\d{1,2})日$/);
+    if (!m || Number(m[1]) !== month) continue;
     const date = new Date(Date.UTC(year, month-1, Number(m[2])));
-    if (date.getUTCMonth() + 1 !== month) return;
-    $(head).parent().nextUntil(".mw-heading2","ul").children("li").slice(0,100).each((_,node) => {
-      const links = $(node).find("sup.reference a").toArray()
-        .map(a=>citations.get($(a).attr("href") ?? "")).filter((s): s is string => !!s);
+    if (date.getUTCMonth() + 1 !== month) continue;
+    for (const node of followingLists(section)){
+      const links = find(node,el=>el.name==="sup"&&hasClass("reference")(el),20)
+        .flatMap(ref=>find(ref,named("a"),4))
+        .map(a=>citations.get(a.attribs.href ?? "")).filter((s): s is string => !!s);
       const url = links[0];
-      if (!url) return;
-      const text = $(node).clone(); text.find("sup,style,script").remove();
+      if (!url) continue;
       const item = makeItem({
-        title:text.text(), date:date.toISOString(), dateType:"event", url,
+        title:content(node,named("sup")), date:date.toISOString(), dateType:"event", url,
         publisher:new URL(url).hostname.replace(/^www\./,""),
-        source:"维基百科中文时事", creditUrl:creditUrl + "#" + encodeURIComponent($(head).text()),
+        source:"维基百科中文时事", creditUrl:creditUrl + "#" + encodeURIComponent(heading),
         related:links.slice(1),
       });
       if (item) rows.push(item);
-    });
-  });
+    }
+  }
   return rows;
 }

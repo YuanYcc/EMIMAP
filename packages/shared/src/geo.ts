@@ -73,7 +73,7 @@ export const CreateSavedPlaceSchema = z.object({
   country: z.string().trim().max(120).optional(),
   adminArea: z.string().trim().max(160).optional(),
   notes: z.string().trim().max(600).optional(),
-  osmMetadata: z.record(z.union([z.string().max(300), z.boolean(), z.number().finite(), z.null()])).refine((v) => Object.keys(v).length <= 16, "额外字段过多").optional(),
+  osmMetadata: z.record(z.string(), z.union([z.string().max(300), z.boolean(), z.number().finite(), z.null()])).refine((v) => Object.keys(v).length <= 16, "额外字段过多").optional(),
 });
 
 export type CreateSavedPlaceInput = z.infer<typeof CreateSavedPlaceSchema>;

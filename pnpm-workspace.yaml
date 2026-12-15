@@ -5,3 +5,5 @@ allowBuilds:
   esbuild: true
 minimumReleaseAgeExclude:
   - lucide-react@1.74.0
+overrides:
+  "@esbuild-kit/core-utils>esbuild": "0.25.12"

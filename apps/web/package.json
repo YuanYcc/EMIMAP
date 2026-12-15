@@ -16,8 +16,9 @@
   "dependencies": {
     "@electric-sql/pglite": "^0.5.16",
     "@omnikit/shared": "workspace:*",
-    "cheerio": "^1.2.0",
+    "domhandler": "6.0.1",
     "drizzle-orm": "^0.45.4",
+    "htmlparser2": "12.0.0",
     "ioredis": "^5.6.0",
     "lucide-react": "^1.74.0",
     "maplibre-gl": "^6.18.0",
@@ -25,7 +26,7 @@
     "pg": "^8.14.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "zod": "^3.24.2"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

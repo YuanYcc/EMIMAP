@@ -48,7 +48,7 @@ const entry = z
   .min(1)
   .max(256)
   .regex(/^[^\p{Cc}\p{Cf}]+$/u);
-export const hardwareSchema = z.record(z.enum(keys), entry);
+export const hardwareSchema = z.partialRecord(z.enum(keys), entry);
 export type Hardware = Partial<Record<HardwareKey, string>>;
 export const interpretSchema = UnifiedAIChatRequestSchema.pick({
   provider: true,

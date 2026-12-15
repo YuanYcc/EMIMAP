@@ -72,16 +72,22 @@ export function handleUnexpectedApiError(
   startedAt: number
 ): NextResponse<ApiFailure> {
   if (err instanceof ZodError) {
-    const firstIssue = err.issues[0];
-    return apiError(
-      "VALIDATION_ERROR",
-      firstIssue?.message || "请求参数校验未通过",
-      {
-        status: 400,
-        details: err.flatten(),
-        startedAt,
-      }
-    );
+    // Zod 默认文本可能附带未知输入键和路径。只展示项目中预定义的中文提示。
+    const issue = err.issues[0];
+    const message =
+      issue && ["too_small", "too_big", "custom"].includes(issue.code) &&
+      /^[\u3400-\u9fff]/.test(issue.message)
+        ? issue.message
+        : issue?.code === "too_big"
+          ? "输入超出允许范围，请缩短内容或减少条目"
+          : issue?.code === "too_small"
+            ? "请补充必填内容并检查输入范围"
+            : "请求参数校验未通过，请检查输入格式和选项";
+    return apiError("VALIDATION_ERROR", message, {
+      status: 400,
+      details: { code: issue?.code, count: err.issues.length },
+      startedAt,
+    });
   }
 
   if (err instanceof RequestBodyError) {

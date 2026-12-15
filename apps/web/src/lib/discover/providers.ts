@@ -60,7 +60,7 @@ const npm = z.object({package:z.object({
   description:str.nullish(), keywords:z.array(str).optional(),
 })});
 const parseList = <T>(raw:unknown, key:string, schema:z.ZodType<T>) => {
-  const list=z.array(z.unknown()).max(60).parse(z.record(z.unknown()).parse(raw)[key]);
+  const list=z.array(z.unknown()).max(60).parse(z.record(z.string(),z.unknown()).parse(raw)[key]);
   const valid=list.flatMap(i=>{const parsed=schema.safeParse(i);return parsed.success?[parsed.data]:[];});
   if (list.length && !valid.length) throw new Error("数据结构无效");
   return valid.slice(0,8);

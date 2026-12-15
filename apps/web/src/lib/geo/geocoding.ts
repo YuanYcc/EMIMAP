@@ -11,7 +11,7 @@ const osmPlace = GeoCoordinateSchema.extend({
   name: z.string().max(400).optional(),
   display_name: z.string().trim().min(1).max(2048),
   type: z.string().max(128).optional(),
-  address: z.record(z.string().max(500)).optional().default({}),
+  address: z.record(z.string(),z.string().max(500)).optional().default({}),
 });
 type OsmPlace = z.infer<typeof osmPlace>;
 function toCandidate(row: OsmPlace): GeoSearchCandidate {

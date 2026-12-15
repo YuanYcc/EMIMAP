@@ -6,7 +6,7 @@
   "description": "EMIMAP · OmniKit AI — AI 驱动的综合性跨平台工具平台（地图分析、AI 资源检索、硬件检测、基米大师、Andmore、玩机器、网址导引）",
   "packageManager": "pnpm@12.21.0",
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=20.19.0"
   },
   "scripts": {
     "dev": "pnpm --filter @omnikit/web dev",
