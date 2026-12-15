@@ -7,6 +7,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>JimiMaster</AssemblyName>
-    <Version>0.3.0</Version>
+    <Version>0.4.0-dev.1</Version>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <Product>EMIMAP · 基米大师</Product>
+    <Company>EMIMAP Contributors</Company>
   </PropertyGroup>
 </Project>

@@ -12,69 +12,102 @@ internal static class NativeBenchmark
         return value;
     }
 
-    internal static async Task<string> Run(IProgress<string> progress)
+    private static double Measure(Action action, double amount, CancellationToken token)
     {
-        return await Task.Run(() =>
+        double[] rates = new double[3];
+        for (int i = 0; i < rates.Length; ++i)
+        {
+            token.ThrowIfCancellationRequested();
+            var timer = Stopwatch.StartNew();
+            action();
+            timer.Stop();
+            if (timer.ElapsedTicks <= 0) throw new InvalidDataException("计时精度不足，请稍后重试。");
+            rates[i] = amount / timer.Elapsed.TotalSeconds;
+        }
+        Array.Sort(rates);
+        return rates[1];
+    }
+
+    internal static Task<string> Run(IProgress<string> progress, CancellationToken token = default, bool withDisk = true)
+    {
+        return Task.Run(() =>
         {
             const int iterations = 30_000_000;
-            progress.Report("运行单线程 CPU 负载…");
-            Compute(0x4d3, iterations);
-            var timer = Stopwatch.StartNew();
-            uint value = Compute(0x4d2, iterations);
-            double cpu = iterations / timer.Elapsed.TotalSeconds / 1_000_000;
+            progress.Report("1/4  预热与单线程 CPU 负载…");
+            uint warmup = Compute(0x4d2, iterations);
+            uint value = 0;
+            double cpu = Measure(() => value = Compute(0x4d2, iterations), iterations / 1e6, token);
+            if (warmup != value) throw new InvalidDataException("CPU 校验失败");
 
-            progress.Report("运行多线程 CPU 负载…");
+            progress.Report("2/4  运行多线程 CPU 负载…");
             int workers = Math.Clamp(Environment.ProcessorCount, 1, 8);
             var proofs = new uint[workers];
-            timer.Restart();
-            Parallel.For(0, workers, new ParallelOptions { MaxDegreeOfParallelism = workers },
-                index => proofs[index] = Compute((uint)(0x4d2 + index), iterations));
-            double multi = (double)iterations * workers / timer.Elapsed.TotalSeconds / 1_000_000;
+            var options = new ParallelOptions { MaxDegreeOfParallelism = workers, CancellationToken = token };
+            double multi = Measure(() => Parallel.For(0, workers, options,
+                index => proofs[index] = Compute((uint)(0x4d2 + index), iterations)), iterations * workers / 1e6, token);
+            if (proofs[0] != value) throw new InvalidDataException("并行 CPU 校验失败");
 
-            progress.Report("测试连续内存复制…");
+            progress.Report("3/4  测试连续内存复制…");
+            token.ThrowIfCancellationRequested();
             const int mebibyte = 1024 * 1024;
             var source = new byte[32 * mebibyte];
             var target = new byte[source.Length];
-            Array.Fill(source, (byte)73);
+            new Random(0x4d2).NextBytes(source);
             Buffer.BlockCopy(source, 0, target, 0, source.Length);
-            timer.Restart();
-            for (int i = 0; i < 32; i++) Buffer.BlockCopy(source, 0, target, 0, source.Length);
-            double memory = 1024 / timer.Elapsed.TotalSeconds;
-            if (target[^1] != 73) throw new InvalidOperationException("复制校验失败");
+            double memory = Measure(() =>
+            {
+                for (int i = 0; i < 32; i++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    Buffer.BlockCopy(source, 0, target, 0, source.Length);
+                }
+            }, 1024, token);
+            if (!target.AsSpan().SequenceEqual(source)) throw new InvalidDataException("复制校验失败");
 
-            progress.Report("写入并读取临时文件…");
-            string file = Path.Combine(Path.GetTempPath(), $"jimi-bench-{Guid.NewGuid():N}.tmp");
-            double write, read;
-            try
+            string disk = "临时卷测试      已跳过";
+            if (withDisk)
             {
-                using var stream = new FileStream(file, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096,
-                    FileOptions.DeleteOnClose);
-                timer.Restart();
-                stream.Write(source);
-                stream.Flush(flushToDisk: true);
-                write = 32 / timer.Elapsed.TotalSeconds;
-                stream.Position = 0;
-                timer.Restart();
-                stream.ReadExactly(target);
-                read = 32 / timer.Elapsed.TotalSeconds;
-                if (target[^1] != 73) throw new InvalidOperationException("临时文件校验失败");
+                progress.Report("4/4  写入并读取 32 MiB 临时文件…");
+                try { disk = TestVolume(source, target, token); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    disk = "临时卷测试      未完成。请检查可用空间、写入权限或磁盘状态。其余项目已保留。";
+                }
             }
-            finally
-            {
-                if (File.Exists(file)) File.Delete(file);
-            }
+            token.ThrowIfCancellationRequested();
             return $"""
-                原生套件 0.3 · {DateTimeOffset.Now:g}
+                基米大师 · 原生套件 0.4 · {DateTimeOffset.Now:g}
                 {Environment.OSVersion.VersionString}
 
                 CPU 单线程       {cpu:N1} M 次/秒
                 CPU 并行        {multi:N1} M 次/秒（{workers} 个任务）
                 内存复制        {memory:N1} MiB/秒
-                临时卷写入刷新  {write:N1} MiB/秒
-                临时卷读取      {read:N1} MiB/秒（包含系统文件缓存）
+                {disk}
+
                 CPU 校验值      {value:X8} / {proofs.Aggregate(0u, (left, right) => left ^ right):X8}
-                临时文件目录    {Path.GetTempPath()}
+                CPU 和内存取 3 轮中位数。临时卷读写各一次，读取包含系统缓存。
+                原生负载与浏览器负载不同，请分开比较。
                 """;
-        });
+        }, token);
+    }
+
+    private static string TestVolume(byte[] source, byte[] target, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        string file = Path.Combine(Path.GetTempPath(), $"jimi-bench-{Guid.NewGuid():N}.tmp");
+        using var stream = new FileStream(file, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096,
+            FileOptions.DeleteOnClose | FileOptions.SequentialScan);
+        var timer = Stopwatch.StartNew();
+        stream.Write(source);
+        stream.Flush(flushToDisk: true);
+        double write = 32 / timer.Elapsed.TotalSeconds;
+        token.ThrowIfCancellationRequested();
+        stream.Position = 0;
+        Array.Clear(target);
+        timer.Restart();
+        stream.ReadExactly(target);
+        double read = 32 / timer.Elapsed.TotalSeconds;
+        if (!target.AsSpan().SequenceEqual(source)) throw new InvalidDataException("临时文件校验失败");
+        return $"临时卷写入刷新  {write:N1} MiB/秒{Environment.NewLine}临时卷读取      {read:N1} MiB/秒";
     }
 }

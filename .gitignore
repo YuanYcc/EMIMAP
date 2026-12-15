@@ -36,3 +36,6 @@ apps/web/public/maplibre/
 # Windows .NET intermediate outputs
 apps/jimi-desktop/src/bin/
 apps/jimi-desktop/src/obj/
+
+apps/jimi-desktop/tests/bin/
+apps/jimi-desktop/tests/obj/

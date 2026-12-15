@@ -16,21 +16,13 @@ internal static class SystemTasks
     internal static readonly string DataDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "JimiMaster");
     private static readonly string PowerShell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
-    private static readonly string Cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+    private static readonly string IpConfigTool = Path.Combine(Environment.SystemDirectory, "ipconfig.exe");
     private static readonly string Netsh = Path.Combine(Environment.SystemDirectory, "netsh.exe").Replace("'", "''");
     private static readonly string WindowsModules = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "Modules").Replace("'", "''");
 
-    internal const string HardwareScript = """
-        'CPU'
-        Get-CimInstance Win32_Processor | Format-List Name,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed | Out-String -Width 180
-        'GPU'
-        Get-CimInstance Win32_VideoController | Format-List Name,DriverVersion,VideoProcessor,CurrentHorizontalResolution,CurrentVerticalResolution | Out-String -Width 180
-        '系统与内存'
-        Get-CimInstance Win32_OperatingSystem | Format-List Caption,Version,BuildNumber,OSArchitecture | Out-String -Width 180
-        Get-CimInstance Win32_ComputerSystem | Select-Object Manufacturer,Model,@{n='MemoryGiB';e={[Math]::Round($_.TotalPhysicalMemory/1GB,2)}} | Format-List | Out-String -Width 180
-        '物理磁盘'
-        Get-CimInstance Win32_DiskDrive | Select-Object Model,InterfaceType,@{n='SizeGiB';e={[Math]::Round($_.Size/1GB,2)}} | Format-Table -AutoSize | Out-String -Width 180
-        """;
+    internal static async Task<Dictionary<string, string>> ReadHardware(CancellationToken cancellation = default) =>
+        HardwareReport.Parse(await RunReadAsync(PowerShellStart(HardwareReport.Script), 42, cancellation: cancellation));
+
     internal const string NetworkScript = """
         Get-NetIPConfiguration | Format-List InterfaceAlias,InterfaceIndex,IPv4Address,IPv6Address,IPv4DefaultGateway,DNSServer | Out-String -Width 180
         Get-NetAdapter | Format-Table Name,ifIndex,Status,LinkSpeed -AutoSize | Out-String -Width 180
@@ -55,9 +47,17 @@ internal static class SystemTasks
 
     internal static Task<string> ReadPowerShell(string script) => RunReadAsync(PowerShellStart(script), 45);
     internal static Task<string> IpConfig() => RunReadAsync(
-        new ProcessStartInfo(Cmd) { Arguments = "/d /c %SystemRoot%\\System32\\ipconfig.exe /all" }, 30, Encoding.Default);
+        new ProcessStartInfo(IpConfigTool) { Arguments = "/all" }, 30, DiagnosticEncoding());
 
-    private static async Task<string> RunReadAsync(ProcessStartInfo start, int timeoutSeconds, Encoding? encoding = null)
+    private static Encoding DiagnosticEncoding()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        try { return Encoding.GetEncoding(System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage); }
+        catch (ArgumentException) { return Encoding.UTF8; }
+    }
+
+    private static async Task<string> RunReadAsync(ProcessStartInfo start, int timeoutSeconds, Encoding? encoding = null,
+        CancellationToken cancellation = default)
     {
         start.UseShellExecute = false;
         start.CreateNoWindow = true;
@@ -67,11 +67,14 @@ internal static class SystemTasks
         using var process = Process.Start(start) ?? throw new InvalidOperationException("无法启动命令");
         Task<string> stdout = process.StandardOutput.ReadToEndAsync();
         Task<string> stderr = process.StandardError.ReadToEndAsync();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        timeout.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
         try { await process.WaitForExitAsync(timeout.Token); }
         catch (OperationCanceledException)
         {
-            if (!process.HasExited) process.Kill(entireProcessTree: true);
+            try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+            catch (InvalidOperationException) when (process.HasExited) { }
+            cancellation.ThrowIfCancellationRequested();
             throw new TimeoutException("已停止超时的读取命令");
         }
         string text = (await stdout).Trim();
@@ -83,7 +86,7 @@ internal static class SystemTasks
     internal static async Task<Adapter[]> Adapters()
     {
         string json = await ReadPowerShell("""
-            $items = @(Get-NetAdapter | ForEach-Object { @{ Index=[int]$_.ifIndex; Name=[string]$_.Name; Id=[guid]$_.InterfaceGuid } })
+            $items = @(Get-NetAdapter | ForEach-Object { @{ Index=[int]$_.ifIndex; Name=[string]$_.Name; Id=([guid]$_.InterfaceGuid).ToString('D') } })
             ConvertTo-Json -InputObject $items -Compress
             """);
         return JsonSerializer.Deserialize<Adapter[]>(json) ?? [];
@@ -155,18 +158,21 @@ internal static class SystemTasks
         return $"{package} 安装命令成功。重新检查开发环境可查看路径。";
     }
 
-    internal static Task<string> GraphicsAssessment()
+    internal static Task<string> GraphicsAssessment(CancellationToken cancellation = default)
     {
         string program = Path.Combine(Environment.SystemDirectory, "WinSAT.exe");
         if (!File.Exists(program)) throw new InvalidOperationException("此 Windows 版本未提供 WinSAT");
         var start = new ProcessStartInfo(program) { Arguments = "d3d" };
-        return RunReadAsync(start, 90, Encoding.Default);
+        return RunReadAsync(start, 90, DiagnosticEncoding(), cancellation);
     }
 
     internal static void Log(string action, string status)
     {
         Directory.CreateDirectory(DataDirectory);
         string entry = JsonSerializer.Serialize(new { at = DateTimeOffset.Now, action, status });
-        File.AppendAllText(Path.Combine(DataDirectory, "history.jsonl"), entry + Environment.NewLine);
+        string file = Path.Combine(DataDirectory, "history.jsonl");
+        if (File.Exists(file) && new FileInfo(file).Length > 2_097_152)
+            File.Move(file, file + ".previous", overwrite: true);
+        File.AppendAllText(file, entry + Environment.NewLine);
     }
 }
