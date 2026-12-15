@@ -44,6 +44,7 @@ import {
   distanceTraces,
 } from "@/lib/geo/drawing";
 import { useAppUI } from "@/components/providers/app-providers";
+import { CountryHover } from "./country-hover";
 import { AtlasLabels } from "./atlas-labels";
 import { SvgAtlas } from "./svg-atlas";
 
@@ -198,6 +199,13 @@ export function MapViewport({
             fail();
         });
         current.on("click", (e) => {
+          const target = e.originalEvent.target;
+          if (
+            !available() ||
+            (target instanceof Element && target.closest(".atlas-dot")) ||
+            !current.getLayer("landmass-fill")
+          )
+            return;
           const feature = current.queryRenderedFeatures(e.point, {
             layers: ["landmass-fill"],
           })[0];
@@ -359,6 +367,24 @@ export function MapViewport({
       : news
         ? "点选国家 · 可多选"
         : "离线底图 · 可选点";
+  const markers = (
+    <AtlasLabels
+      {...{
+        map,
+        place,
+        rect,
+        countries,
+        news,
+        compare,
+        saved,
+        onSelect,
+        onRegion,
+      }}
+      labels={layers.labels}
+      showStreets={!!map && !news && layers.raster && !streetError}
+      hubs={layers.hubs}
+    />
+  );
   return (
     <div className={"geo-stage" + (expanded ? " expanded" : "")}>
       <div
@@ -372,7 +398,9 @@ export function MapViewport({
           aria-hidden={!map}
           style={{ visibility: map ? "visible" : "hidden" }}
         />
-        {!map && (
+        {map ? (
+          markers
+        ) : (
           <SvgAtlas
             ratio={ratio}
             view={view}
@@ -382,22 +410,15 @@ export function MapViewport({
             traces={lines}
             news={news}
             select={(point, code) => onSelect(point, false, code)}
-          />
+          >
+            {markers}
+          </SvgAtlas>
         )}
-        <AtlasLabels
-          {...{
-            map,
-            place,
-            rect,
-            countries,
-            news,
-            compare,
-            saved,
-            onSelect,
-            onRegion,
-          }}
-          labels={layers.labels}
-          hubs={layers.hubs}
+        <CountryHover
+          map={map}
+          active={news}
+          codes={countries}
+          epoch={styleEpoch}
         />
         {children}
         <div className="geo-map-ops">

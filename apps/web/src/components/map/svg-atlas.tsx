@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
 import {
   WORLD,
@@ -19,6 +20,7 @@ import {
 import { indexAreas, type Area, atPoint } from "@/lib/geo/polygons";
 
 interface Props {
+  children: ReactNode;
   ratio: number;
   view: View;
   setView: (view: View) => void;
@@ -41,6 +43,7 @@ function contacts(list: Map<number, Contact>) {
 }
 
 export function SvgAtlas({
+  children,
   ratio,
   view,
   setView,
@@ -50,7 +53,8 @@ export function SvgAtlas({
   news,
   select,
 }: Props) {
-  const svg = useRef<SVGSVGElement>(null);
+  const surface = useRef<HTMLDivElement>(null);
+  const dragged = useRef(false);
   const pointers = useRef(new Map<number, Contact>());
   const start = useRef<{
     focus: NonNullable<ReturnType<typeof contacts>>;
@@ -81,7 +85,7 @@ export function SvgAtlas({
     [areas, countries],
   );
   useEffect(() => {
-    const root = svg.current!;
+    const root = surface.current!;
     function wheel(e: WheelEvent) {
       if (e.ctrlKey || e.metaKey || !e.deltaY) return;
       e.preventDefault();
@@ -100,7 +104,7 @@ export function SvgAtlas({
     return () => root.removeEventListener("wheel", wheel);
   }, [view, ratio, setView]);
 
-  function move(e: ReactPointerEvent<SVGSVGElement>) {
+  function move(e: ReactPointerEvent<HTMLDivElement>) {
     const initial = start.current;
     if (!initial || !pointers.current.has(e.pointerId)) return;
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -108,6 +112,7 @@ export function SvgAtlas({
     const dx = current.x - initial.focus.x,
       dy = current.y - initial.focus.y;
     if (!initial.moved && Math.hypot(dx, dy) < 4 && current.span === 0) return;
+    dragged.current = true;
     initial.moved = true;
     const rect = e.currentTarget.getBoundingClientRect();
     const factor =
@@ -126,12 +131,17 @@ export function SvgAtlas({
       cy: next.cy - (dy * after.h) / rect.height,
     });
   }
-  function finish(e: ReactPointerEvent<SVGSVGElement>, cancelled = false) {
+  function finish(e: ReactPointerEvent<HTMLDivElement>, cancelled = false) {
     if (!pointers.current.delete(e.pointerId)) return;
     const tap = !start.current?.moved && !cancelled;
     const focus = contacts(pointers.current);
     start.current = focus ? { focus, view, moved: true } : null;
-    if (focus || !tap) return;
+    if (
+      focus ||
+      !tap ||
+      (e.target instanceof Element && e.target.closest(".atlas-dot"))
+    )
+      return;
     const rect = e.currentTarget.getBoundingClientRect();
     const x = box.x + (box.w * (e.clientX - rect.left)) / rect.width,
       y = box.y + (box.h * (e.clientY - rect.top)) / rect.height;
@@ -140,16 +150,24 @@ export function SvgAtlas({
     select(point, atPoint(areas, point.latitude, point.longitude)?.code);
   }
   return (
-    <svg
-      id="geo-svg-atlas"
-      viewBox={[box.x, box.y, box.w, box.h].join(" ")}
-      aria-label="离线世界地图。方向键平移，加减键缩放，回车选择中心点"
-      role="application"
-      tabIndex={0}
-      ref={svg}
+    <div
+      className="geo-svg-surface"
+      ref={surface}
+      onClickCapture={(e) => {
+        // 捕获指针后，浏览器也可能在平移结束时为标签派发 click。
+        if (dragged.current && e.detail !== 0) {
+          e.stopPropagation();
+          e.preventDefault();
+        }
+      }}
       onPointerDown={(e) => {
         if (e.button !== 0 || pointers.current.size >= 2) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
+        dragged.current = pointers.current.size > 0;
+        const origin =
+          e.target instanceof Element
+            ? e.target.closest(".atlas-dot")
+            : undefined;
+        (origin ?? e.currentTarget).setPointerCapture(e.pointerId);
         pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
         start.current = {
           focus: contacts(pointers.current)!,
@@ -161,82 +179,91 @@ export function SvgAtlas({
       onPointerUp={(e) => finish(e)}
       onPointerCancel={(e) => finish(e, true)}
       onLostPointerCapture={(e) => finish(e, true)}
-      onKeyDown={(e) => {
-        const cx = box.x + box.w / 2,
-          cy = box.y + box.h / 2;
-        switch (e.key) {
-          case "ArrowRight":
-            setView({ ...view, cx: cx + box.w / 8 });
-            break;
-          case "ArrowLeft":
-            setView({ ...view, cx: cx - box.w / 8 });
-            break;
-          case "ArrowUp":
-            setView({ ...view, cy: cy - box.h / 8 });
-            break;
-          case "ArrowDown":
-            setView({ ...view, cy: cy + box.h / 8 });
-            break;
-          case "+":
-          case "=":
-            setView(zoomView(view, ratio, 1.5));
-            break;
-          case "-":
-            setView(zoomView(view, ratio, 1 / 1.5));
-            break;
-          case "Home":
-            setView(WORLD);
-            break;
-          case "Enter":
-            select(cleanPoint(90 - cy, cx - 180));
-            break;
-          default:
-            return;
-        }
-        e.preventDefault();
-      }}
     >
-      <image width="360" height="180" href="/atlas/world.svg" />
-      {grid && (
-        <g stroke="var(--geo-grid)" strokeWidth=".12" opacity=".55">
-          {Array.from({ length: 13 }, (_, i) => (
+      <svg
+        id="geo-svg-atlas"
+        viewBox={[box.x, box.y, box.w, box.h].join(" ")}
+        aria-label="离线世界地图。方向键平移，加减键缩放，回车选择中心点"
+        role="application"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          const cx = box.x + box.w / 2,
+            cy = box.y + box.h / 2;
+          switch (e.key) {
+            case "ArrowRight":
+              setView({ ...view, cx: cx + box.w / 8 });
+              break;
+            case "ArrowLeft":
+              setView({ ...view, cx: cx - box.w / 8 });
+              break;
+            case "ArrowUp":
+              setView({ ...view, cy: cy - box.h / 8 });
+              break;
+            case "ArrowDown":
+              setView({ ...view, cy: cy + box.h / 8 });
+              break;
+            case "+":
+            case "=":
+              setView(zoomView(view, ratio, 1.5));
+              break;
+            case "-":
+              setView(zoomView(view, ratio, 1 / 1.5));
+              break;
+            case "Home":
+              setView(WORLD);
+              break;
+            case "Enter":
+              select(cleanPoint(90 - cy, cx - 180));
+              break;
+            default:
+              return;
+          }
+          e.preventDefault();
+        }}
+      >
+        <image width="360" height="180" href="/atlas/world.svg" />
+        {grid && (
+          <g stroke="var(--geo-grid)" strokeWidth=".12" opacity=".55">
+            {Array.from({ length: 13 }, (_, i) => (
+              <path
+                key={i}
+                d={
+                  "M" +
+                  i * 30 +
+                  " 0V180" +
+                  (i < 7 ? " M0 " + i * 30 + "H360" : "")
+                }
+              />
+            ))}
+          </g>
+        )}
+        {news &&
+          overlay.map((d, i) => (
             <path
               key={i}
-              d={
-                "M" +
-                i * 30 +
-                " 0V180" +
-                (i < 7 ? " M0 " + i * 30 + "H360" : "")
-              }
+              d={d}
+              fillRule="evenodd"
+              fill="var(--accent-primary)"
+              fillOpacity=".32"
+              stroke="var(--accent-primary)"
+              strokeWidth="1.4"
+              vectorEffect="non-scaling-stroke"
             />
           ))}
-        </g>
-      )}
-      {news &&
-        overlay.map((d, i) => (
-          <path
-            key={i}
-            d={d}
-            fillRule="evenodd"
-            fill="var(--accent-primary)"
-            fillOpacity=".32"
-            stroke="var(--accent-primary)"
-            strokeWidth="1.4"
-            vectorEffect="non-scaling-stroke"
-          />
-        ))}
-      {!news &&
-        traces.map((line, i) => (
-          <path
-            key={i}
-            d={asSvg(line)}
-            fill="none"
-            stroke="var(--accent-primary)"
-            vectorEffect="non-scaling-stroke"
-            strokeWidth="2"
-            strokeDasharray="5 4"
-          />
-        ))}
-    </svg>
+        {!news &&
+          traces.map((line, i) => (
+            <path
+              key={i}
+              d={asSvg(line)}
+              fill="none"
+              stroke="var(--accent-primary)"
+              vectorEffect="non-scaling-stroke"
+              strokeWidth="2"
+              strokeDasharray="5 4"
+            />
+          ))}
+      </svg>
+      {children}
+    </div>
   );
 }

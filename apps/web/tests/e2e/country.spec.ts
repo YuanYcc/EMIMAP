@@ -106,3 +106,32 @@ test("地图标注能直接选国家，坐标输入校验带符号经纬度", as
     ),
   ).toBeLessThanOrEqual(1);
 });
+test("离线地图从地名上缩放和平移不会误选，单击只切换一次", async ({ page }) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(window, "WebGL2RenderingContext", {
+      value: undefined,
+    }),
+  );
+  await page.goto("/map?panel=news");
+  const label = page.locator('[data-country="US"] span');
+  const atlas = page.locator("#geo-svg-atlas");
+  await expect(label).toBeVisible();
+  const before = await atlas.getAttribute("viewBox");
+  await label.hover();
+  await page.mouse.wheel(0, -200);
+  await expect(atlas).not.toHaveAttribute("viewBox", before!);
+  const after = await atlas.getAttribute("viewBox");
+  await label.hover();
+  const { x, y } = (await label.boundingBox())!;
+  await page.mouse.down();
+  await page.mouse.move(x + 45, y + 21, { steps: 6 });
+  await page.mouse.up();
+  await expect(atlas).not.toHaveAttribute("viewBox", after!);
+  await expect(page.locator("#selected-countries")).toHaveCount(0);
+  await label.click();
+  await expect(page.locator("#selected-countries")).toContainText("美国");
+  await page
+    .locator('[data-country="US"] button,button[data-country="US"]')
+    .press("Enter");
+  await expect(page.locator("#selected-countries")).toHaveCount(0);
+});

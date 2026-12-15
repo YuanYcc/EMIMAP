@@ -56,6 +56,7 @@
   color-scheme: dark;
 }
 .geo-webgl,
+.geo-svg-surface,
 #geo-svg-atlas,
 .atlas-labels {
   position: absolute;
@@ -71,6 +72,7 @@
 #geo-svg-atlas:active {
   cursor: grabbing;
 }
+.geo-svg-surface,
 #geo-svg-atlas {
   touch-action: none;
   cursor: crosshair;
@@ -1044,6 +1046,9 @@
   .geo-status span {
     gap: 3px;
   }
+  .geo-stage:not(.expanded) .geo-region-count {
+    display: none;
+  }
   .geo-region-count {
     top: 62px;
     max-width: calc(100% - 86px);
@@ -1163,4 +1168,59 @@
     width: 30px;
     height: 30px;
   }
+}
+.atlas-labels .atlas-sea,
+.atlas-labels .atlas-sea span {
+  pointer-events: none;
+}
+.atlas-labels .atlas-sea span {
+  bottom: 0;
+  transform: translate(-50%, 50%);
+  letter-spacing: 0.4em;
+  color: color-mix(in srgb, var(--geo-label) 58%, transparent);
+  font-size: 12px;
+  font-weight: 530;
+  text-shadow: none;
+}
+.atlas-selected span,
+.atlas-compare span,
+.atlas-saved span {
+  left: var(--geo-shift, 0);
+  bottom: calc(15px - var(--geo-vertical, 0px));
+}
+.atlas-saved span {
+  bottom: calc(5px - var(--geo-vertical, 0px));
+}
+.geo-svg-surface .atlas-dot,
+.geo-webgl .atlas-dot {
+  touch-action: none;
+  cursor: pointer;
+}
+#geo-map-canvas .geo-webgl .maplibregl-canvas-container {
+  width: 100%;
+  height: 100%;
+}
+
+.atlas-city span {
+  left: var(--geo-shift, 0);
+  bottom: calc(5px - var(--geo-vertical, 0px));
+}
+.atlas-labels {
+  font-family: var(--font-sans, system-ui, sans-serif);
+  line-height: 1.45;
+}
+.geo-country-hover {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  max-width: min(220px, 65%);
+  padding: 6px 10px;
+  border-radius: 7px;
+  color: white;
+  font-size: 12px;
+  line-height: 1.5;
+  background: #102e4de8;
+  box-shadow: 0 4px 15px #102b462e;
+  pointer-events: none;
 }

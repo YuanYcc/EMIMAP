@@ -80,7 +80,15 @@ export function buildEmbeddedMapStyle(dark: boolean): StyleSpecification {
         id: "landmass-fill",
         type: "fill",
         source: "landmass",
-        paint: { "fill-color": landFill },
+        paint: {
+          "fill-color": [
+            "case",
+            ["boolean", ["feature-state", "hovered"], false],
+            dark ? "#2f5776" : "#dcecff",
+            landFill,
+          ],
+          "fill-color-transition": { duration: 110 },
+        },
       },
       {
         id: "landmass-outline",
@@ -98,7 +106,12 @@ export function buildEmbeddedMapStyle(dark: boolean): StyleSpecification {
         filter: ["==", ["get", "code"], "__"],
         paint: {
           "fill-color": dark ? "#1b94f8" : "#3693f7",
-          "fill-opacity": 0.46,
+          "fill-opacity": [
+            "case",
+            ["boolean", ["feature-state", "hovered"], false],
+            0.64,
+            0.46,
+          ],
         },
       },
       {
