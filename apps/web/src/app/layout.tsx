@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./interface.css";
+import { clientPlatform } from "@/lib/session/platform";
 import { AppProviders } from "@/components/providers/app-providers";
 import { AppShell } from "@/components/shell/app-shell";
 
 export const metadata: Metadata = {
   title: {
-    default: "OmniKit AI — AI 驱动的综合性跨平台工具平台",
-    template: "%s | OmniKit AI",
+    default: "EMIMAP · 跨平台工程与硬件工具",
+    template: "%s · EMIMAP",
   },
   description:
     "集成全球交互地图与 AI 地理分析、AI 自主资源检索、Windows 硬件测试、基米大师客户端、Andmore 移动检测、常用网址导引与玩机器跨设备连接管理的工程级平台。",
@@ -25,18 +27,19 @@ const THEME_INIT_SCRIPT = `
 })();
 `;
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const platform = await clientPlatform();
   return (
     <html lang="zh-CN" className="light" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="min-h-screen antialiased">
-        <AppProviders>
+        <AppProviders platform={platform}>
           <AppShell>{children}</AppShell>
         </AppProviders>
       </body>

@@ -19,6 +19,7 @@ export interface PlatformModuleMeta {
   status: ModuleStatus;
   iconName:
     | "LayoutGrid"
+    | "PanelsTopLeft"
     | "Compass"
     | "Globe2"
     | "Sparkles"
@@ -26,7 +27,8 @@ export interface PlatformModuleMeta {
     | "ShieldCheck"
     | "Smartphone"
     | "Cable";
-  executionBoundary: "Web 全功能" | "Web + 本地客户端协同" | "Windows 原生端核心";
+  executionBoundary:
+    "Web 全功能" | "Web + 本地客户端协同" | "Windows 原生端核心";
   summary: string;
   webCapabilities: string[];
   nativeCapabilities: string[];
@@ -43,15 +45,14 @@ export const PLATFORM_MODULES: PlatformModuleMeta[] = [
   {
     id: "overview",
     href: "/",
-    name: "平台工作台",
-    englishTag: "Console",
+    name: "工作台",
+    englishTag: "Workspace",
     group: "workspace",
     phase: 1,
     status: "active",
     iconName: "LayoutGrid",
     executionBoundary: "Web 全功能",
-    summary:
-      "全站运行健康遥测、7 大工程模块能力矩阵、数据可信度规范与快捷工具入口。",
+    summary: "地图、常用站点与本机工具的快捷入口。",
     webCapabilities: [
       "PostgreSQL / 缓存 / AI 网关实时健康状态监测",
       "可回缩悬停弹出式导航栏与 Cmd/Ctrl + K 全局命令调板",
@@ -59,6 +60,21 @@ export const PLATFORM_MODULES: PlatformModuleMeta[] = [
     ],
     nativeCapabilities: ["支持检测本地「基米大师」桥接守护服务在线状态"],
     techStackNotes: ["Next.js App Router", "Tailwind CSS v4", "Drizzle ORM"],
+  },
+  {
+    id: "console",
+    href: "/console",
+    name: "项目控制台",
+    englishTag: "OrbitRun",
+    group: "workspace",
+    phase: 4,
+    status: "active",
+    iconName: "PanelsTopLeft",
+    executionBoundary: "Web 全功能",
+    summary: "整理项目任务，查看 OrbitRun 配额、队列和服务器运行状态。",
+    webCapabilities: ["本地任务和交接摘要", "按权限查看服务与项目队列"],
+    nativeCapabilities: ["可选独立 OrbitRun 服务"],
+    techStackNotes: ["HTTP API", "角色隔离"],
   },
   {
     id: "hub",
@@ -83,15 +99,14 @@ export const PLATFORM_MODULES: PlatformModuleMeta[] = [
   {
     id: "map",
     href: "/map",
-    name: "全球地图与 AI 分析",
+    name: "全球地图",
     englishTag: "Geo Intelligence",
     group: "ai_explore",
     phase: 2,
     status: "active",
     iconName: "Globe2",
     executionBoundary: "Web 全功能",
-    summary:
-      "基于 MapLibre 矢量瓦片的全屏全球交互地图，融合精确逆地理编码、周边识别与多源隔离 AI 空间问答。",
+    summary: "选择国家生成要闻简报，检索地点、测量距离与分析空间信息。",
     webCapabilities: [
       "全球无级缩放平移、关键词搜索、任意坐标点击拾取与行政区识别",
       "接入 OpenAI / Gemini 支持针对选中地点进行自然语言提问",
@@ -100,8 +115,8 @@ export const PLATFORM_MODULES: PlatformModuleMeta[] = [
     nativeCapabilities: ["无需安装客户端，浏览器 WebGL2 硬件加速直出"],
     techStackNotes: [
       "MapLibre GL JS (BSD-3)",
-      "OpenFreeMap / OSM (ODbL)",
-      "Nominatim + Photon + Overpass",
+      "OpenStreetMap (ODbL)",
+      "Nominatim + Natural Earth",
     ],
   },
   {
@@ -122,12 +137,16 @@ export const PLATFORM_MODULES: PlatformModuleMeta[] = [
       "支持多轮追问、来源类型筛选与 SSRF 安全抓取防护",
     ],
     nativeCapabilities: ["严格遵循合法公开访问原则，绝不绕过付费或授权门禁"],
-    techStackNotes: ["Unified AI Adapter", "Multi-Source Search Agent", "SafeFetch SSRF Guard"],
+    techStackNotes: [
+      "Unified AI Adapter",
+      "Multi-Source Search Agent",
+      "SafeFetch SSRF Guard",
+    ],
   },
   {
     id: "windows-bench",
     href: "/windows-bench",
-    name: "Windows 测试",
+    name: "电脑检测与跑分",
     englishTag: "Win Benchmark",
     group: "hardware_cross",
     phase: 3,
@@ -166,29 +185,36 @@ export const PLATFORM_MODULES: PlatformModuleMeta[] = [
       "CIM 硬件信息、IPv4 DNS 与网络适配器配置、开发环境检查与受控 winget 安装",
       "PowerShell/CMD 内置诊断，修改前确认，DNS 快照可恢复，按需请求 UAC",
     ],
-    techStackNotes: [".NET 8 WinForms", "Windows CIM / PowerShell", "DNS 快照与回滚"],
+    techStackNotes: [
+      ".NET 8 WinForms",
+      "Windows CIM / PowerShell",
+      "DNS 快照与回滚",
+    ],
   },
   {
     id: "andmore",
     href: "/andmore",
-    name: "Andmore",
-    englishTag: "Android & IP Lab",
+    name: "手机检测与跑分",
+    englishTag: "Andmore",
     group: "hardware_cross",
     phase: 4,
-    status: "planned",
+    status: "active",
     iconName: "Smartphone",
     executionBoundary: "Web + 本地客户端协同",
-    summary:
-      "Android 设备参数检测、屏幕刷新率实测、公网 IP 归属/ASN/代理风险多源循证分析与网络测速中心。",
+    summary: "手机配置、屏幕刷新率、浏览器基准测试与历史对比。",
     webCapabilities: [
       "基于 User-Agent Client Hints 识别真实机型/系统版本，rAF 实测屏幕刷新率",
-      "公网 IP、地理归属、ASN 运营商、代理/VPN 特征、DNS 出口与网络延迟速度实测",
-      "透明列出各第三方 IP 情报源依据，拒绝伪造绝对纯净度分数",
+      "测量 HTTP 服务往返延迟",
+      "浏览器工作线程跑分与本地历史记录",
     ],
     nativeCapabilities: [
       "SoC 详细频率簇、电池健康循环、传感器明细等浏览器受限字段支持客户端扩展读取",
     ],
-    techStackNotes: ["UA Client Hints", "Multi-Source IP & ASN Telemetry", "DoH DNS Check"],
+    techStackNotes: [
+      "UA Client Hints",
+      "Multi-Source IP & ASN Telemetry",
+      "DoH DNS Check",
+    ],
   },
   {
     id: "wanjiqi",
@@ -197,11 +223,10 @@ export const PLATFORM_MODULES: PlatformModuleMeta[] = [
     englishTag: "Cross-Device Bridge",
     group: "hardware_cross",
     phase: 4,
-    status: "planned",
+    status: "active",
     iconName: "Cable",
     executionBoundary: "Web + 本地客户端协同",
-    summary:
-      "面向 Windows 与 Android / iPhone / iPad 的跨设备 USB 连接引导、驱动检查、文件互传与投屏协同中心。",
+    summary: "检查 USB 连接条件，按设备类型排查文件传输与投屏问题。",
     webCapabilities: [
       "分步骤交互式 USB 连接向导、常见连接故障树诊断与 AI 辅助排查",
       "桌面 Chromium 浏览器可选 WebUSB 设备连接状态预检",
@@ -210,6 +235,22 @@ export const PLATFORM_MODULES: PlatformModuleMeta[] = [
       "本地客户端执行 ADB 环境配置、Android 设备识别、文件传输与 scrcpy 低延迟投屏",
       "本地检测 Apple Mobile Device 驱动状态，基于 libimobiledevice/AFC 管理受支持文件",
     ],
-    techStackNotes: ["Android ADB + scrcpy", "Apple AMDS + libimobiledevice", "一键排障向导"],
+    techStackNotes: [
+      "Android ADB + scrcpy",
+      "Apple AMDS + libimobiledevice",
+      "一键排障向导",
+    ],
   },
 ];
+
+export type ClientPlatform = "web" | "mobile" | "desktop" | "android";
+export function isHandheld(platform: ClientPlatform) {
+  return platform === "mobile" || platform === "android";
+}
+export function visibleModules(platform: ClientPlatform) {
+  return PLATFORM_MODULES.filter((m) =>
+    isHandheld(platform)
+      ? !["jimi-master", "windows-bench"].includes(m.id)
+      : m.id !== "andmore",
+  );
+}

@@ -5,6 +5,7 @@ import {
   Cpu,
   Globe2,
   LayoutGrid,
+  PanelsTopLeft,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -16,6 +17,7 @@ const ICON_MAP: Record<
   React.ComponentType<{ className?: string }>
 > = {
   LayoutGrid,
+  PanelsTopLeft,
   Compass,
   Globe2,
   Sparkles,

@@ -2,18 +2,18 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import {
-  AlertTriangle,
-  CheckCircle2,
-  KeyRound,
-  Loader2,
-  Radio,
-  ShieldAlert,
   X,
+  LoaderCircle,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Search,
+  SlidersHorizontal,
+  ShieldCheck,
+  MonitorSmartphone,
 } from "lucide-react";
-import type {
-  AIConnectionCheckResult,
-  AIProviderId,
-} from "@omnikit/shared";
+import { resolveClientAIRequestParams } from "@omnikit/shared";
+import type { AIConnectionCheckResult, AIProviderId } from "@omnikit/shared";
 import { useAppUI } from "@/components/providers/app-providers";
 
 const FOCUSABLE_SELECTOR = [
@@ -28,12 +28,12 @@ const FOCUSABLE_SELECTOR = [
 function getFocusableElements(container: HTMLElement | null): HTMLElement[] {
   if (!container) return [];
   return Array.from(
-    container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+    container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
   ).filter(
     (el) =>
       !el.hasAttribute("disabled") &&
       el.getAttribute("aria-hidden") !== "true" &&
-      el.getClientRects().length > 0
+      el.getClientRects().length > 0,
   );
 }
 
@@ -50,6 +50,7 @@ type ConnectionUiState =
 
 export function AISettingsDrawer() {
   const {
+    platform,
     aiDrawerOpen,
     setAiDrawerOpen,
     restoreAiDrawerTriggerFocus,
@@ -139,414 +140,523 @@ export function AISettingsDrawer() {
     };
   }, [aiDrawerOpen, setAiDrawerOpen, restoreAiDrawerTriggerFocus]);
 
+  const [news, setNews] = useState<{ allowed: boolean; ready: boolean } | null>(
+    null,
+  );
+  const [pass, setPass] = useState("");
+  const [passMsg, setPassMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [probeMsg, setProbeMsg] = useState("");
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => {
+    request.current?.abort();
+    setTesting(false);
+    setTestState(null);
+  }, [aiSettings, aiDrawerOpen]);
+  useEffect(() => {
+    if (!aiDrawerOpen) {
+      setPass("");
+      setPassMsg("");
+      setProbeMsg("");
+      return;
+    }
+    const controller = new AbortController();
+    fetch("/api/news/access", { signal: controller.signal, cache: "no-store" })
+      .then((r) => r.json())
+      .then((r) => {
+        if (r.ok) setNews(r.data);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [aiDrawerOpen]);
   if (!aiDrawerOpen) return null;
 
-  const isGemini = aiSettings.activeProvider === "gemini";
-  const isCompatible = aiSettings.activeProvider === "openai_compatible";
-  const hasCustomBaseWithoutUserKey =
-    !isGemini &&
-    !aiSettings.openaiApiKey.trim() &&
-    (isCompatible || Boolean(aiSettings.openaiBaseUrl.trim()));
+  const selected = aiSettings.activeProvider;
+  const provider = (id: AIProviderId, name: string) => (
+    <button
+      key={id}
+      id={"provider-tab-" + id}
+      aria-pressed={selected === id}
+      onClick={() => updateAiSettings({ activeProvider: id })}
+    >
+      {name}
+    </button>
+  );
+  const gemini = selected === "gemini",
+    compat = selected === "openai_compatible";
+  const keyName = gemini
+    ? "geminiApiKey"
+    : compat
+      ? "compatibleApiKey"
+      : "openaiApiKey";
+  const baseName = compat ? "compatibleBaseUrl" : "openaiBaseUrl";
+  const modelName = gemini
+    ? "geminiModel"
+    : compat
+      ? "compatibleModel"
+      : "openaiModel";
+  const searchKey =
+    aiSettings.searchProvider === "brave" ? "braveKey" : "tavilyKey";
+  const desktop = platform === "desktop";
 
-  const handleTestConnection = async () => {
+  async function testConnection() {
+    const payload = resolveClientAIRequestParams(aiSettings);
+    if (!payload.apiKey && (payload.baseUrl || compat)) {
+      setTestState({
+        kind: "error",
+        message: "安全边界限制，自定义端点只能使用自己的 API Key。",
+      });
+      return;
+    }
+    if (!payload.apiKey || !payload.model || (compat && !payload.baseUrl)) {
+      setTestState({
+        kind: "error",
+        message: "请先填写个人密钥、模型名称和所需端点。",
+      });
+      return;
+    }
+    const controller = new AbortController();
+    request.current = controller;
     setTesting(true);
     setTestState(null);
     try {
-      const trimmedBase = aiSettings.openaiBaseUrl.trim();
       const res = await fetch("/api/ai/status", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          provider: aiSettings.activeProvider,
-          apiKey: isGemini
-            ? aiSettings.geminiApiKey
-            : aiSettings.openaiApiKey,
-          baseUrl: isGemini ? undefined : trimmedBase || undefined,
-          model: isGemini ? aiSettings.geminiModel : aiSettings.openaiModel,
-        }),
+        signal: controller.signal,
+        body: JSON.stringify(payload),
       });
-      const payload = await res.json();
-      if (payload.ok && payload.data) {
-        const checkData = payload.data as AIConnectionCheckResult;
-        const tone =
-          checkData.modelStatus === "confirmed"
+      const result = await res.json();
+      if (controller.signal.aborted) return;
+      if (!result.ok)
+        throw new Error(result.error?.message || "连接测试未通过");
+      const data = result.data as AIConnectionCheckResult;
+      setTestState({
+        kind: "result",
+        data,
+        tone:
+          data.modelStatus === "confirmed"
             ? "success"
-            : checkData.endpointReachable
-            ? "warning"
-            : "danger";
-        setTestState({
-          kind: "result",
-          tone,
-          data: checkData,
-        });
-      } else {
+            : data.endpointReachable
+              ? "warning"
+              : "danger",
+      });
+    } catch (e) {
+      if (!controller.signal.aborted)
         setTestState({
           kind: "error",
-          message: payload.error?.message || "服务端点连通性检查未通过",
+          message: e instanceof Error ? e.message : "无法完成连接检查",
         });
-      }
-    } catch {
-      setTestState({
-        kind: "error",
-        message: "网络请求异常，请检查网络连接",
-      });
     } finally {
-      setTesting(false);
+      if (!controller.signal.aborted) setTesting(false);
     }
-  };
+  }
+  async function access(remove = false) {
+    setBusy(true);
+    setPassMsg("");
+    try {
+      const res = await fetch("/api/news/access", {
+        method: remove ? "DELETE" : "POST",
+        headers: { "Content-Type": "application/json" },
+        ...(remove ? {} : { body: JSON.stringify({ code: pass.trim() }) }),
+      });
+      const r = await res.json();
+      if (!r.ok) throw new Error(r.error?.message || "授权暂不可用");
+      setNews(remove ? { allowed: false, ready: false } : r.data);
+      setPass("");
+      setPassMsg(
+        remove ? "已退出授权。" : "授权成功，当前会话最长有效 12 小时。",
+      );
+    } catch (e) {
+      setPassMsg(e instanceof Error ? e.message : "授权暂不可用");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <div
+      className="settings-shade"
       id="ai-settings-drawer"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="ai-drawer-title"
-      className="fixed inset-0 z-50 flex justify-end"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) setAiDrawerOpen(false);
+      }}
     >
       <div
-        aria-hidden="true"
-        onClick={() => setAiDrawerOpen(false)}
-        className="fixed inset-0 bg-black/50"
-      />
-      <div
-        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ai-drawer-title"
         id="ai-settings-drawer-panel"
+        className="settings-panel"
         tabIndex={-1}
-        style={{
-          backgroundColor: "var(--bg-surface)",
-          borderColor: "var(--border-strong)",
-        }}
-        className="relative z-10 w-full max-w-md h-full border-l flex flex-col overflow-hidden outline-none"
+        ref={panelRef}
       >
-        <div className="h-14 px-5 border-b flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2">
-            <KeyRound
-              style={{ color: "var(--accent-primary)" }}
-              className="h-4 w-4"
-            />
-            <h2 id="ai-drawer-title" className="text-sm font-semibold">
-              AI 模型适配与本地客户端中心
-            </h2>
-          </div>
+        <header>
+          <h2 id="ai-drawer-title">模型与应用设置</h2>
           <button
+            className="em-icon-btn"
             ref={closeBtnRef}
-            type="button"
+            aria-label="关闭设置"
             id="ai-drawer-close"
             onClick={() => setAiDrawerOpen(false)}
-            aria-label="关闭设置抽屉"
-            className="p-1.5 rounded-md hover:bg-[var(--bg-subtle)]"
           >
-            <X className="h-4 w-4" />
+            <X />
           </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-5 space-y-6 text-xs">
-          {/* 激活供应商选择 */}
-          <section className="space-y-3">
-            <label className="block font-semibold">
-              当前默认推理供应商（供地图分析、资源检索、设备排障共用）
-            </label>
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
-                  { id: "openai", label: "OpenAI" },
-                  { id: "gemini", label: "Google Gemini" },
-                  { id: "openai_compatible", label: "兼容端点" },
-                ] as { id: AIProviderId; label: string }[]
-              ).map((item) => {
-                const active = aiSettings.activeProvider === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    id={`provider-tab-${item.id}`}
-                    onClick={() => {
-                      setTestState(null);
-                      updateAiSettings({ activeProvider: item.id });
-                    }}
-                    style={{
-                      backgroundColor: active
-                        ? "var(--accent-soft)"
-                        : "var(--bg-surface)",
-                      borderColor: active
-                        ? "var(--accent-primary)"
-                        : "var(--border-subtle)",
-                      color: active
-                        ? "var(--accent-primary)"
-                        : "var(--fg-secondary)",
-                    }}
-                    className="py-2 px-2.5 rounded-md border font-medium text-center transition-colors"
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
+        </header>
+        <div className="settings-content">
+          <section>
+            <h3>
+              <KeyRound />
+              个人 AI 模型
+            </h3>
+            <p className="em-note">
+              密钥仅保留在当前标签页会话。调用时经本站后端转发到所选服务，硬件解读只使用个人模型。
+            </p>
+            <div className="em-segments" aria-label="选择提供方">
+              {provider("openai", "OpenAI")}
+              {provider("gemini", "Gemini")}
+              {provider("openai_compatible", "兼容 API")}
             </div>
-          </section>
-
-          {/* OpenAI / 兼容端点表单 */}
-          {!isGemini ? (
-            <section className="space-y-3">
-              <div>
-                <label
-                  htmlFor="input-openai-key"
-                  className="block font-medium mb-1"
-                >
-                  {isCompatible
-                    ? "兼容接口个人 API Key（必填 · 本地存储）"
-                    : "OpenAI 个人 API Key（本地存储）"}
-                </label>
+            <Secret
+              key={keyName}
+              id={gemini ? "input-gemini-key" : "input-openai-key"}
+              name="个人 API Key"
+              value={aiSettings[keyName]}
+              limit={256}
+              set={(text) => updateAiSettings({ [keyName]: text })}
+            />
+            {!gemini && (
+              <label className="em-label">
+                API Base URL {compat ? "" : "（可选）"}
                 <input
-                  id="input-openai-key"
-                  type="password"
-                  value={aiSettings.openaiApiKey}
-                  onChange={(e) =>
-                    updateAiSettings({ openaiApiKey: e.target.value })
-                  }
-                  placeholder="sk-..."
-                  style={{ backgroundColor: "var(--bg-canvas)" }}
-                  className="w-full h-9 px-3 rounded-md border font-mono text-xs"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="input-openai-base"
-                  className="block font-medium mb-1"
-                >
-                  {isCompatible
-                    ? "自定义 API Base URL（必填）"
-                    : "自定义 API Base URL（可选 · 留空使用默认可信端点）"}
-                </label>
-                <input
-                  id="input-openai-base"
+                  className="em-control"
                   type="url"
-                  value={aiSettings.openaiBaseUrl}
-                  onChange={(e) =>
-                    updateAiSettings({ openaiBaseUrl: e.target.value })
-                  }
+                  id="input-openai-base"
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={256}
                   placeholder={
-                    isCompatible
-                      ? "https://openrouter.ai/api/v1"
-                      : "留空默认使用服务端可信端点"
+                    compat
+                      ? "https://your-provider.example/v1"
+                      : "https://api.openai.com/v1"
                   }
-                  style={{ backgroundColor: "var(--bg-canvas)" }}
-                  className="w-full h-9 px-3 rounded-md border font-mono text-xs"
+                  value={aiSettings[baseName]}
+                  onChange={(e) => {
+                    updateAiSettings({ [baseName]: e.target.value });
+                  }}
                 />
-                {hasCustomBaseWithoutUserKey && (
-                  <p
-                    style={{ color: "var(--status-verified-fg)" }}
-                    className="mt-1 leading-relaxed"
-                  >
-                    提示：自定义端点与兼容端点不会使用服务器预置密钥，请一并填写上方的个人 API Key。
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label
-                  htmlFor="input-openai-model"
-                  className="block font-medium mb-1"
-                >
-                  目标模型名称
-                </label>
-                <input
-                  id="input-openai-model"
-                  type="text"
-                  value={aiSettings.openaiModel}
-                  onChange={(e) =>
-                    updateAiSettings({ openaiModel: e.target.value })
-                  }
-                  placeholder="gpt-4o-mini"
-                  style={{ backgroundColor: "var(--bg-canvas)" }}
-                  className="w-full h-9 px-3 rounded-md border font-mono text-xs"
-                />
-              </div>
-            </section>
-          ) : (
-            <section className="space-y-3">
-              <div>
-                <label
-                  htmlFor="input-gemini-key"
-                  className="block font-medium mb-1"
-                >
-                  Google Gemini API Key（本地存储）
-                </label>
-                <input
-                  id="input-gemini-key"
-                  type="password"
-                  value={aiSettings.geminiApiKey}
-                  onChange={(e) =>
-                    updateAiSettings({ geminiApiKey: e.target.value })
-                  }
-                  placeholder="AIza..."
-                  style={{ backgroundColor: "var(--bg-canvas)" }}
-                  className="w-full h-9 px-3 rounded-md border font-mono text-xs"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="input-gemini-model"
-                  className="block font-medium mb-1"
-                >
-                  Gemini 模型名称
-                </label>
-                <input
-                  id="input-gemini-model"
-                  type="text"
-                  value={aiSettings.geminiModel}
-                  onChange={(e) =>
-                    updateAiSettings({ geminiModel: e.target.value })
-                  }
-                  placeholder="gemini-2.5-flash"
-                  style={{ backgroundColor: "var(--bg-canvas)" }}
-                  className="w-full h-9 px-3 rounded-md border font-mono text-xs"
-                />
-              </div>
-            </section>
-          )}
-
-          {/* 服务端点连通性检查与模型核验（明确区分端点可达与模型可用） */}
-          <div className="space-y-2">
+              </label>
+            )}
+            <label className="em-label">
+              模型名称
+              <input
+                className="em-control"
+                id={gemini ? "input-gemini-model" : "input-openai-model"}
+                maxLength={80}
+                placeholder={
+                  compat
+                    ? "填写兼容模型名称"
+                    : gemini
+                      ? "gemini-2.5-flash"
+                      : "gpt-4o-mini"
+                }
+                value={aiSettings[modelName]}
+                onChange={(e) =>
+                  updateAiSettings({ [modelName]: e.target.value })
+                }
+              />
+            </label>
+            {aiSettings[baseName] && !gemini && (
+              <p className="em-note">
+                该提供方的个人密钥会发送至上面指定的 HTTPS 端点，请核对域名。
+              </p>
+            )}
             <button
               type="button"
+              className="em-btn em-soft"
               id="btn-test-ai-connection"
               disabled={testing}
-              onClick={handleTestConnection}
-              style={{
-                backgroundColor: "var(--accent-primary)",
-                color: "var(--accent-foreground)",
-              }}
-              className="w-full h-9 rounded-md font-medium flex items-center justify-center gap-2 disabled:opacity-60"
+              onClick={testConnection}
             >
-              {testing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              <span>服务端点连通性检查</span>
+              {testing && <LoaderCircle className="animate-spin" />}
+              服务端点连通性检查
             </button>
-            <p style={{ color: "var(--fg-muted)" }} className="leading-relaxed">
-              说明：仅允许公网 HTTPS 直连端点（禁止重定向与非公网地址）；模型检查结果严格区分「已确认」「未找到（404）」与「无法确认（HTML/无效 JSON/超时/503 等）」，不消耗推理 Token。
-            </p>
-
             {testState && (
               <div
                 id="ai-connection-test-result"
                 role="status"
-                style={{
-                  backgroundColor:
-                    testState.kind === "result" && testState.tone === "success"
-                      ? "var(--status-measured-bg)"
-                      : testState.kind === "result" &&
-                        testState.tone === "warning"
-                      ? "var(--status-verified-bg)"
-                      : "var(--danger-bg)",
-                  borderColor:
-                    testState.kind === "result" && testState.tone === "success"
-                      ? "var(--status-measured-border)"
-                      : testState.kind === "result" &&
-                        testState.tone === "warning"
-                      ? "var(--status-verified-border)"
-                      : "var(--danger-border)",
-                  color:
-                    testState.kind === "result" && testState.tone === "success"
-                      ? "var(--status-measured-fg)"
-                      : testState.kind === "result" &&
-                        testState.tone === "warning"
-                      ? "var(--status-verified-fg)"
-                      : "var(--danger-fg)",
-                }}
-                className="p-3 rounded-md border space-y-1.5"
+                className={testState.kind === "error" ? "em-alert" : "em-info"}
               >
                 {testState.kind === "error" ? (
-                  <div className="flex items-start gap-2">
-                    <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
-                    <div>
-                      <div className="font-semibold">安全策略拦截或配置无效</div>
-                      <div className="mt-0.5">{testState.message}</div>
-                    </div>
-                  </div>
+                  testState.message
                 ) : (
-                  <div className="flex items-start gap-2">
-                    {testState.tone === "success" ? (
-                      <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
-                    ) : testState.tone === "warning" ? (
-                      <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-                    ) : (
-                      <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
-                    )}
-                    <div className="space-y-1 min-w-0 flex-1">
-                      <div className="font-semibold">{testState.data.message}</div>
-                      <div className="font-mono text-[11px] flex flex-wrap gap-x-3 gap-y-1 opacity-90">
-                        <span>
-                          端点状态：
-                          {testState.data.endpointReachable
-                            ? `有效 API 响应 (${testState.data.latencyMs}ms)`
-                            : "未通过有效 API 校验"}
-                        </span>
-                        <span>
-                          模型状态：
-                          {testState.data.modelStatus === "confirmed"
-                            ? "已确认"
-                            : testState.data.modelStatus === "not_found"
-                            ? "未找到（404）"
-                            : "无法确认"}
-                        </span>
-                        <span>
-                          密钥来源：
-                          {testState.data.keySource === "server"
-                            ? "服务端预置"
-                            : "本地个人密钥"}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+                  <>
+                    <b>
+                      {testState.data.endpointReachable
+                        ? "有效 API 响应"
+                        : "未通过有效 API 校验"}{" "}
+                      · {testState.data.latencyMs} ms
+                    </b>
+                    <p>
+                      模型状态：
+                      {testState.data.modelStatus === "confirmed"
+                        ? "已确认"
+                        : testState.data.modelStatus === "not_found"
+                          ? "未找到（404）"
+                          : "无法确认"}
+                    </p>
+                    {testState.data.message}
+                  </>
                 )}
               </div>
             )}
-          </div>
-
-          {/* 本地客户端桥接探测 */}
-          <section className="pt-4 border-t space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold flex items-center gap-1.5">
-                <Radio className="h-3.5 w-3.5" />
-                <span>本地客户端守护连接（基米大师 / 玩机器）</span>
-              </span>
-              <span
-                style={{
-                  color:
-                    bridgeState === "connected"
-                      ? "var(--status-measured-fg)"
-                      : "var(--fg-muted)",
-                }}
-                className="font-mono"
-              >
-                {bridgeState === "checking"
-                  ? "探测中..."
-                  : bridgeState === "connected"
-                  ? "● 已连接"
-                  : "○ 仅网页模式"}
-              </span>
+            {desktop && (
+              <>
+                <label className="setting-switch">
+                  <input
+                    type="checkbox"
+                    checked={aiSettings.useLocalModel}
+                    onChange={(e) =>
+                      updateAiSettings({ useLocalModel: e.target.checked })
+                    }
+                  />
+                  新闻和硬件解读优先使用本机模型
+                </label>
+                {aiSettings.useLocalModel && (
+                  <label className="em-label">
+                    本机模型 · 127.0.0.1:11434
+                    <input
+                      className="em-control"
+                      value={aiSettings.localModel}
+                      maxLength={90}
+                      onChange={(e) =>
+                        updateAiSettings({ localModel: e.target.value })
+                      }
+                    />
+                    <span className="em-note">
+                      使用本机 Ollama 的 OpenAI 兼容接口，需先安装模型。
+                    </span>
+                  </label>
+                )}
+              </>
+            )}
+          </section>
+          <section>
+            <h3>
+              <Search />
+              搜索引擎 API
+            </h3>
+            <p className="em-note">
+              公开来源无需密钥。启用扩展后，国家简报每个国家查询一次，资源检索每次查询一次，按提供方规则计费。
+            </p>
+            <div className="em-segments">
+              {(["public", "brave", "tavily"] as const).map((id) => (
+                <button
+                  key={id}
+                  aria-pressed={aiSettings.searchProvider === id}
+                  onClick={() => updateAiSettings({ searchProvider: id })}
+                >
+                  {id === "public"
+                    ? "公开来源"
+                    : id === "brave"
+                      ? "Brave"
+                      : "Tavily"}
+                </button>
+              ))}
             </div>
-            <p style={{ color: "var(--fg-muted)" }} className="leading-relaxed">
-              涉及底层 WMI 硬件传感器、网卡 DNS 修改、ADB 与 Apple 驱动诊断的操作需在本地启动 Windows 客户端（默认回环端口{" "}
-              <code className="font-mono">{aiSettings.localBridgePort}</code>
-              ）。
+            {aiSettings.searchProvider !== "public" && (
+              <>
+                <Secret
+                  key={searchKey}
+                  id="input-search-key"
+                  limit={320}
+                  name="搜索 API Key"
+                  value={aiSettings[searchKey]}
+                  set={(text) => updateAiSettings({ [searchKey]: text })}
+                />
+                <a
+                  className="em-link"
+                  target="_blank"
+                  rel="noreferrer"
+                  href={
+                    searchKey === "braveKey"
+                      ? "https://api-dashboard.search.brave.com/"
+                      : "https://app.tavily.com/"
+                  }
+                >
+                  前往提供方获取密钥 ↗
+                </a>
+              </>
+            )}
+          </section>
+          <section>
+            <h3>
+              <ShieldCheck />
+              国家简报
+            </h3>
+            <label className="setting-switch">
+              <input
+                type="checkbox"
+                checked={aiSettings.useNewsAI}
+                onChange={(e) =>
+                  updateAiSettings({ useNewsAI: e.target.checked })
+                }
+              />
+              选定国家后自动使用可用的 AI 筛选
+            </label>
+            <p className="em-note">
+              优先使用本人配置的模型。服务器授权只用于新闻筛选。没有模型时按影响与持续性排序。
+            </p>
+            {news?.allowed ? (
+              <div className="em-info">
+                已授权 ·{" "}
+                {news.ready ? "共享新闻模型可用" : "服务器未配置新闻模型"}
+                <button
+                  className="em-link ml-3"
+                  disabled={busy}
+                  onClick={() => access(true)}
+                >
+                  退出授权
+                </button>
+              </div>
+            ) : (
+              <div className="settings-invite">
+                <input
+                  className="em-control"
+                  aria-label="新闻授权码"
+                  placeholder="新闻授权码（可选）"
+                  maxLength={200}
+                  autoComplete="off"
+                  type="password"
+                  value={pass}
+                  onChange={(e) => setPass(e.target.value)}
+                />
+                <button
+                  className="em-btn"
+                  disabled={busy || !pass.trim()}
+                  onClick={() => access()}
+                >
+                  启用授权
+                </button>
+              </div>
+            )}
+            {passMsg && (
+              <p role="status" className="em-note">
+                {passMsg}
+              </p>
+            )}
+          </section>
+          <section>
+            <h3>
+              <SlidersHorizontal />
+              显示与隐私
+            </h3>
+            <label className="setting-switch">
+              <input
+                type="checkbox"
+                checked={aiSettings.glass}
+                onChange={(e) => updateAiSettings({ glass: e.target.checked })}
+              />
+              液态玻璃 · 浮动工具和搜索面板
+            </label>
+            <p className="em-note">
+              减少透明度的系统偏好优先。低性能设备可关闭此效果。
             </p>
             <button
-              type="button"
-              id="btn-probe-bridge"
-              onClick={() => void probeLocalBridge()}
-              disabled={bridgeState === "checking"}
-              style={{
-                backgroundColor: "var(--bg-subtle)",
-                borderColor: "var(--border-strong)",
+              className="em-btn"
+              onClick={() => {
+                updateAiSettings({
+                  openaiApiKey: "",
+                  geminiApiKey: "",
+                  compatibleApiKey: "",
+                  braveKey: "",
+                  tavilyKey: "",
+                  searchProvider: "public",
+                });
+                setProbeMsg("本标签页的模型及搜索密钥已清除。");
               }}
-              className="w-full h-8 rounded-md border font-medium hover:bg-[var(--bg-hover)] transition-colors"
             >
-              重新检测本地客户端状态
+              清除个人密钥
+            </button>
+          </section>
+          <section>
+            <h3>
+              <MonitorSmartphone />
+              运行环境
+            </h3>
+            <p className="em-note">
+              {desktop
+                ? "Windows 桌面版"
+                : platform === "android"
+                  ? "Android 客户端"
+                  : "浏览器模式"}{" "}
+              · 仅检查当前客户端，不扫描本机端口。
+            </p>
+            {probeMsg && (
+              <p className="em-info" role="status">
+                {probeMsg}
+              </p>
+            )}
+            <button
+              className="em-btn"
+              id="btn-probe-bridge"
+              disabled={bridgeState === "checking"}
+              onClick={async () => {
+                await probeLocalBridge();
+                setProbeMsg(
+                  window.emimapDesktop?.version
+                    ? "桌面桥已连接 · " + window.emimapDesktop.version
+                    : platform === "android"
+                      ? "已连接 Android 应用"
+                      : "浏览器模式，本机专属功能请在客户端中使用。",
+                );
+              }}
+            >
+              检查客户端连接
             </button>
           </section>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function Secret({
+  id,
+  name,
+  value,
+  limit,
+  set,
+}: {
+  id: string;
+  name: string;
+  value: string;
+  limit: number;
+  set: (s: string) => void;
+}) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="em-label">
+      <label htmlFor={id}>{name}</label>
+      <div className="secret-field">
+        <input
+          className="em-control"
+          id={id}
+          value={value}
+          autoComplete="off"
+          type={show ? "text" : "password"}
+          spellCheck={false}
+          maxLength={limit}
+          placeholder="仅在当前标签页会话使用"
+          onChange={(e) => set(e.target.value)}
+        />
+        <button
+          className="em-icon-btn"
+          aria-label={show ? "隐藏密钥" : "显示密钥"}
+          onClick={() => setShow((s) => !s)}
+        >
+          {show ? <EyeOff /> : <Eye />}
+        </button>
       </div>
     </div>
   );

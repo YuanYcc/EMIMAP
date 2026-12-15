@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /**
  * 统一 AI 模型配置与本地客户端桥接设置契约
- * 服务端密钥永不下发至客户端；用户自带密钥 (BYOK) 仅存本地浏览器并在调用时经请求头单次透传。
+ * 服务端密钥永不下发至客户端；个人密钥只在当前标签页的会话期间保存，通过同源 JSON 请求传递。
  */
 
 export const AI_PROVIDERS = ["openai", "gemini", "openai_compatible"] as const;
@@ -14,9 +14,19 @@ export const ClientAISettingsSchema = z.object({
   preferUserKey: z.boolean().default(true),
   openaiApiKey: z.string().trim().max(256).default(""),
   openaiBaseUrl: z.string().trim().max(256).default(""),
-  openaiModel: z.string().trim().min(1).max(80).default("gpt-4o-mini"),
+  openaiModel: z.string().max(120).default("gpt-4o-mini"),
+  compatibleApiKey: z.string().max(256).default(""),
+  compatibleBaseUrl: z.string().max(256).default(""),
+  compatibleModel: z.string().max(120).default(""),
+  searchProvider: z.enum(["public", "brave", "tavily"]).default("public"),
+  braveKey: z.string().max(320).default(""),
+  tavilyKey: z.string().max(320).default(""),
+  localModel: z.string().max(90).default("qwen3:4b"),
+  useLocalModel: z.boolean().default(false),
+  useNewsAI: z.boolean().default(true),
+  glass: z.boolean().default(true),
   geminiApiKey: z.string().trim().max(256).default(""),
-  geminiModel: z.string().trim().min(1).max(80).default("gemini-2.5-flash"),
+  geminiModel: z.string().max(120).default("gemini-2.5-flash"),
   localBridgePort: z.number().int().min(1024).max(65535).default(47920),
 });
 
@@ -29,10 +39,17 @@ export function resolveClientAIRequestParams(settings: ClientAISettings): {
   baseUrl?: string;
 } {
   const provider = settings.activeProvider;
+  if (provider === "openai_compatible")
+    return {
+      provider,
+      model: settings.compatibleModel.trim(),
+      apiKey: settings.compatibleApiKey.trim() || undefined,
+      baseUrl: settings.compatibleBaseUrl.trim() || undefined,
+    };
   if (provider === "gemini") {
     return {
       provider: "gemini",
-      model: settings.geminiModel,
+      model: settings.geminiModel.trim() || "gemini-2.5-flash",
       apiKey:
         settings.preferUserKey && settings.geminiApiKey
           ? settings.geminiApiKey
@@ -41,13 +58,12 @@ export function resolveClientAIRequestParams(settings: ClientAISettings): {
   }
   return {
     provider,
-    model: settings.openaiModel,
+    model: settings.openaiModel.trim() || "gpt-4o-mini",
     apiKey:
-      (settings.preferUserKey || provider === "openai_compatible") &&
-      settings.openaiApiKey
+      settings.preferUserKey && settings.openaiApiKey
         ? settings.openaiApiKey
         : undefined,
-    baseUrl: settings.openaiBaseUrl || undefined,
+    baseUrl: settings.openaiBaseUrl.trim() || undefined,
   };
 }
 
@@ -61,9 +77,7 @@ export const TestAIConnectionSchema = z.object({
 export type TestAIConnectionInput = z.infer<typeof TestAIConnectionSchema>;
 
 export type AIModelVerificationStatus =
-  | "confirmed"
-  | "not_found"
-  | "unverifiable";
+  "confirmed" | "not_found" | "unverifiable";
 
 export interface AIConnectionCheckResult {
   provider: AIProviderId;
@@ -96,4 +110,13 @@ export interface AIGatewayStatus {
   geminiServerReady: boolean;
   geminiDefaultModel: string;
   securityNotice: string;
+}
+
+export function personalSearchSettings(settings: ClientAISettings) {
+  const provider = settings.searchProvider;
+  if (provider === "public") return undefined;
+  const apiKey = (
+    provider === "brave" ? settings.braveKey : settings.tavilyKey
+  ).trim();
+  return apiKey ? { provider, apiKey } : undefined;
 }

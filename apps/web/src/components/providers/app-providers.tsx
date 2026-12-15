@@ -12,12 +12,15 @@ import React, {
 import {
   ClientAISettingsSchema,
   type ClientAISettings,
+  type ClientPlatform,
 } from "@omnikit/shared";
 
 export type ThemeMode = "light" | "dark";
 export type LocalBridgeState = "web_only" | "checking" | "connected";
 
 interface AppUIContextValue {
+  platform: ClientPlatform;
+  ready: boolean;
   theme: ThemeMode;
   toggleTheme: () => void;
   setTheme: (mode: ThemeMode) => void;
@@ -38,14 +41,23 @@ const AI_SETTINGS_STORAGE_KEY = "omnikit.ai.settings";
 
 const AppUIContext = createContext<AppUIContextValue | null>(null);
 
-export function AppProviders({ children }: { children: React.ReactNode }) {
+export function AppProviders({
+  children,
+  platform,
+}: {
+  children: React.ReactNode;
+  platform: ClientPlatform;
+}) {
+  const [ready, setReady] = useState(false);
   const [theme, setThemeState] = useState<ThemeMode>("light");
   const [commandOpen, setCommandOpen] = useState(false);
   const [aiDrawerOpen, setAiDrawerOpenState] = useState(false);
   const aiDrawerTriggerRef = useRef<HTMLElement | null>(null);
   const [aiSettings, setAiSettings] =
     useState<ClientAISettings>(DEFAULT_SETTINGS);
-  const [bridgeState, setBridgeState] = useState<LocalBridgeState>("web_only");
+  const [bridgeState, setBridgeState] = useState<LocalBridgeState>(
+    platform === "desktop" || platform === "android" ? "connected" : "web_only",
+  );
 
   const setAiDrawerOpen = useCallback((open: boolean) => {
     if (open && typeof document !== "undefined") {
@@ -76,8 +88,11 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // 初始化读取主题与本地 AI 配置
+  // 旧版凭据只迁移一次，避免开发模式的重复挂载把已取出的设置覆盖成默认值。
+  const restoredPlatform = useRef<ClientPlatform | null>(null);
   useEffect(() => {
+    if (restoredPlatform.current === platform) return;
+    restoredPlatform.current = platform;
     try {
       const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
       if (savedTheme === "light" || savedTheme === "dark") {
@@ -90,28 +105,85 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       }
 
       const rawAi = localStorage.getItem(AI_SETTINGS_STORAGE_KEY);
-      if (rawAi) {
-        const parsed = ClientAISettingsSchema.safeParse(JSON.parse(rawAi));
-        if (parsed.success) {
-          setAiSettings(parsed.data);
+      if (rawAi) localStorage.removeItem(AI_SETTINGS_STORAGE_KEY); // 清除旧版混存记录
+      const saved = rawAi ? JSON.parse(rawAi) : {};
+      const session = JSON.parse(
+        sessionStorage.getItem(AI_SETTINGS_STORAGE_KEY) ?? "{}",
+      );
+      const restored = ClientAISettingsSchema.safeParse({
+        ...saved,
+        ...session,
+        preferUserKey: true,
+        useLocalModel: platform === "desktop" && Boolean(saved.useLocalModel),
+      });
+      if (restored.success) {
+        // 旧版兼容服务与 OpenAI 共用字段。只迁移至用户最后明确选择的提供方。
+        const settings = restored.data;
+        if (
+          saved.activeProvider === "openai_compatible" &&
+          !("compatibleBaseUrl" in saved) &&
+          !("compatibleApiKey" in session)
+        ) {
+          settings.compatibleApiKey = settings.openaiApiKey;
+          settings.compatibleBaseUrl = settings.openaiBaseUrl;
+          settings.compatibleModel = settings.openaiModel;
+          settings.openaiApiKey = "";
+          settings.openaiBaseUrl = "";
+          settings.openaiModel = "gpt-4o-mini";
         }
+        setAiSettings(settings);
       }
     } catch {
-      // 忽略隐私无痕窗口的存储异常
+      /* 无存储权限时保留内存设置 */
+    } finally {
+      setReady(true);
     }
-  }, []);
+  }, [platform]);
 
-  // 全局监听 Cmd/Ctrl + K 打开快捷命令面板
+  useEffect(() => {
+    if (!ready) return;
+    document.documentElement.dataset.glass = aiSettings.glass ? "on" : "off";
+    try {
+      const {
+        openaiApiKey,
+        geminiApiKey,
+        compatibleApiKey,
+        braveKey,
+        tavilyKey,
+        openaiBaseUrl,
+        compatibleBaseUrl,
+        ...publicOptions
+      } = aiSettings;
+      localStorage.setItem(
+        AI_SETTINGS_STORAGE_KEY,
+        JSON.stringify(publicOptions),
+      );
+      sessionStorage.setItem(
+        AI_SETTINGS_STORAGE_KEY,
+        JSON.stringify({
+          openaiApiKey,
+          geminiApiKey,
+          compatibleApiKey,
+          braveKey,
+          tavilyKey,
+          openaiBaseUrl,
+          compatibleBaseUrl,
+        }),
+      );
+    } catch {}
+  }, [aiSettings, ready]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setCommandOpen((prev) => !prev);
+        if (!aiDrawerOpen && !document.querySelector("dialog[open]"))
+          setCommandOpen((prev) => !prev);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [aiDrawerOpen]);
 
   const applyThemeDom = useCallback((next: ThemeMode) => {
     const root = document.documentElement;
@@ -130,7 +202,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     (next: ThemeMode) => {
       applyThemeDom(next);
     },
-    [applyThemeDom]
+    [applyThemeDom],
   );
 
   const toggleTheme = useCallback(() => {
@@ -140,39 +212,22 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   }, [applyThemeDom]);
 
   const updateAiSettings = useCallback((patch: Partial<ClientAISettings>) => {
-    setAiSettings((prev) => {
-      const merged = ClientAISettingsSchema.parse({ ...prev, ...patch });
-      try {
-        localStorage.setItem(AI_SETTINGS_STORAGE_KEY, JSON.stringify(merged));
-      } catch {}
-      return merged;
-    });
+    setAiSettings((prev) => ({ ...prev, ...patch }));
   }, []);
 
-  // 真实探测本地是否运行「基米大师」客户端守护端口（未运行时如实返回 web_only）
   const probeLocalBridge = useCallback(async () => {
     setBridgeState("checking");
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 1500);
-    try {
-      const res = await fetch(
-        `http://127.0.0.1:${aiSettings.localBridgePort}/health`,
-        {
-          method: "GET",
-          mode: "cors",
-          signal: controller.signal,
-        }
-      );
-      setBridgeState(res.ok ? "connected" : "web_only");
-    } catch {
-      setBridgeState("web_only");
-    } finally {
-      clearTimeout(timer);
-    }
-  }, [aiSettings.localBridgePort]);
+    // 不再向浏览器所在电脑的任意端口发送探测请求。
+    const connected =
+      (platform === "desktop" && window.emimapDesktop?.version) ||
+      (platform === "android" && /EMIMAPAndroid\//.test(navigator.userAgent));
+    setBridgeState(connected ? "connected" : "web_only");
+  }, [platform]);
 
   const value = useMemo<AppUIContextValue>(
     () => ({
+      platform,
+      ready,
       theme,
       toggleTheme,
       setTheme,
@@ -187,6 +242,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       probeLocalBridge,
     }),
     [
+      platform,
+      ready,
       theme,
       toggleTheme,
       setTheme,
@@ -198,7 +255,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       updateAiSettings,
       bridgeState,
       probeLocalBridge,
-    ]
+    ],
   );
 
   return (
