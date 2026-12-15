@@ -159,7 +159,7 @@ export async function analyzeGeoLocation(
     },
     { label: "所属国家 / 地区", value: place.country + (place.countryCode ? " (" + place.countryCode + ")" : "") },
     { label: "行政辖区", value: place.adminArea },
-    { label: "半球与经度时区带", value: `${place.hemisphere} · ${place.timezoneEstimate}` },
+    { label: "半球与平太阳时", value: `${place.hemisphere} · ${place.timezoneEstimate}` },
     ...(place.elevationOrTerrain
       ? [{ label: "地形与高程特征", value: place.elevationOrTerrain }]
       : []),

@@ -136,7 +136,10 @@ export function AtlasLabels({
         });
     }
     if (!news) {
-      const ix = compare.findIndex((c) => keyFor(c) === keyFor(place));
+      // 同一个坐标只保留一个可点击标记。当前选点、测距编号、收藏、工程节点依次优先。
+      const current = keyFor(place);
+      const marked = new Set([current]);
+      const ix = compare.findIndex((c) => keyFor(c) === current);
       result.push({
         key: "current",
         title: place.name,
@@ -147,30 +150,38 @@ export function AtlasLabels({
       });
       if (compare.length > 1)
         compare.forEach((point, i) => {
-          if (ix !== i)
-            result.push({
-              key: "compare-" + i,
-              title: point.name,
-              kind: "compare",
-              point,
-              priority: 0,
-              index: i + 1,
-            });
+          const key = keyFor(point);
+          if (marked.has(key)) return;
+          marked.add(key);
+          result.push({
+            key: "compare-" + i,
+            title: point.name,
+            kind: "compare",
+            point,
+            priority: 0,
+            index: i + 1,
+          });
         });
       for (const point of saved.slice(0, 80)) {
-        if (keyFor(point) !== keyFor(place))
-          result.push({
-            key: point.id,
-            title: point.name,
-            kind: "saved",
-            point,
-            priority: 1,
-          });
+        const key = keyFor(point);
+        if (marked.has(key)) continue;
+        marked.add(key);
+        result.push({
+          key: "saved-" + point.id,
+          title: point.name,
+          kind: "saved",
+          point,
+          priority: 1,
+        });
       }
-      if (hubs)
-        result.push(
-          ...cities.filter((row) => keyFor(place) !== keyFor(row.point)),
-        );
+      if (hubs) {
+        for (const city of cities) {
+          const key = keyFor(city.point);
+          if (marked.has(key)) continue;
+          marked.add(key);
+          result.push(city);
+        }
+      }
     }
     return result.sort((a, b) => a.priority - b.priority);
   }, [place, countries, saved, compare, news, labels, hubs]);
@@ -325,8 +336,6 @@ export function AtlasLabels({
           const next = shift.toFixed(1) + "px";
           if (el.style.getPropertyValue("--geo-shift") !== next)
             el.style.setProperty("--geo-shift", next);
-        }
-        if (!quiet || row.kind === "city") {
           const vertical = (labelY - y + offset).toFixed(1) + "px";
           if (el.style.getPropertyValue("--geo-vertical") !== vertical)
             el.style.setProperty("--geo-vertical", vertical);

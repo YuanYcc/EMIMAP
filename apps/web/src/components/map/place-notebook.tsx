@@ -227,7 +227,8 @@ export function PlaceNotebook({
       {tab === "compare" && (
         <div id="geo-compare-matrix">
           <p className="muted">
-            最多 4 个地点。图上虚线从基准点出发，表内是两两大圆距离（km）。
+            最多 4
+            个地点。虚线从基准点出发，表内为大圆距离（km）。平太阳时按经度估算，法定时区以当地规定为准。
           </p>
           <ol>
             {compare.map((p, i) => (
@@ -238,7 +239,7 @@ export function PlaceNotebook({
                     {i === 0 && <span className="em-tag blue">基准</span>}
                   </strong>
                   <span>
-                    {degrees(p, 5)} · {p.timezoneEstimate.split("（")[0]}
+                    {degrees(p, 5)} · 太阳时 {p.timezoneEstimate.split("（")[0]}
                   </span>
                 </button>
                 {!!i && (
