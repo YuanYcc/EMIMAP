@@ -58,6 +58,23 @@ public final class CoreTests {
     } catch (IllegalArgumentException ok) {
       passed++;
     }
+    check(Sites.destination(site, "/andmore").equals(site + "/andmore"));
+    check(Sites.destination(site, "/map").equals(site + "/map"));
+    check(Sites.rankSystem("Android").equals("Android"));
+    check(Sites.rankSystem("other\\ninput").equals("其他系统"));
+    check(Sites.rankRate(143210).equals("143.210 M 次/秒"));
+    try {
+      Sites.destination(site, "//other.example.org");
+      throw new AssertionError();
+    } catch (IllegalArgumentException expected) {
+      passed++;
+    }
+    try {
+      Sites.rankRate(0);
+      throw new AssertionError();
+    } catch (IllegalArgumentException expected) {
+      passed++;
+    }
     File temp = Files.createTempDirectory("android-1-qa").toFile();
     try {
       BenchEngine bench = new BenchEngine();

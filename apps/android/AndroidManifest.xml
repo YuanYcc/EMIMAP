@@ -7,7 +7,7 @@
         android:theme="@style/AppTheme" android:usesCleartextTraffic="false"
         android:allowBackup="false" android:supportsRtl="true"
         android:hardwareAccelerated="true" android:resizeableActivity="true">
-        <activity android:name=".OnlineActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".OnlineActivity" android:process=":online" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize" android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

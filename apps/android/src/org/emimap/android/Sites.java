@@ -58,6 +58,31 @@ final class Sites {
     }
   }
 
+  static String destination(String site, String path) {
+    if (
+      !("/".equals(path) || "/map".equals(path) || "/andmore".equals(path))
+    ) throw new IllegalArgumentException("无效的网页路径");
+    return origin(site) + path;
+  }
+
+  static String rankSystem(String os) {
+    switch (os) {
+      case "Windows":
+      case "Android":
+      case "macOS":
+      case "iOS / iPadOS":
+      case "Linux":
+        return os;
+      default:
+        return "其他系统";
+    }
+  }
+
+  static String rankRate(int score) {
+    if (score <= 0) throw new IllegalArgumentException("无效成绩");
+    return String.format(Locale.ROOT, "%.3f M 次/秒", score / 1000.0);
+  }
+
   static URI model(String root) {
     String address = root.trim();
     URI uri = URI.create(address);

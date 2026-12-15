@@ -9,21 +9,16 @@ import android.os.SystemClock;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
-import android.webkit.CookieManager;
-import android.webkit.WebStorage;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import org.json.JSONObject;
 
 public final class MainActivity extends UiActivity {
 
@@ -41,8 +36,7 @@ public final class MainActivity extends UiActivity {
   private String pending;
   private String status = "";
   private boolean writing = true;
-  private volatile HttpURLConnection network;
-  private boolean checkingSite;
+  private SitePanel site;
   private boolean loading;
   private PersonalModel model;
 
@@ -50,6 +44,7 @@ public final class MainActivity extends UiActivity {
   public void onCreate(Bundle state) {
     super.onCreate(state);
     prefs = getSharedPreferences("emimap-local", MODE_PRIVATE);
+    site = new SitePanel(this, prefs, io, this::render, state);
     runs = new RunHistory(prefs);
     page = state == null ? 0 : state.getInt("page", 0);
     writing = prefs.getBoolean("write", true);
@@ -74,6 +69,7 @@ public final class MainActivity extends UiActivity {
   @Override
   public void onSaveInstanceState(Bundle state) {
     state.putInt("page", page);
+    site.save(state);
     super.onSaveInstanceState(state);
   }
 
@@ -86,7 +82,7 @@ public final class MainActivity extends UiActivity {
   @Override
   protected void onDestroy() {
     if (active != null) active.stop();
-    if (network != null) network.disconnect();
+    site.close();
     model.close();
     io.shutdownNow();
     super.onDestroy();
@@ -111,7 +107,10 @@ public final class MainActivity extends UiActivity {
       toast("请先停止正在进行的测试");
       return;
     }
-    if (checkingSite) return;
+    if (site.busy()) {
+      toast("正在访问站点，可先取消请求");
+      return;
+    }
     if (page == target) {
       scroll.smoothScrollTo(0, 0);
       return;
@@ -140,7 +139,7 @@ public final class MainActivity extends UiActivity {
     badge.setText(page == 2 ? "自选站点" : "本机模式");
     if (page == 0) device();
     else if (page == 1) bench();
-    else online();
+    else site.display(content);
   }
 
   private void meter(LinearLayout card, String name, long total, long free) {
@@ -403,7 +402,10 @@ public final class MainActivity extends UiActivity {
   @Override
   protected void onActivityResult(int request, int result, Intent data) {
     super.onActivityResult(request, result, data);
-    if (request != SAVE) return;
+    if (request != SAVE) {
+      site.result(request, result);
+      return;
+    }
     final String text = pending;
     pending = null;
     if (text == null || result != RESULT_OK || data == null || data.getData() == null) return;
@@ -423,165 +425,5 @@ public final class MainActivity extends UiActivity {
       }
       runOnUiThread(() -> toast("已导出本机报告"));
     });
-  }
-
-  private void online() {
-    place(content, label("在线工作台", 24, ink, true), 16);
-    note(
-      content,
-      "连接可信的 EMIMAP 站点，查看地图、国家简报和在线榜单。手机与原生跑分记录均保留在本机。",
-      8
-    );
-    String saved = prefs.getString("server", "");
-    LinearLayout card = panel(content);
-    place(card, label("服务器地址", 16, ink, true), 0);
-    EditText input = input(
-      card,
-      "https://你的站点",
-      saved,
-      InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI
-    );
-    TextView help = note(card, "仅支持 HTTPS 根地址。验证会请求站点的健康接口，成功后保存地址并打开。", 9);
-    TextView open = place(card, action("验证并打开", true, () -> {}), 14);
-    open.setOnClickListener(v -> {
-      String url;
-      try {
-        url = Sites.origin(input.getText().toString());
-      } catch (Exception e) {
-        help.setText("请使用 HTTPS 根地址，不能带路径、凭据或查询参数。");
-        return;
-      }
-      checkingSite = true;
-      open.setEnabled(false);
-      open.setText("正在验证…");
-      io.execute(() -> {
-        boolean ok = false;
-        try {
-          HttpURLConnection req = (HttpURLConnection) new URL(url + "/api/health").openConnection();
-          network = req;
-          req.setConnectTimeout(7000);
-          req.setReadTimeout(9000);
-          req.setInstanceFollowRedirects(false);
-          req.setRequestProperty("Accept", "application/json");
-          if (req.getResponseCode() == 200) {
-            String raw = PersonalModel.read(req.getInputStream(), 32768);
-            JSONObject state = new JSONObject(raw);
-            ok = state.optBoolean("ok") && "healthy".equals(state.getJSONObject("data").optString("status"));
-          }
-        } catch (Exception ignored) {
-        } finally {
-          if (network != null) network.disconnect();
-          network = null;
-        }
-        final boolean accepted = ok;
-        runOnUiThread(() -> {
-          if (isDestroyed()) return;
-          checkingSite = false;
-          open.setEnabled(true);
-          open.setText("验证并打开");
-          if (!accepted) {
-            help.setText("站点未通过健康检查。请核对 HTTPS 证书、服务版本与网络连接，原设置保留。");
-            return;
-          }
-          prefs.edit().putString("server", url).apply();
-          render();
-          website(url, "/");
-        });
-      });
-    });
-    if (!saved.isEmpty()) {
-      LinearLayout shortcuts = panel(content);
-      place(shortcuts, label("已保存 · " + saved, 14, ink, true), 0);
-      place(shortcuts, action("全球地图与国家简报", false, () -> website(saved, "/map")), 12);
-      place(shortcuts, action("浏览器跑分与榜单", false, () -> website(saved, "/andmore")), 8);
-      place(shortcuts, action("打开工作台", false, () -> website(saved, "/")), 8);
-      place(
-        shortcuts,
-        action("在系统浏览器打开", false, () -> {
-          try {
-            startActivity(
-              new Intent(Intent.ACTION_VIEW, Uri.parse(Sites.origin(saved))).addCategory(
-                Intent.CATEGORY_BROWSABLE
-              )
-            );
-          } catch (RuntimeException e) {
-            toast("请检查地址或安装支持 HTTPS 的浏览器");
-          }
-        }),
-        8
-      );
-      note(
-        shortcuts,
-        "移除地址后不会自动访问该站点。站点数据单独管理，清理会退出登录并可能影响匿名收藏与历史。",
-        12
-      );
-      place(
-        shortcuts,
-        action("移除服务器地址", false, () -> {
-          if (!checkingSite) {
-            prefs.edit().remove("server").apply();
-            render();
-          }
-        }),
-        10
-      );
-    }
-    LinearLayout privacy = panel(content);
-    place(privacy, label("隐私与许可", 16, ink, true), 0);
-    note(
-      privacy,
-      "网页只访问对应站点，无法直接读取原生配置。个人 AI 费用由你的模型提供商收取。EMIMAP 原创代码采用 MIT 许可。",
-      9
-    );
-    place(
-      privacy,
-      action("清除所有站点数据", false, () ->
-        new AlertDialog.Builder(this)
-          .setTitle("清除网页数据？")
-          .setMessage(
-            "将退出网页登录并清除本应用内的网页缓存、匿名标识和站点存储，可能无法再次访问匿名收藏。请先导出。原生测试历史保留。"
-          )
-          .setNegativeButton("取消", null)
-          .setPositiveButton("确认清除", (d, i) -> {
-            try {
-              CookieManager.getInstance().removeAllCookies(ok -> CookieManager.getInstance().flush());
-              WebStorage.getInstance().deleteAllData();
-              android.webkit.WebView helper = new android.webkit.WebView(this);
-              helper.clearCache(true);
-              helper.destroy();
-              toast("已请求清除站点数据");
-            } catch (RuntimeException | LinkageError error) {
-              toast("系统网页组件不可用，请更新后再清除");
-            }
-          })
-          .show()
-      ),
-      12
-    );
-    place(
-      privacy,
-      action("查看 MIT 许可", false, () -> {
-        try {
-          String license = PersonalModel.read(getAssets().open("LICENSE.txt"), 32768);
-          new AlertDialog.Builder(this)
-            .setTitle("EMIMAP · 0.4.0-dev.1")
-            .setMessage(license)
-            .setPositiveButton("关闭", null)
-            .show();
-        } catch (Exception e) {
-          toast("无法读取许可文件");
-        }
-      }),
-      9
-    );
-  }
-
-  private void website(String url, String path) {
-    if (checkingSite) return;
-    try {
-      startActivity(new Intent(this, OnlineActivity.class).putExtra("site", url).putExtra("path", path));
-    } catch (RuntimeException e) {
-      toast("系统网页组件不可用");
-    }
   }
 }

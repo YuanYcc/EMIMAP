@@ -31,12 +31,21 @@ public final class OnlineActivity extends UiActivity {
   private TextView loading;
   private FrameLayout frame;
   private String startUrl;
+  private boolean clearing;
   private boolean queued;
   private boolean unavailable;
 
   @Override
   public void onCreate(Bundle state) {
     super.onCreate(state);
+    if (getIntent().getBooleanExtra("clear", false)) {
+      clearing = true;
+      loading = grow(root, label("正在清理应用内网页数据…", 14, muted, false), 1);
+      loading.setGravity(android.view.Gravity.CENTER);
+      return;
+    }
+    // This non-exported activity receives an explicit intent from the native panel.
+    // Never reuse a potentially stale cross-process SharedPreferences snapshot.
     String path = getIntent().getStringExtra("path");
     if (!("/map".equals(path) || "/andmore".equals(path) || "/".equals(path))) {
       finish();
@@ -48,10 +57,7 @@ public final class OnlineActivity extends UiActivity {
       finish();
       return;
     }
-    if (!origin.equals(getSharedPreferences("emimap-local", MODE_PRIVATE).getString("server", ""))) {
-      finish();
-      return;
-    }
+    setResult(RESULT_OK);
     startUrl = origin + path;
     LinearLayout bar = add(root, row(), MATCH, 54, 0);
     pad(bar, 10, 4);
@@ -105,8 +111,27 @@ public final class OnlineActivity extends UiActivity {
     root.postOnAnimationDelayed(() -> {
       queued = false;
       if (unavailable || !hasWindowFocus() || web != null || isFinishing() || isDestroyed()) return;
-      startBrowser();
+      if (clearing) clearSiteData();
+      else startBrowser();
     }, 150);
+  }
+
+  // All entry points into the system WebView run in :online, including storage cleanup.
+  private void clearSiteData() {
+    try {
+      web = new WebView(this);
+      web.clearCache(true);
+      android.webkit.WebStorage.getInstance().deleteAllData();
+      CookieManager manager = CookieManager.getInstance();
+      manager.removeAllCookies(removed -> {
+        if (isFinishing() || isDestroyed()) return;
+        manager.flush();
+        setResult(RESULT_OK);
+        finish();
+      });
+    } catch (RuntimeException | LinkageError error) {
+      finish();
+    }
   }
 
   private void startBrowser() {
@@ -295,7 +320,11 @@ public final class OnlineActivity extends UiActivity {
     super.onActivityResult(request, result, data);
     if (request != PICK || chooser == null) return;
     Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
-    boolean ok = uri != null && "content".equals(uri.getScheme()) && Sites.sameOrigin(origin, web.getUrl());
+    boolean ok =
+      web != null &&
+      uri != null &&
+      "content".equals(uri.getScheme()) &&
+      Sites.sameOrigin(origin, web.getUrl());
     chooser.onReceiveValue(ok ? new Uri[] { uri } : null);
     chooser = null;
   }
@@ -319,7 +348,7 @@ public final class OnlineActivity extends UiActivity {
       chooser = null;
     }
     if (web != null) {
-      frame.removeView(web);
+      if (frame != null) frame.removeView(web);
       web.destroy();
       web = null;
     }
