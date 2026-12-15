@@ -91,6 +91,32 @@ export function RankingPanel({ cores, locked, test, block }: Props) {
     };
   }, [desktop]);
   useEffect(() => {
+    if (!desktop) return;
+    const changed = async () => {
+      try {
+        const saved = await window.emimapDesktop?.connection();
+        if (!saved || !alive.current || saved.url === server) return;
+        command.current?.abort();
+        refreshJob.current?.abort();
+        refreshJob.current = null;
+        setAddress(saved.url);
+        setServer(saved.url);
+        setBoard(undefined);
+        setUpdated("");
+        offer(undefined);
+        report("");
+        warn("");
+        explain("");
+        identify("");
+        toggle(!!saved.url);
+      } catch {
+        explain("请重新打开本机榜单。");
+      }
+    };
+    window.addEventListener("emimapsitechange", changed);
+    return () => window.removeEventListener("emimapsitechange", changed);
+  }, [desktop, server]);
+  useEffect(() => {
     void refresh();
     return () => {
       refreshJob.current?.abort();

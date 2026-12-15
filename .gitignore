@@ -39,3 +39,11 @@ apps/jimi-desktop/src/obj/
 
 apps/jimi-desktop/tests/bin/
 apps/jimi-desktop/tests/obj/
+
+# Generated from local client builds. The release script injects these into the runnable packages.
+apps/web/public/downloads/EMIMAP-*
+apps/web/public/downloads/clients.json*
+*.jks
+*.keystore
+*.pfx
+*.apk.idsig

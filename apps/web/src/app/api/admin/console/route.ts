@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { isAdmin } from "@/lib/admin/session";
+import { canInspectService } from "@/lib/admin/session";
 import { getCacheStore } from "@/lib/cache/store";
 import { manualJobSchema, orbitNotes } from "@/lib/console/model";
 import { reserve } from "@/lib/console/orbit";
@@ -20,7 +20,7 @@ const forbidden = () =>
 export async function GET() {
   const start = Date.now();
   try {
-    if (!(await isAdmin())) return forbidden();
+    if (!(await canInspectService())) return forbidden();
     const cache = getCacheStore();
     if (!(await cache.checkRateLimit("admin:console", 40, 60)).allowed)
       return apiError("RATE_LIMITED", "刷新过于频繁，请稍后再试", {
@@ -36,7 +36,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const start = Date.now();
   try {
-    if (!(await isAdmin()) || req.headers.get("x-emimap-action") !== "reserve")
+    if (!(await canInspectService()) || req.headers.get("x-emimap-action") !== "reserve")
       return forbidden();
     const parsed = manualJobSchema.parse(await readJsonBody(req, 2048));
     const cache = getCacheStore();

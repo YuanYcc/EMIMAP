@@ -4,10 +4,10 @@ import type { HealthReport } from "@omnikit/shared";
 import { getReadyDb } from "@/lib/db/client";
 import { siteBookmarks } from "@/lib/db/schema";
 import { getCacheStore } from "@/lib/cache/store";
-import { isAdmin } from "./session";
+import { canInspectService } from "./session";
 
 export async function readAdminReport(): Promise<HealthReport | null> {
-  if (!(await isAdmin())) return null;
+  if (!(await canInspectService())) return null;
   const dbStart = Date.now();
   let database: HealthReport["database"];
   try {

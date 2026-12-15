@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { isAdmin } from "@/lib/admin/session";
+import { canInspectService } from "@/lib/admin/session";
 import { ConsoleWorkspace } from "@/components/console/console-workspace";
 export const metadata: Metadata = { title: "项目控制台" };
 export const dynamic = "force-dynamic";
@@ -13,7 +13,7 @@ export default async function ConsolePage({
   return (
     <ConsoleWorkspace
       key={initial}
-      authorized={await isAdmin()}
+      authorized={await canInspectService()}
       initial={initial}
     />
   );

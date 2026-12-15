@@ -7,6 +7,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>JimiMaster</AssemblyName>
+    <ApplicationIcon>../../desktop/emimap.ico</ApplicationIcon>
+    <EnableUnsafeBinaryFormatterSerialization>false</EnableUnsafeBinaryFormatterSerialization>
     <Version>0.4.0-dev.1</Version>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <Product>EMIMAP · 基米大师</Product>

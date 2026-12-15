@@ -10,6 +10,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 export default async function AdminPage() {
+  if(process.env.EMIMAP_DESKTOP==="1")redirect("/console?tab=service");
   if (!(await isAdmin())) redirect("/login");
   return (
     <ConsoleWorkspace

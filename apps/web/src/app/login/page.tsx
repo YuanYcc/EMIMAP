@@ -12,6 +12,7 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
+  if(process.env.EMIMAP_DESKTOP==="1")redirect("/console?tab=service");
   if (await isAdmin()) redirect("/admin");
   const { error } = await searchParams;
   const configured = (process.env.ADMIN_PASSWORD?.length ?? 0) >= 16;

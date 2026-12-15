@@ -123,7 +123,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               GitHub
             </a>
             <Link href="/downloads">下载与许可</Link>
-            <Link href="/admin">管理登录</Link>
+            {platform === "desktop" ? (
+              <Link href="/console?tab=service">本机监控</Link>
+            ) : (
+              <Link href="/admin">管理登录</Link>
+            )}
           </nav>
         </footer>
       )}

@@ -9,8 +9,11 @@ declare global {
         info?: Record<string, string>;
         message?: string;
       }>;
-      connection(): Promise<{ url: string; online: boolean }>;
-      setConnection(url: string): Promise<{ ok: boolean; message: string }>;
+      connection(): Promise<{ url: string; online: boolean; news: boolean }>;
+      setConnection(
+        url: string,
+        news?: boolean,
+      ): Promise<{ ok: boolean; message: string }>;
       requestRanking(
         url: string,
         action: "challenge" | "publish" | "list",

@@ -1,5 +1,6 @@
 "use client";
 
+import { DesktopConnection } from "./desktop-connection";
 import React, { useEffect, useRef, useState } from "react";
 import {
   X,
@@ -140,9 +141,13 @@ export function AISettingsDrawer() {
     };
   }, [aiDrawerOpen, setAiDrawerOpen, restoreAiDrawerTriggerFocus]);
 
-  const [news, setNews] = useState<{ allowed: boolean; ready: boolean } | null>(
-    null,
-  );
+  const [siteRevision, updateSite] = useState(0);
+  const [news, setNews] = useState<{
+    allowed: boolean;
+    ready: boolean;
+    site?: string;
+    unreachable?: boolean;
+  } | null>(null);
   const [pass, setPass] = useState("");
   const [passMsg, setPassMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -168,7 +173,7 @@ export function AISettingsDrawer() {
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [aiDrawerOpen]);
+  }, [aiDrawerOpen, siteRevision]);
   if (!aiDrawerOpen) return null;
 
   const selected = aiSettings.activeProvider;
@@ -258,14 +263,22 @@ export function AISettingsDrawer() {
       const res = await fetch("/api/news/access", {
         method: remove ? "DELETE" : "POST",
         headers: { "Content-Type": "application/json" },
-        ...(remove ? {} : { body: JSON.stringify({ code: pass.trim() }) }),
+        ...(remove
+          ? {}
+          : { body: JSON.stringify({ code: pass.trim(), site: news?.site }) }),
       });
       const r = await res.json();
       if (!r.ok) throw new Error(r.error?.message || "授权暂不可用");
-      setNews(remove ? { allowed: false, ready: false } : r.data);
+      setNews(
+        remove ? { allowed: false, ready: false, site: r.data.site } : r.data,
+      );
       setPass("");
       setPassMsg(
-        remove ? "已退出授权。" : "授权成功，当前会话最长有效 12 小时。",
+        remove
+          ? r.data.localOnly
+            ? "已清除本机凭据，远端撤销状态待确认。"
+            : "已退出授权。"
+          : "授权成功，当前会话最长有效 12 小时。",
       );
     } catch (e) {
       setPassMsg(e instanceof Error ? e.message : "授权暂不可用");
@@ -489,6 +502,16 @@ export function AISettingsDrawer() {
               </>
             )}
           </section>
+          {platform === "desktop" && (
+            <DesktopConnection
+              changed={() => {
+                setPass("");
+                setPassMsg("");
+                setNews(null);
+                updateSite((v) => v + 1);
+              }}
+            />
+          )}
           <section>
             <h3>
               <ShieldCheck />
@@ -507,7 +530,17 @@ export function AISettingsDrawer() {
             <p className="em-note">
               优先使用本人配置的模型。服务器授权只用于新闻筛选。没有模型时按影响与持续性排序。
             </p>
-            {news?.allowed ? (
+            {news?.site && (
+              <p className="em-note">
+                新闻站点 · {news.site}{" "}
+                {news.unreachable ? "（暂时无法访问）" : ""}
+              </p>
+            )}
+            {platform === "desktop" && !news?.site ? (
+              <p className="em-note">
+                连接并启用新闻站点后，可输入该站点的新闻授权码。
+              </p>
+            ) : news?.allowed ? (
               <div className="em-info">
                 已授权 ·{" "}
                 {news.ready ? "共享新闻模型可用" : "服务器未配置新闻模型"}

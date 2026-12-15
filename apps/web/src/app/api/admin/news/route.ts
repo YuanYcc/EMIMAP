@@ -1,10 +1,10 @@
-import { isAdmin } from "@/lib/admin/session";
+import { canInspectService } from "@/lib/admin/session";
 import { syncNews, newsStatus } from "@/lib/news/snapshots";
 import { apiError, apiOk, handleUnexpectedApiError } from "@/lib/http/api-response";
 import { getCacheStore } from "@/lib/cache/store";
 export const dynamic="force-dynamic";
 export async function POST(req:Request) {
-  if (!await isAdmin()) return Response.json({ok:false},{status:403,headers:{"Cache-Control":"private, no-store"}});
+  if (!await canInspectService()) return Response.json({ok:false},{status:403,headers:{"Cache-Control":"private, no-store"}});
   const startedAt=Date.now();
   try {
     if(req.headers.get("x-emimap-action")!=="refresh") return apiError("FORBIDDEN_OPERATION","缺少操作确认",{status:403});

@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useAppUI } from "@/components/providers/app-providers";
 import {
   useCallback,
   useEffect,
@@ -50,6 +51,7 @@ export function ConsoleWorkspace({
   initial?: Tab;
   adminActions?: ReactNode;
 }) {
+  const { platform } = useAppUI();
   const [tab, setTab] = useState<Tab>(initial);
   const [data, setData] = useState<ConsoleSnapshot>();
   const [access, setAccess] = useState(authorized);
@@ -122,15 +124,19 @@ export function ConsoleWorkspace({
           </p>
         </div>
         <div className="em-actions">
-          {adminActions || (
-            <Link
-              href={access ? "/admin" : "/login"}
-              prefetch={false}
-              className="em-btn"
-            >
-              <LockKeyhole />
-              {access ? "管理员面板" : "管理登录"}
-            </Link>
+          {platform === "desktop" ? (
+            <span className="em-tag blue">本机工作区</span>
+          ) : (
+            adminActions || (
+              <Link
+                href={access ? "/admin" : "/login"}
+                prefetch={false}
+                className="em-btn"
+              >
+                <LockKeyhole />
+                {access ? "管理员面板" : "管理登录"}
+              </Link>
+            )
           )}
         </div>
       </div>
