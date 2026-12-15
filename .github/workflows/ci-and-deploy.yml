@@ -48,6 +48,7 @@ jobs:
         run: |
           EMIMAP_STANDALONE=1 pnpm build
           pnpm build:runtime
+          node apps/web/tests/upgrade.mjs out/runtime
       - name: Chromium regression tests with temporary isolated storage
         run: |
           pnpm --filter @omnikit/web exec playwright install --with-deps chromium
