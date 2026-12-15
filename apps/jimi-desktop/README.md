@@ -1,20 +1,32 @@
 # 基米大师 0.4 开发预览版
 
-此程序延续 EMIMAP 的原生 .NET 8 WinForms 客户端，通过 Windows 内置 PowerShell 和 CIM 采集数据。Windows 完整桌面包已包含基米大师和 .NET 运行时。单独下载的小包需要先安装 [微软 .NET 8 Desktop Runtime x64](https://dotnet.microsoft.com/download/dotnet/8.0)，解压后运行 `JimiMaster.exe`。
+EMIMAP 的 Windows x64 本机工具，沿用原生 WinForms 架构。先核对下载页的 SHA-256，再完整解压到本机目录。这批预览包没有 Authenticode 签名。
 
-此开发包未经 Authenticode 签名。请从可信来源获取并用 PowerShell 的 `Get-FileHash -Algorithm SHA256 <ZIP 文件路径>` 核对下载页的摘要。主进程以当前用户运行。为便于审核，正式分发前建议使用自己的证书重新签名。
+- 下载完整 Windows 工作台可直接运行 EMIMAP.exe，进入「基米大师」或「电脑检测与跑分」。工作台已包含 .NET 10 桌面运行时。
+- 独立小包需安装 [微软 .NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0)，解压后运行 JimiMaster.exe。只装 8.0 运行时无法打开新版。
+- 官方支持范围以 [Windows 与 .NET 支持列表](https://learn.microsoft.com/zh-cn/dotnet/core/install/windows) 为准。请使用仍在安全维护期内的系统。
 
-## 使用说明
+## 五个工作区
 
-1. 在「设备与性能」读取硬件，核对整机、CPU、GPU、内存、磁盘、驱动和系统卷信息。CIM 缺失字段会标明。检查建议来自本地规则。完整报告导出各项目最近一次成功结果，不含网络页和开发页的输出，分享前仍请检查内容。
-2. 接通电源并关闭后台高负载。原生 CPU、内存测试预热后取三轮中位数，CPU 并行最多八个任务。可关闭临时卷测试。启用时写入并刷新 32 MiB，然后读取并校验，关闭文件后自动清理。读取含文件缓存。WinSAT 取决于 Windows 版本和驱动。使用停止按钮可取消读取、测试和模型请求。原生与浏览器跑分负载不同。
-3. 「个人 AI 解读」展示将要发送的配置，只在确认后直连本人提供的 OpenAI 兼容 HTTPS 根地址（通常以 /v1 结尾），或本机 `http://127.0.0.1:11434/v1`，例如 Ollama。填写已下载的模型名。远程接口必须使用自己的密钥，费用由提供商收取。不会将密钥保存到配置文件、报告或操作记录。AI 只能返回文本。
-4. 「网络与 DNS」只在本机显示网卡与 IP。修改前请仔细核对目标网卡及影响。IPv4 DNS 修改和恢复前都会保存当前快照到 `%LOCALAPPDATA%\JimiMaster`。选择相同网卡和原快照即可恢复，涉及系统修改时按需请求管理员授权。禁用网卡可能中断远程连接。
-5. 「开发与助手」提供本地规则和环境诊断。在确认后可调用 winget 安装清单内的 Git、Node.js LTS 或 Python。操作历史仅记录时间、操作名和状态，超过 2 MiB 后轮换一次。
+用 Ctrl + 1 到 Ctrl + 5 跳到对应工作区，Ctrl + Tab 和 Ctrl + Shift + Tab 前后切换。右上角可切换深浅外观、导出报告。窗口较窄时导航保留文字，导出显示为图标。
 
-## 源码构建与验证
+1. **设备概览** 在启动时通过 Windows 本机接口读取基础配置。点「详细检测」后才调用内置 PowerShell 和 CIM，补充整机型号、显卡、驱动、内存条和磁盘。部分接口被策略拦截时，会注明字段来源或缺项。「更新余量」只刷新右侧内存和系统卷仪表，不会替换配置快照。容量单位为 GiB。系统卷按当前用户可用空间计算。
+2. **性能测试** 预热后对 CPU、内存各测三轮，展示中位数。并行最多八个任务。可关闭 32 MiB 临时文件测试。开启时写入并刷新，读取校验后自动清理，读取结果受系统缓存影响。两次完成后可查看本次、上次和变化，并发数不同或未测的项目不比较。接通电源、关闭后台高负载后再测。WinSAT 图形测试取决于系统与驱动。停止操作保留上次成功结果。
+3. **网络与 DNS** 在本机核对网卡后再选具体设备。无法核验时只显示可读信息。应用或恢复 IPv4 DNS 前会把原配置保存在 %LOCALAPPDATA%\JimiMaster 下。要回滚，在同一网卡选择原快照并确认。系统操作按需申请 Windows 管理员权限。禁用网卡可能中断远程连接。
+4. **开发助手** 在本机 PATH 查找工具文件。发现文件不能证明工具可以运行。输入网络、DNS、开发环境或硬件问题可查看规则建议。核对 ID 后可使用 winget 安装清单内的 Git、Node.js LTS 或 Python。安装需要联网，可能另行请求权限。
+5. **操作历史** 只显示本机最近 150 条记录的时间、操作名和状态。可筛选完成、失败与取消。日志超过 2 MiB 后轮换一次，损坏行会跳过。该功能不会收集网络输出、密钥和模型输入。
 
-在仓库根目录运行以下命令。需要 .NET 8 SDK 与 Python 3。PowerShell 样本测试需使用 pwsh。
+## 报告、AI 与可选联网
+
+「查看报告」可切换各项目最近一次完成的结果。右上角导出 UTF-8 文本，包含本次会话的配置、实测及个人模型输出，不附加网络或开发助手的操作输出。按需保存，分享前请检查内容。重新读取配置会清除旧的 AI 解读。
+
+「个人 AI 解读」只发送用户勾选的配置字段和必要的分析提示，确认后直连用户自己的接口。可使用本机 Ollama 或兼容服务的 http://127.0.0.1:11434/v1 地址，无需密钥。输入已安装的模型名。远程模型须使用本人信任的 OpenAI 兼容 HTTPS 根地址和本人密钥。远程调用按服务商条款计费，不会使用 EMIMAP 新闻白名单。密钥不写入文件、日志和报告。报告附有原始读数，请核对模型输出中的单位和结论。模型只返回文本。
+
+原生性能测试使用本机会话对比。要查看或参加在线排名，请在完整工作台的「电脑检测与跑分」运行同一套浏览器榜单测试。可选连接到自己的 EMIMAP 服务器，单次确认后才发布成绩。原生和浏览器负载不可混排。
+
+## 从源码构建与验证
+
+需要 .NET 10 SDK、Python 3 及用于样本测试的 PowerShell 7。仓库根目录下执行以下命令。
 
 ```sh
 dotnet run --project apps/jimi-desktop/tests -c Release
@@ -24,4 +36,6 @@ python3 apps/jimi-desktop/package.py out/jimi
 dotnet publish apps/jimi-desktop/src/JimiMaster.csproj -c Release -r win-x64 --self-contained true -o out/jimi-full
 ```
 
-独立小包和校验清单位于 `apps/web/public/downloads`。桌面端用 `--snapshot` 接收限定字段的 JSON，读取失败时返回非零状态。此入口不接受命令或输出路径。跨平台测试覆盖本地规则、隐私字段、模型响应、原生基准、取消和文件清理。Windows 实机仍需验收界面、各型号驱动的 CIM、WinSAT、UAC 取消、DNS 回滚、网卡启用禁用和 winget。
+独立包及摘要位于 apps/web/public/downloads。完整桌面包按 apps/desktop/README.md 组装。工作台可用 --snapshot 接收限定字段的 JSON 和来源标记，读取失败返回非零状态，入口不接受命令或输出路径。
+
+开发验收覆盖跨平台内核、局部 CIM 失败样本和 Wine 下的 Windows 可执行文件。兼容环境实测不能代表 Windows 真机。正式分发前仍需验证 Windows 10/11 x64 上的驱动、不同 DPI 显示器、WinSAT、UAC 取消、DNS 回滚、网卡开关、winget 和签名。

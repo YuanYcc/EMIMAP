@@ -186,7 +186,7 @@ export const PLATFORM_MODULES: PlatformModuleMeta[] = [
       "PowerShell/CMD 内置诊断，修改前确认，DNS 快照可恢复，按需请求 UAC",
     ],
     techStackNotes: [
-      ".NET 8 WinForms",
+      ".NET 10 WinForms",
       "Windows CIM / PowerShell",
       "DNS 快照与回滚",
     ],

@@ -13,7 +13,7 @@ AI 驱动的综合性跨平台工程与硬件工具网站。本项目采用长�
 | **全球地图与 AI 分析** | `/map` | MapLibre、OSM 与统一模型接口 | 第二阶段 | 界面验收通过，外部调用待验证 |
 | **AI 资源寻找** | `/discover` | 内置索引、公开接口与模型综述 | 第二阶段 | 界面验收通过，外部调用待验证 |
 | **Windows 测试** | `/windows-bench` | 浏览器实测与 Windows 原生测试 | 第三阶段 | 浏览器已验证，原生待验收 |
-| **基米大师** | `/jimi-master` | Windows x64 原生客户端（.NET 8 WinForms） | 第三阶段 | 测试包已构建，待 Windows 真机验证 |
+| **基米大师** | `/jimi-master` | Windows x64 原生客户端（.NET 10 WinForms） | 第三阶段 | 测试包已构建，待 Windows 真机验证 |
 | **Andmore** | `/andmore` | Web + 移动端协同检测 | 第四阶段 | 待进入第四阶段实施 |
 | **玩机器** | `/wanjiqi` | Windows + Android/iOS 连接协同 | 第四阶段 | 待进入第四阶段实施 |
 

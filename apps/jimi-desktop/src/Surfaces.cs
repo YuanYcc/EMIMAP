@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Drawing.Drawing2D;
 using static JimiMaster.NativeStyles;
 
@@ -5,9 +6,13 @@ namespace JimiMaster;
 
 internal sealed class SurfacePanel : Panel
 {
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal bool Card { get; init; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal bool Bar { get; init; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Action<Graphics, float, float>? Scene { get; init; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Action<float, float>? Arrange { get; set; }
 
     internal SurfacePanel()
@@ -50,10 +55,15 @@ internal enum Tone { Soft, Solid, Ghost, Glass, White, Edge, Tab, Icon, Stop }
 internal class AppButton : Button
 {
     private bool hover, down;
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Symbol Symbol { get; set; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Tone Tone { get; set; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal bool Selected { get; set; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal bool Compact { get; set; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal bool HideGlyph { get; set; }
     internal int DesiredWidth { get; }
 

@@ -120,12 +120,12 @@ export default async function JimiMasterPage() {
               <p className="em-note">
                 适用于 Windows 10/11 x64。安装{" "}
                 <a
-                  href="https://dotnet.microsoft.com/zh-cn/download/dotnet/8.0"
+                  href="https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0"
                   className="em-link"
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  .NET 8 Desktop Runtime
+                  .NET 10 Desktop Runtime
                 </a>{" "}
                 后，解压运行 JimiMaster.exe。
               </p>

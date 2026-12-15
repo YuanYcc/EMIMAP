@@ -13,7 +13,7 @@
 
 ## 从源码打包
 
-使用 Node.js 24、仓库固定的 pnpm、.NET 8 SDK 和 Python 3.10 以上版本。在仓库根目录完成依赖安装后，下载 [Electron v45.7.0 Windows x64 官方包](https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip)。打包脚本会核对固定 SHA-256，并带上 Electron、Chromium、.NET 和本项目的许可文件。
+使用 Node.js 24、仓库固定的 pnpm、.NET 10 SDK 和 Python 3.10 以上版本。在仓库根目录完成依赖安装后，下载 [Electron v45.7.0 Windows x64 官方包](https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-win32-x64.zip)。打包脚本会核对固定 SHA-256，并带上 Electron、Chromium、.NET 和本项目的许可文件。
 
 ```sh
 EMIMAP_STANDALONE=1 pnpm build

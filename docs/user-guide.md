@@ -45,4 +45,4 @@
 
 `运行榜单测试` 会取回一次性负载。选择 `发布本次成绩` 后，服务器复算负载并用数据库主键阻止挑战重放。浏览器上报的用时、系统和线程数属于参考数据。预览站点需要完整后端才能发布榜单。
 
-`/jimi-master` 提供 Windows x64 测试 ZIP、.NET 8 桌面运行时链接和 SHA-256。操作说明和构建命令见 [客户端文档](../apps/jimi-desktop/README.md)。
+`/jimi-master` 提供 Windows x64 测试 ZIP、.NET 10 桌面运行时链接和 SHA-256。操作说明和构建命令见 [客户端文档](../apps/jimi-desktop/README.md)。
