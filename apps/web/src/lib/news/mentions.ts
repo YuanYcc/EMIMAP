@@ -281,3 +281,25 @@ export function mentionedRegions(input: string) {
   }
   return Array.from(found);
 }
+
+// 如果标题已有两方参与者，单纯的会议举办地不能凭地名成为第三方。
+// 保留正文中另外出现的东道国、实际发生地和上下文标签。排序时再判定，
+// 已入库的快照及来自其他 EMIMAP 站点的记录同样适用。
+const meetingPlace =
+  /\b(?:[Mm]eeting|[Ss]ummit|[Tt]alks|[Cc]onference|[Ff]orum|[Nn]egotiations?)\s+(?:held\s+)?(?:in|at)\s+(?:the )?[\p{Lu}][\p{L}.'’-]{1,34}(?:[ ]\p{Lu}[\p{L}.'’-]{1,34}){0,3}(?:, (?:the )?\p{Lu}[\p{L}.'’-]{1,34}(?:[ ]\p{Lu}[\p{L}.'’-]{1,34}){0,3})?(?=[,.;:!?)\s]|$)|[在于][\u3400-\u9fff]{2,10}(?:举行|举办|召开)的?(?:[A-Za-z0-9]{2,8}|亚太经合组织|二十国集团)?(?:峰会|会议|论坛|会晤|谈判)/gu;
+export function participantRegions(title: string, tags: string[]) {
+  if (tags.length < 3) return tags;
+  const venues = new Set<string>();
+  const other = title.replace(meetingPlace, (clause) => {
+    const codes = mentionedRegions(clause);
+    if (codes.length !== 1) return clause;
+    venues.add(codes[0]!);
+    return " ";
+  });
+  if (!venues.size) return tags;
+  const participants = mentionedRegions(other);
+  if (participants.filter((c) => tags.includes(c)).length < 2) return tags;
+  return tags.filter(
+    (code) => !venues.has(code) || participants.includes(code),
+  );
+}

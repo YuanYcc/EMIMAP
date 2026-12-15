@@ -5,6 +5,7 @@ import {
   relatedSituation,
 } from "./association";
 import { z } from "zod";
+import { participantRegions } from "./mentions";
 import type { CountryBrief, NewsItem } from "@omnikit/shared";
 import { regionByCode } from "@/lib/geo/regions";
 
@@ -80,7 +81,10 @@ export function rankCandidates(
     )
       continue;
     if (trivial.test(item.title) && !broadImpact.test(item.title)) continue;
-    const cross = item.regions.filter((c) => codes.includes(c)).length;
+    const regions = participantRegions(item.title, item.regions);
+    const selectedRegions = regions.filter((c) => codes.includes(c));
+    if (!selectedRegions.length) continue;
+    const cross = selectedRegions.length;
     const reasons: string[] = [];
     // 只让日期在同等重要的条目间作轻微调整。单国和跨国议题不设置份额。
     let importance = 2 * Math.max(0, 1 - age / days);
@@ -100,7 +104,7 @@ export function rankCandidates(
       importance += 6;
       reasons.push("可能有持续影响");
     }
-    if (item.regions.length >= 2) {
+    if (regions.length >= 2) {
       importance += 3;
       reasons.push("涉及多个国家或地区");
     }
@@ -116,13 +120,11 @@ export function rankCandidates(
     if (cross > 1)
       reasons.unshift(
         "报道提及 " +
-          item.regions
-            .filter((c) => codes.includes(c))
-            .map((c) => regionByCode.get(c)?.name)
-            .join("、"),
+          selectedRegions.map((c) => regionByCode.get(c)?.name).join("、"),
       );
     candidates.push({
       ...item,
+      regions,
       importance,
       why: reasons.slice(0, 3).join("，"),
     });
@@ -308,7 +310,7 @@ export async function selectArticles(
       const ranking = await model(
         policy +
           policyOrder +
-          "按波及范围、长期影响、制度变化、可信来源判断，排除琐事与重复事件。按重要性选出 " +
+          "先确认与所选地区直接相关，排除仅作为会场的地名、琐事与重复事件。按波及范围、长期影响、制度变化和来源可信度判断。按重要性选出 " +
           count +
           ' 个原始编号，降序排列。只输出数字数组组成的 JSON 对象，例如 {"picks":[2,5,1]}，不添加其他文字。',
         source + "\n" + decision,

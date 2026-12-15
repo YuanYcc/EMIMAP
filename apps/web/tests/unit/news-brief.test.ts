@@ -128,6 +128,34 @@ describe("新闻索引与归因", () => {
     );
     expect(topicFor("NATO holds an emergency summit")).toBe("外交与国际关系");
   });
+  it("两国会谈的举办地不冒充参会方，真实参与方及独立事件的发生地保留", () => {
+    const pact = item(
+      "trade",
+      "The Philippines and Chile sign a free trade agreement at the APEC meeting in Shenzhen, China, reducing tariffs.",
+      ["PH", "CL", "CN"],
+    );
+    const actual = item(
+      "talk",
+      "French and Japanese officials meet at a conference in London, United Kingdom, with the British prime minister.",
+      ["FR", "JP", "GB"],
+    );
+    const zh = item("terms", "法国和日本在中国深圳举行的峰会上达成协议", [
+      "FR",
+      "JP",
+      "CN",
+    ]);
+    const local = item(
+      "health",
+      "Canada, France and Japan announce a public health policy in London",
+      ["CA", "FR", "JP", "GB"],
+    );
+    expect(rankCandidates([pact, zh], ["CN"], 30)).toEqual([]);
+    const result = rankCandidates([pact], ["PH", "CN"], 30);
+    expect(result[0]?.regions).toEqual(["PH", "CL"]);
+    expect(assessmentPool(result, ["PH", "CN"])).toEqual([]);
+    expect(pact.regions).toContain("CN");
+    expect(rankCandidates([actual, local], ["GB"], 30)).toHaveLength(2);
+  });
   it("年龄、刑期、国籍和机场名不能单独抬高重要程度", () => {
     const light = item(
       "minor",

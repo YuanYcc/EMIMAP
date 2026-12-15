@@ -101,7 +101,7 @@ export function BriefFeed({
               return (
                 <button
                   key={code}
-                  title={name + " · " + count + " 条报道"}
+                  title={name + " · " + count + " 条报道，可同时涉及多个国家"}
                   aria-label={"筛选" + name + " · " + count + " 条"}
                   aria-pressed={region === code}
                   disabled={!count}
@@ -115,6 +115,13 @@ export function BriefFeed({
             })}
           </div>
         )}
+        {regions.length > 1 &&
+          articles.some(
+            (a) =>
+              a.regions.filter((code) => regions.includes(code)).length > 1,
+          ) && (
+            <p className="em-note">跨国报道计入各相关国家，列表只显示一次。</p>
+          )}
         <p className="em-note">
           {ai.note}
           {ai.used && ai.model ? " · " + ai.model : ""}
