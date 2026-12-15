@@ -132,7 +132,7 @@ export async function getReadyDb(): Promise<{
   if (!globalForDb.__omnikitDbInitPromise) {
     globalForDb.__omnikitDbInitPromise = (async () => {
       const handle = createDatabaseHandle();
-      const migrationSql = ["0000_initial_schema.sql", "0001_news_snapshots.sql"].map(resolveMigrationSql).join("\n");
+      const migrationSql = ["0000_initial_schema.sql", "0001_news_snapshots.sql", "0002_bench_leaderboard.sql"].map(resolveMigrationSql).join("\n");
       await handle.rawExec(migrationSql);
 
       // 单语句同步。未改动的内置条目保留更新时间，避免重启产生 24 次写入。

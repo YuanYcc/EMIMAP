@@ -3,8 +3,12 @@ export const cpuIterations = 20_000_000;
 export const cpuVersion = "cpu-1";
 
 export function cpuWorkload(seed) {
+  return cpuChunk(seed, 0, cpuIterations);
+}
+
+export function cpuChunk(seed, from, until) {
   let value = seed | 0;
-  for (let i = 0; i < cpuIterations; i += 1) {
+  for (let i = from; i < until; i += 1) {
     value = Math.imul(value ^ (value >>> 13), 0x5bd1e995) + i | 0;
   }
   return value >>> 0;

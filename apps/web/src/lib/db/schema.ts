@@ -151,6 +151,9 @@ export const benchmarkRuns = pgTable(
       .defaultNow(),
   },
   (table) => [
+    index("benchmark_runs_leaderboard_idx").on(
+      table.executionMode, table.suiteVersion, table.cpuSingleScore.desc(), table.createdAt, table.id
+    ),
     index("benchmark_runs_mode_score_idx").on(
       table.executionMode,
       table.totalScore

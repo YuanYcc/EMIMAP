@@ -138,10 +138,11 @@ test.describe("第一阶段：平台基座、悬停回缩导航与常用网址�
         fullPage: false,
       });
 
-      // 7. 检查后续路线与尚未实施的阶段规划
+      // 7. 电脑端隐藏手机检测入口，历史链接转到本平台对应功能。
       await page.goto("/andmore");
-      await expect(page.locator("h1")).toContainText("Andmore");
-      await expect(page.locator("body")).toContainText("计划交付阶段：第 4 阶段");
+      await expect(page).toHaveURL(/\/windows-bench$/);
+      await expect(page.locator("h1")).toContainText("电脑检测与跑分");
+      await expect(page.locator("a[href='/andmore']")).toHaveCount(0);
     } else {
       // 移动端 (390x844) 抽屉导航与响应式布局检查
       await page.screenshot({

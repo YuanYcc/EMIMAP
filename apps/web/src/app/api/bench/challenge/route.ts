@@ -1,19 +1,44 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { getCacheStore } from "@/lib/cache/store";
-import { buildClientCookieHeader, resolveClientWorkspaceId } from "@/lib/session/client-id";
+import {
+  buildClientCookieHeader,
+  resolveClientWorkspaceId,
+} from "@/lib/session/client-id";
 
+const headers = { "Cache-Control": "private, no-store" };
 export async function POST() {
-  const { clientId, isNewCookie } = await resolveClientWorkspaceId();
-  const cache = getCacheStore();
-  const limited = await cache.checkRateLimit("bench:issue:" + clientId, 8, 60);
-  if (!limited.allowed) return Response.json({ error: "请稍后再试" }, { status: 429 });
-  const id = randomUUID();
-  const seed = randomInt(1, 0x7fffffff);
-  await cache.set("bench:challenge:" + id, { clientId, seed, started: Date.now() }, 180);
-  return Response.json({ id, seed }, {
-    headers: {
-      "Cache-Control": "no-store",
-      ...(isNewCookie ? { "Set-Cookie": buildClientCookieHeader(clientId) } : {}),
-    },
-  });
+  try {
+    const { clientId, isNewCookie } = await resolveClientWorkspaceId();
+    const cache = getCacheStore();
+    const limited = await cache.checkRateLimit(
+      "bench:issue:" + clientId,
+      8,
+      60,
+    );
+    if (
+      !limited.allowed ||
+      !(await cache.checkRateLimit("bench:issue:global", 240, 60)).allowed
+    )
+      return Response.json({ error: "请稍后再试" }, { status: 429, headers });
+    const id = randomUUID();
+    const seed = randomInt(1, 0x7fffffff);
+    const started = Date.now();
+    await cache.set("bench:challenge:" + id, { clientId, seed, started }, 180);
+    return Response.json(
+      { id, seed, expiresAt: new Date(started + 180000).toISOString() },
+      {
+        headers: {
+          ...headers,
+          ...(isNewCookie
+            ? { "Set-Cookie": buildClientCookieHeader(clientId) }
+            : {}),
+        },
+      },
+    );
+  } catch {
+    return Response.json(
+      { error: "榜单挑战服务暂不可用，请先运行本地测试。" },
+      { status: 503, headers },
+    );
+  }
 }

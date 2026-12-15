@@ -2,8 +2,11 @@ import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
 test("浏览器跑分、历史对比、延迟及一次性挑战", async ({ page }) => {
+  const mobile=test.info().project.name==="mobile-chromium";
   await page.goto("/windows-bench");
-  await expect(page.getByRole("heading", { name: "Windows 测试" })).toBeVisible();
+  await expect(page).toHaveURL(mobile?/\/andmore$/:/\/windows-bench$/);
+  await expect(page.getByRole("heading", { name: mobile?"手机检测与跑分":"电脑检测与跑分" })).toBeVisible();
+  if(mobile)await expect(page.locator("a[href='/jimi-master'],a[href='/windows-bench']")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     await page.evaluate(() => window.innerWidth + 2)
   );
@@ -33,8 +36,14 @@ test("浏览器跑分、历史对比、延迟及一次性挑战", async ({ page 
   await expect(page.locator('section[aria-labelledby="history-title"] [role="status"]')).toContainText("%");
 });
 
-test("基米大师下载内容与页面的 SHA-256 一致", async ({ page }) => {
+test("电脑端基米大师下载校验，手机端只显示手机检测", async ({ page }) => {
   await page.goto("/jimi-master");
+  if(test.info().project.name==="mobile-chromium"){
+    await expect(page).toHaveURL(/\/andmore$/);
+    await expect(page.getByRole("heading",{name:"手机检测与跑分"})).toBeVisible();
+    await expect(page.getByText("基米大师",{exact:true})).toHaveCount(0);
+    return;
+  }
   await expect(page.getByRole("heading", { name: "基米大师", exact: true })).toBeVisible();
   const link = page.getByRole("link", { name: "下载 ZIP" });
   const response = await page.request.get((await link.getAttribute("href"))!);

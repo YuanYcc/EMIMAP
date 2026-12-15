@@ -1,299 +1,383 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Activity, ArrowUpRight, CircuitBoard, Cpu, Gauge, HardDrive, Layers3, MemoryStick, Play, Timer, Trophy } from "lucide-react";
-import type { BenchChallenge, BenchmarkEnvironment, BenchmarkResult, BenchRank, LatencyNode, Metric } from "@/lib/bench/protocol";
+import {
+  ArrowUpRight,
+  ChevronRight,
+  LoaderCircle,
+  Play,
+  Square,
+} from "lucide-react";
+import { isHandheld } from "@omnikit/shared";
+import { useAppUI } from "@/components/providers/app-providers";
+import {
+  resultSchema,
+  type BenchmarkEnvironment,
+  type BenchmarkResult,
+  type LatencyNode,
+  type Metric,
+} from "@/lib/bench/protocol";
+import { getEnvironment, measure, newId, number } from "@/lib/bench/measure";
+import { type Hardware } from "@/lib/bench/hardware";
+import { dateUTC } from "@/lib/client/api";
+import { DevicePanel } from "./device-panel";
+import { HistoryPanel } from "./history-panel";
+import { RankingPanel } from "./ranking-panel";
+import { NetworkPanel } from "./network-panel";
+import { suites, measuredFields } from "./suites";
+import "./bench.css";
 
 const historyKey = "omnikit:browser-bench-1";
-const suites = [
-  { id: "cpu", label: "CPU 单线程", detail: "固定整数运算 · Web Worker", unit: "M 次/秒", icon: Cpu },
-  { id: "cpuMulti", label: "CPU 并行", detail: "最多 4 个任务 · 含 Worker 启动", unit: "M 次/秒", icon: Activity },
-  { id: "graphics", label: "浏览器图形", detail: "离屏着色器 · 含同步读取", unit: "帧/秒", icon: Layers3 },
-  { id: "memory", label: "内存复制", detail: "连续复制 32 MiB 缓冲区", unit: "MiB/秒", icon: MemoryStick },
-  { id: "storage", label: "浏览器存储", detail: "写入并刷新 16 MiB · OPFS", unit: "MiB/秒", icon: HardDrive },
-] as const;
-
-const number = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1 });
-const date = new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
-
-function getEnvironment(): BenchmarkEnvironment {
-  const ua = navigator.userAgent;
-  const os = /Windows/i.test(ua) ? "Windows" : /Android/i.test(ua) ? "Android" :
-    /iPhone|iPad/i.test(ua) ? "iOS / iPadOS" : /Macintosh/i.test(ua) ? "macOS" :
-    /Linux/i.test(ua) ? "Linux" : "未识别";
-  const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" :
-    /Chrome\//.test(ua) ? "Chromium" : /Safari\//.test(ua) ? "Safari" : "未识别";
-  const canvas = document.createElement("canvas");
-  const gl = canvas.getContext("webgl2");
-  const gpuInfo = gl?.getExtension("WEBGL_debug_renderer_info");
-  const renderer = gpuInfo && gl?.getParameter(gpuInfo.UNMASKED_RENDERER_WEBGL);
-  gl?.getExtension("WEBGL_lose_context")?.loseContext();
-  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-  return { os, browser, cores: navigator.hardwareConcurrency || 0, memory, renderer: typeof renderer === "string" ? renderer : "" };
-}
-
-function runWorker(metric: Exclude<Metric, "cpuMulti">, seed: number) {
-  return new Promise<{ value: number; durationMs: number; proof?: number }>((resolve, reject) => {
-    const worker = new Worker("/bench/worker.mjs", { type: "module" });
-    const finish = () => {
-      window.clearTimeout(timeout);
-      worker.terminate();
-    };
-    const timeout = window.setTimeout(() => {
-      finish();
-      reject(new Error("测试超时，请减少后台负载后重试"));
-    }, 20_000);
-    worker.onmessage = ({ data }) => {
-      finish();
-      if (data.ok) resolve(data);
-      else reject(new Error(data.message));
-    };
-    worker.onerror = () => {
-      finish();
-      reject(new Error("浏览器无法加载测试程序"));
-    };
-    worker.postMessage({ metric, seed });
+function recent(): BenchmarkResult[] {
+  const raw = localStorage.getItem(historyKey);
+  if (!raw) return [];
+  if (raw.length > 512000) throw new Error();
+  const list: unknown = JSON.parse(raw);
+  if (!Array.isArray(list)) throw new Error();
+  return list.slice(0, 40).flatMap((item) => {
+    const row = resultSchema.safeParse(item);
+    return row.success ? [row.data] : [];
   });
 }
 
-async function runConcurrentCpu(seed: number) {
-  const count = Math.min(4, Math.max(1, navigator.hardwareConcurrency || 1));
-  const start = performance.now();
-  const results = await Promise.all(Array.from({ length: count }, (_, index) => runWorker("cpu", seed ^ index)));
-  const durationMs = performance.now() - start;
-  const value = results.reduce((sum, item) => sum + item.value * item.durationMs, 0) / durationMs;
-  return { value, durationMs, proof: undefined };
+function Trend({ values }: { values: number[] }) {
+  const low = Math.min(...values),
+    span = Math.max(...values) - low || 1;
+  const points = values
+    .map((v, i) =>
+      [2 + (74 * i) / (values.length - 1), 19 - ((v - low) * 16) / span].join(
+        ",",
+      ),
+    )
+    .join(" ");
+  return (
+    <svg
+      aria-label={"最近 " + values.length + " 次趋势"}
+      className="mini-graph"
+      viewBox="0 0 78 22"
+      role="img"
+    >
+      <path d="M2 20H76" stroke="currentColor" strokeOpacity=".2" />
+      <polyline
+        points={points}
+        stroke="currentColor"
+        fill="none"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
 }
 
 export function BenchWorkspace({ nodes }: { nodes: LatencyNode[] }) {
-  const [env, setEnv] = useState<ReturnType<typeof getEnvironment>>();
+  const { platform } = useAppUI();
+  const mobile = isHandheld(platform);
+  const desktop = platform === "desktop";
+  const [env, setEnv] = useState<BenchmarkEnvironment>();
+  const [base, setBase] = useState<Hardware>({});
   const [history, setHistory] = useState<BenchmarkResult[]>([]);
-  const [active, setActive] = useState<Metric | "suite" | null>(null);
+  const [session, updateSession] = useState<BenchmarkResult[]>([]);
+  const [active, setActive] = useState<Metric>();
+  const [batch, setBatch] = useState(false);
+  const [block, setBlock] = useState(false);
+  const [rank, setRank] = useState(false);
   const [problem, setProblem] = useState<Partial<Record<Metric, string>>>({});
-  const [pending, setPending] = useState<{ challenge: BenchChallenge; proof: number; durationMs: number }>();
-  const [board, setBoard] = useState<BenchRank[]>();
-  const [boardStatus, setBoardStatus] = useState("");
-  const [transmitting, setTransmitting] = useState(false);
-  const [measuring, setMeasuring] = useState(false);
-  const [latency, setLatency] = useState<{ name: string; ms: number | null }[]>([]);
-  const [compare, setCompare] = useState<string[]>([]);
-  const [historyNotice, setHistoryNotice] = useState("");
-
+  const [notice, info] = useState("");
+  const [historyNotice, storageWarning] = useState("");
+  const job = useRef<AbortController | null>(null);
+  const mounted = useRef(false);
+  const latest = useRef<BenchmarkResult[]>([]);
+  const storageOkay = useRef(true);
   useEffect(() => {
-    setEnv(getEnvironment());
-    try {
-      const parsed: unknown = JSON.parse(localStorage.getItem(historyKey) || "[]");
-      if (Array.isArray(parsed)) setHistory(parsed.filter((row) => row && suites.some(s => s.id === row.metric) && Number.isFinite(row.value) && typeof row.id === "string" && Number.isFinite(Date.parse(row.at))).slice(0, 40));
-    } catch {
-      setHistoryNotice("当前浏览器无法读取测试历史。");
+    mounted.current = true;
+    const device = getEnvironment();
+    setEnv(device.env);
+    setBase(device.hardware);
+    function read() {
+      if (job.current) return;
+      try {
+        latest.current = recent();
+        setHistory(latest.current);
+        storageOkay.current = true;
+      } catch {
+        storageWarning("无法读取历史，当前结果仅保留在本页。");
+        storageOkay.current = false;
+      }
     }
+    read();
+    function stop() {
+      if (document.hidden) job.current?.abort();
+    }
+    function sync(event: StorageEvent) {
+      if (!event.key || event.key === historyKey) read();
+    }
+    document.addEventListener("visibilitychange", stop);
+    window.addEventListener("storage", sync);
+    return () => {
+      mounted.current = false;
+      job.current?.abort();
+      document.removeEventListener("visibilitychange", stop);
+      window.removeEventListener("storage", sync);
+    };
   }, []);
-
-  const run = async (metrics: Metric[], forRanking = false) => {
-    setActive(metrics.length === 1 ? (metrics[0] ?? null) : "suite");
-    setProblem({});
-    if (forRanking) {
-      setPending(undefined);
-      setBoardStatus("");
-    }
-    const results: BenchmarkResult[] = [];
-    try {
-      let challenge: BenchChallenge | undefined;
-      if (forRanking) {
-        const response = await fetch("/api/bench/challenge", { method: "POST", signal: AbortSignal.timeout(5000) });
-        if (!response.ok) throw new Error("榜单服务暂不可用，仍可运行本地测试。");
-        challenge = await response.json();
+  function add(entry: BenchmarkResult) {
+    updateSession((rows) => [
+      entry,
+      ...rows.filter((r) => r.metric !== entry.metric),
+    ]);
+    let list = [entry, ...latest.current].slice(0, 40);
+    if (storageOkay.current)
+      try {
+        list = [entry, ...recent()].slice(0, 40);
+        localStorage.setItem(historyKey, JSON.stringify(list));
+      } catch {
+        storageOkay.current = false;
+        storageWarning("浏览器存储不可用，新结果仅保留在本页。");
       }
-
+    latest.current = list;
+    setHistory(list);
+  }
+  function clear() {
+    try {
+      localStorage.removeItem(historyKey);
+      storageOkay.current = true;
+      storageWarning("");
+      setHistory([]);
+      latest.current = [];
+      updateSession([]);
+      info("");
+      setProblem({});
+    } catch {
+      storageWarning("无法清空本机存储，请检查浏览器权限。");
+    }
+  }
+  async function run(metrics: Metric[], challengeSeed?: number) {
+    if (job.current || !env || document.hidden) return;
+    const ctrl = new AbortController();
+    job.current = ctrl;
+    setBatch(metrics.length > 1);
+    info("");
+    let completed = 0,
+      output;
+    try {
       for (const metric of metrics) {
+        if (ctrl.signal.aborted) break;
+        setActive(metric);
+        setProblem((prev) => ({ ...prev, [metric]: undefined }));
         try {
-          const seed = challenge?.seed ?? Math.floor(Math.random() * 0x7fffffff);
-          const measured = await (metric === "cpuMulti" ? runConcurrentCpu(seed) : runWorker(metric, seed));
-          if (challenge && measured.proof !== undefined) {
-            setPending({ challenge, proof: measured.proof, durationMs: measured.durationMs });
-            setBoardStatus("已完成校验负载，可选择发布成绩。");
-          }
-          results.push({ metric, id: crypto.randomUUID(), value: measured.value, durationMs: measured.durationMs, at: new Date().toISOString(), environment: env });
-        } catch (error) {
-          setProblem(previous => ({ ...previous, [metric]: error instanceof Error ? error.message : "测试未完成" }));
+          const value = await measure(
+            metric,
+            challengeSeed ?? Math.floor(Math.random() * 0x7fffffff),
+            ctrl.signal,
+          );
+          if (ctrl.signal.aborted || !mounted.current) break;
+          add({
+            metric,
+            id: newId(),
+            value: value.value,
+            durationMs: value.durationMs,
+            at: new Date().toISOString(),
+            environment: env,
+          });
+          completed++;
+          output = value;
+        } catch (e) {
+          if (!ctrl.signal.aborted)
+            setProblem((prev) => ({
+              ...prev,
+              [metric]: e instanceof Error ? e.message : "测试未完成",
+            }));
         }
       }
-      if (results.length) {
-        const updated = [...results, ...history].slice(0, 40);
-        setHistory(updated);
-        try {
-          localStorage.setItem(historyKey, JSON.stringify(updated));
-        } catch {
-          setHistoryNotice("结果已保留在本页，此浏览器的存储不可用。");
-        }
+      if (ctrl.signal.aborted) {
+        info("测试已停止。请保持页面在前台，已完成的结果仍会保留。");
+        return;
       }
-    } catch (error) {
-      setBoardStatus(error instanceof Error ? error.message : "榜单服务暂不可用。");
+      if (metrics.length > 1)
+        info(
+          "已完成 " +
+            completed +
+            " / " +
+            metrics.length +
+            " 项。" +
+            (completed !== metrics.length
+              ? "请查看未完成项的说明。"
+              : "结果已记录。"),
+        );
+      return output;
     } finally {
-      setActive(null);
-    }
-  };
-
-  const loadBoard = async () => {
-    const response = await fetch("/api/bench/leaderboard", { cache: "no-store", signal: AbortSignal.timeout(8000) });
-    if (!response.ok) throw new Error("榜单服务暂不可用。");
-    setBoard(await response.json());
-  };
-
-  const refreshBoard = async () => {
-    setTransmitting(true);
-    setBoardStatus("");
-    try { await loadBoard(); }
-    catch { setBoardStatus("榜单服务暂不可用。"); }
-    finally { setTransmitting(false); }
-  };
-
-  const publish = async () => {
-    if (!pending) return;
-    setTransmitting(true);
-    try {
-      const response = await fetch("/api/bench/leaderboard", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: pending.challenge.id, durationMs: pending.durationMs, proof: pending.proof, logicalCores: env?.cores || 1 }),
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(typeof data.error === "string" ? data.error : "发布失败，请重新获取测试挑战。");
+      job.current = null;
+      if (mounted.current) {
+        setActive(undefined);
+        setBatch(false);
       }
-      setPending(undefined);
-      setBoardStatus("成绩已发布。");
-      await loadBoard();
-    } catch (error) {
-      setBoardStatus(error instanceof Error ? error.message : "发布失败。");
-    } finally {
-      setTransmitting(false);
     }
-  };
-
-  const measureLatency = async () => {
-    setMeasuring(true);
-    try {
-      const results = [];
-      for (const node of nodes) {
-        const samples: number[] = [];
-        for (let i = 0; i < 3; i += 1) {
-          const start = performance.now();
-          try {
-            const response = await fetch(node.url, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(2800) });
-            if (response.ok) samples.push(performance.now() - start);
-          } catch { /* 节点不可达会显示为无结果。 */ }
-        }
-        samples.sort((a, b) => a - b);
-        const center = samples[Math.floor(samples.length / 2)];
-        const previous = samples[Math.floor(samples.length / 2) - 1];
-        const ms = center === undefined ? null :
-          samples.length % 2 === 0 && previous !== undefined ? (center + previous) / 2 : center;
-        results.push({ name: node.name, ms });
-      }
-      setLatency(results.sort((a, b) => (a.ms ?? Infinity) - (b.ms ?? Infinity)));
-    } finally {
-      setMeasuring(false);
-    }
-  };
-
-  const [first, second] = compare.map(id => history.find(row => row.id === id));
-  const control = "inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-55";
-  const surface = "rounded-2xl border bg-[var(--bg-surface)] p-4 sm:p-5";
-
+  }
+  const busy = !!active || block || rank || !env;
   return (
-    <div className="workspace-frame workspace-compact space-y-5">
-      <header className="workspace-heading">
-        <div className="flex flex-wrap items-end justify-between gap-5">
-          <div className="max-w-lg">
-            <p className="mb-2 inline-flex items-center gap-2 text-sm font-medium text-[var(--accent-primary)]"><Activity className="size-4" />在当前设备实测</p>
-            <h1 className="workspace-title">Windows 测试</h1>
-            <p className="mt-3 text-sm leading-relaxed text-[var(--fg-secondary)]">测量当前浏览器的计算、图形、内存和存储性能。查看设备型号、驱动和物理磁盘请使用基米大师。</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={control + " border-transparent bg-[var(--accent-primary)] !text-[var(--accent-foreground)] hover:opacity-90 hover:!bg-[var(--accent-primary)]"} onClick={() => void run(suites.map(suite => suite.id))} disabled={!!active}><Play className="size-4" />{active === "suite" ? "测试进行中…" : "开始全部测试"}</button>
-            <Link href="/jimi-master" className={control}>基米大师 <ArrowUpRight className="size-4" /></Link>
-          </div>
+    <div className="workspace-frame bench">
+      <header className="em-page-title">
+        <div>
+          <h1>{mobile ? "手机检测与跑分" : "电脑检测与跑分"}</h1>
+          <p>
+            {mobile
+              ? "Andmore · 测试时请保持页面在前台。"
+              : "在当前设备实测。请保持页面在前台，关闭不必要的后台应用。"}
+          </p>
+        </div>
+        <div className="em-actions">
+          {!mobile && (
+            <Link href="/jimi-master" className="em-btn">
+              基米大师
+              <ArrowUpRight />
+            </Link>
+          )}
+          {active ? (
+            <button
+              className="em-btn em-danger"
+              onClick={() => job.current?.abort()}
+            >
+              <Square />
+              停止测试
+            </button>
+          ) : (
+            <button
+              className="em-btn em-primary"
+              disabled={busy}
+              onClick={() => void run(suites.map((s) => s.id))}
+            >
+              <Play />
+              开始全部测试
+            </button>
+          )}
         </div>
       </header>
-
-      <section aria-labelledby="environment-title" className={surface}>
-        <h2 id="environment-title" className="flex items-center gap-2 text-sm font-semibold"><CircuitBoard className="size-4 text-[var(--accent-primary)]" />当前测试环境</h2>
-        <dl className="mt-3 grid grid-cols-2 gap-x-5 gap-y-3 sm:grid-cols-4">
-          {[
-            ["操作系统", env?.os || "读取中"],
-            ["浏览器", env?.browser || "读取中"],
-            ["逻辑线程", env ? (env.cores || "浏览器未提供") : "读取中"],
-            ["内存估计", env ? (env.memory ? `约 ${env.memory} GB` : "浏览器未提供") : "读取中"],
-          ].map(([label, value]) => <div key={label}><dt className="text-xs text-[var(--fg-muted)]">{label}</dt><dd className="mt-1 text-sm font-medium">{value}</dd></div>)}
-          <div className="col-span-full break-words text-xs text-[var(--fg-secondary)]"><dt className="inline font-semibold">图形渲染器 </dt><dd className="inline">{env?.renderer || (env ? "浏览器未提供" : "读取中")}</dd></div>
-        </dl>
-      </section>
-
-      <section aria-label="浏览器基准测试" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        {suites.map(suite => {
-          const latest = history.find(row => row.metric === suite.id);
-          const Icon = suite.icon;
-          return <article className={surface + " flex min-h-48 flex-col gap-3"} key={suite.id}>
-            <div className="flex items-center gap-2"><Icon className="size-4 text-[var(--accent-primary)]" /><h2 className="font-semibold">{suite.label}</h2></div>
-            <p className="text-xs text-[var(--fg-muted)]">{suite.detail}</p>
-            <output aria-live="polite" data-bench-result={suite.id} className="block min-h-8 text-sm text-[var(--fg-secondary)]">
-              {latest ? <><strong className="text-2xl tabular-nums text-[var(--fg-primary)]">{number.format(latest.value)}</strong> {suite.unit}</> : "等待测试"}
-            </output>
-            {problem[suite.id] && <p role="status" className="text-xs text-[var(--status-inferred-fg)]">{problem[suite.id]}</p>}
-            <button type="button" className={control + " mt-auto self-start"} disabled={!!active} onClick={() => void run([suite.id])}>{active === suite.id ? "测试中…" : `测试${suite.label}`}</button>
-          </article>;
-        })}
-      </section>
-
-      <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
-        <section className={surface} aria-labelledby="history-title">
-          <h2 id="history-title" className="flex items-center gap-2 font-semibold"><Timer className="size-4 text-[var(--accent-primary)]" />测试历史与对比</h2>
-          <p className="mt-2 text-xs text-[var(--fg-muted)]">历史保存在当前浏览器。勾选同一测试的两条记录可查看差异。</p>
-          {historyNotice && <p role="status" className="mt-2 text-sm">{historyNotice}</p>}
-          <div className="mt-3 space-y-1">
-            {history.length === 0 && <p className="rounded-lg border border-dashed p-4 text-sm text-[var(--fg-muted)]">完成测试后，成绩会显示在这里。</p>}
-            {history.slice(0, 12).map(row => {
-              const suite = suites.find(item => item.id === row.metric)!;
-              return <label key={row.id} className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1 border-b px-1 py-2 text-sm">
-                <input type="checkbox" checked={compare.includes(row.id)} onChange={() => setCompare(ids => ids.includes(row.id) ? ids.filter(id => id !== row.id) : [...ids.slice(-1), row.id])} />
-                <span>{suite.label} <span className="block text-xs text-[var(--fg-muted)] sm:inline">{date.format(new Date(row.at))}</span>{row.environment && <span className="block text-xs text-[var(--fg-muted)]">{row.environment.os} · {row.environment.browser} · {row.environment.cores || "未知"} 逻辑线程</span>}</span>
-                <span className="tabular-nums">{number.format(row.value)} {suite.unit}</span>
-              </label>;
-            })}
-          </div>
-          {first && second && <p className="mt-3 text-sm" role="status">{first.metric !== second.metric ? "请选择同一测试项目。" : `第二次选择比第一次${second.value >= first.value ? "快" : "慢"} ${number.format(Math.abs((second.value / first.value - 1) * 100))}%`}</p>}
-        </section>
-
-        <section className={surface} aria-labelledby="network-title">
-          <h2 id="network-title" className="flex items-center gap-2 font-semibold"><Gauge className="size-4 text-[var(--accent-primary)]" />节点延迟</h2>
-          <p className="mt-2 text-xs leading-relaxed text-[var(--fg-muted)]">每个节点发起三次 HTTP 请求，按可用样本的中位数排序。当前配置 {nodes.length} 个节点。</p>
-          <button type="button" className={control + " mt-3"} onClick={() => void measureLatency()} disabled={measuring}>{measuring ? "测量中…" : "测量节点延迟"}</button>
-          <ul className="mt-3 space-y-2 text-sm" aria-live="polite">
-            {latency.map(node => <li key={node.name} className="flex justify-between gap-2 border-b pb-2"><span>{node.name}</span><span>{node.ms === null ? "不可用" : `${number.format(node.ms)} ms`}</span></li>)}
-          </ul>
-        </section>
-      </div>
-
-      <section className={surface} aria-labelledby="leader-title">
-        <h2 id="leader-title" className="flex items-center gap-2 font-semibold"><Trophy className="size-4 text-[var(--accent-primary)]" />浏览器 CPU 榜单</h2>
-        <p className="mt-2 text-xs leading-relaxed text-[var(--fg-muted)]">固定负载版本 CPU-1。发布时公开成绩、浏览器报告的系统类型和逻辑线程数。服务器校验运算结果，耗时与设备信息由浏览器报告。</p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <button type="button" className={control} onClick={() => void run(["cpu"], true)} disabled={!!active || transmitting}>运行榜单测试</button>
-          <button type="button" className={control} onClick={() => void refreshBoard()} disabled={transmitting}>刷新成绩榜</button>
-          {pending && <button type="button" className={control} onClick={() => void publish()} disabled={transmitting}>发布本次成绩</button>}
+      <DevicePanel
+        base={base}
+        scores={measuredFields(session)}
+        locked={!!active || rank || block}
+        onBusy={setBlock}
+      />
+      <section aria-label="浏览器基准测试" className="bench-suite">
+        <div className="em-section-title">
+          <h2>性能测试</h2>
+          <span className="em-note">
+            {batch && active
+              ? "测试中 " +
+                (suites.findIndex((s) => s.id === active) + 1) +
+                " / 5"
+              : "本机运行 · 成绩越高越好"}
+          </span>
         </div>
-        {boardStatus && <p className="mt-3 text-sm" role="status">{boardStatus}</p>}
-        {board?.length === 0 && <p className="mt-3 text-sm text-[var(--fg-muted)]">当前暂无成绩。</p>}
-        {board && board.length > 0 && <ol className="mt-3 divide-y text-sm" aria-label="CPU 成绩排名">
-          {board.map((entry, index) => <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 py-2" key={entry.id}>
-            <span className="font-semibold tabular-nums">{index + 1}</span><span>{entry.osInfo} · {entry.logicalCores} 逻辑线程</span>
-            <span className="tabular-nums">{number.format(entry.cpuSingleScore / 1000)} M 次/秒</span>
-          </li>)}
-        </ol>}
+        {notice && (
+          <p role="status" className="em-info">
+            {notice}
+          </p>
+        )}
+        <div className="bench-tiles">
+          {suites.map((s) => {
+            const rows = history.filter((item) => item.metric === s.id);
+            const result = rows[0],
+              Icon = s.icon;
+            const testing = active === s.id;
+            const message = problem[s.id];
+            return (
+              <article
+                className="em-panel bench-tile"
+                key={s.id}
+                data-running={testing}
+              >
+                <div className="tile-name">
+                  <Icon />
+                  <h3>{s.label}</h3>
+                </div>
+                <p>{s.detail}</p>
+                <output data-bench-result={s.id} aria-live="polite">
+                  {testing ? (
+                    <span>
+                      <LoaderCircle className="animate-spin" />
+                      测试中
+                    </span>
+                  ) : result ? (
+                    <>
+                      <strong>{number.format(result.value)}</strong>
+                      {" " + s.unit}
+                    </>
+                  ) : message ? (
+                    "未完成"
+                  ) : (
+                    "等待测试"
+                  )}
+                </output>
+                {message && (
+                  <p className="tile-warning" role="status">
+                    {message}
+                    {result ? "。显示上次成功结果。" : ""}
+                  </p>
+                )}
+                <div className="tile-bottom">
+                  <button
+                    type="button"
+                    className="em-link"
+                    aria-label={"测试" + s.label}
+                    disabled={busy}
+                    onClick={() => void run([s.id])}
+                  >
+                    {result ? "再次测试" : "单项测试"}
+                    <ChevronRight size={14} />
+                  </button>
+                  {rows.length > 1 && (
+                    <Trend
+                      values={rows
+                        .slice(0, 12)
+                        .map((row) => row.value)
+                        .reverse()}
+                    />
+                  )}
+                </div>
+                {result && (
+                  <time dateTime={result.at}>{dateUTC(result.at, true)}</time>
+                )}
+              </article>
+            );
+          })}
+        </div>
+        <details className="bench-method">
+          <summary>查看测试方法与限制</summary>
+          <p>
+            单线程使用 CPU-1 的 2000
+            万次整数负载，预热不计时。并行测试最多启动四个
+            Worker，计时包含线程准备。图形测试使用 512 × 512 离屏 WebGL 2
+            和同步读回。
+          </p>
+          <p>
+            内存测试分配两个 32 MiB 缓冲区。存储测试写入 16 MiB
+            站点私有临时文件，刷新并回读校验后删除。浏览器沙箱和缓存会影响结果。设备过热时请暂停测试。
+          </p>
+          {desktop && (
+            <p>原生基准请在基米大师中运行。不同负载的分数需分别比较。</p>
+          )}
+        </details>
       </section>
+      <div className="bench-grid">
+        <div className="bench-left">
+          <HistoryPanel
+            history={history}
+            notice={historyNotice}
+            busy={busy}
+            clear={clear}
+          />
+          <NetworkPanel nodes={nodes} locked={busy} block={setBlock} />
+        </div>
+        <RankingPanel
+          cores={env?.cores || 0}
+          locked={!!active || block || !env}
+          test={(seed) => run(["cpu"], seed)}
+          block={setRank}
+        />
+      </div>
     </div>
   );
 }

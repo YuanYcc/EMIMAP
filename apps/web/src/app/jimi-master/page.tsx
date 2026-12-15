@@ -1,3 +1,6 @@
+import {redirect} from "next/navigation";
+import {isHandheld} from "@omnikit/shared";
+import {clientPlatform} from "@/lib/session/platform";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowUpRight, ClipboardCheck, Cpu, Download, Network, TerminalSquare, Wrench } from "lucide-react";
@@ -15,7 +18,8 @@ const features = [
   { icon: ClipboardCheck, title: "本地方案与记录", description: "根据常见网络和开发环境问题给出本地规则方案。查看执行结果、保存报告或读取本机操作历史。" },
 ];
 
-export default function JimiMasterPage() {
+export default async function JimiMasterPage() {
+  if(isHandheld(await clientPlatform()))redirect("/andmore");
   return (
     <div className="workspace-frame workspace-compact space-y-5">
       <header className="workspace-heading grid items-center gap-6 lg:grid-cols-[1.2fr_1fr]">
