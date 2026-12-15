@@ -1,9 +1,15 @@
 import { readFile } from "node:fs/promises";
 import { createHmac } from "node:crypto";
 import { z } from "zod";
-import type { CountryBrief, CountryBriefInput } from "@omnikit/shared";
+import {
+  countryIndexLimit,
+  type CountryIndex,
+  type CountryBrief,
+  type CountryBriefInput,
+} from "@omnikit/shared";
 import { getCacheStore } from "@/lib/cache/store";
 import { readLimitedText } from "@/lib/sources/public-json";
+import { assertSafeOutboundUrl } from "@/lib/http/safe-url";
 import { regionByCode } from "@/lib/geo/regions";
 
 type Site = { origin: string; identity: string };
@@ -15,18 +21,35 @@ const link = z
   .max(3072)
   .url()
   .refine((s) => {
-    const u = new URL(s);
-    return /^https?:$/.test(u.protocol) && !u.username && !u.password;
+    try {
+      const u = assertSafeOutboundUrl(s);
+      return u.protocol === "https:" && !u.port;
+    } catch {
+      return false;
+    }
   });
 const text = z.string().min(1).max(1600);
 const code = z.string().regex(/^[A-Z]{2}$/);
 const date = z.string().datetime({ offset: true });
 const articleId = z.string().regex(/^[a-f0-9]{12,64}$/);
-const schema = z.object({
+const itemSchema = z.object({
+  id: articleId,
+  title: text,
+  date,
+  dateType: z.enum(["event", "published"]),
+  url: link,
+  publisher: text,
+  regions: z.array(code).min(1).max(80),
+  topic: text,
+  source: text,
+  creditUrl: link.optional(),
+  author: text.optional(),
+  related: z.array(link).max(12).optional(),
+});
+const scopeSchema = z.object({
   regions: z.array(code).min(1).max(5),
   range: z.number().int(),
   generatedAt: date,
-  candidates: z.number().int().nonnegative().max(1000000),
   receipts: z
     .array(
       z.object({
@@ -56,21 +79,16 @@ const schema = z.object({
       }),
     )
     .max(40),
+});
+const indexSchema = scopeSchema.extend({
+  items: z.array(itemSchema).max(countryIndexLimit),
+  truncated: z.boolean(),
+});
+const schema = scopeSchema.extend({
+  candidates: z.number().int().nonnegative().max(1000000),
   articles: z
     .array(
-      z.object({
-        id: articleId,
-        title: text,
-        date,
-        dateType: z.enum(["event", "published"]),
-        url: link,
-        publisher: text,
-        regions: z.array(code).min(1).max(80),
-        topic: text,
-        source: text,
-        creditUrl: link.optional(),
-        author: text.optional(),
-        related: z.array(link).max(12).optional(),
+      itemSchema.extend({
         reason: text,
         translatedTitle: text.optional(),
         pickedBy: z.enum(["model", "rules"]),
@@ -129,13 +147,18 @@ export async function newsSite(): Promise<Site | undefined> {
 
 async function remote(
   site: Site,
-  path: "access" | "brief",
+  path: "access" | "brief" | "index",
   method: "GET" | "POST" | "DELETE",
   body?: object,
   signal?: AbortSignal,
 ) {
-  const cookie = await getCacheStore().get<string>(sessionKey(site));
-  const timeout = AbortSignal.timeout(path === "brief" ? 60000 : 8000);
+  const cookie =
+    path === "index"
+      ? undefined
+      : await getCacheStore().get<string>(sessionKey(site));
+  const timeout = AbortSignal.timeout(
+    path === "brief" ? 110000 : path === "index" ? 20000 : 8000,
+  );
   const res = await fetch(site.origin + "/api/news/" + path, {
     method,
     redirect: "error",
@@ -160,7 +183,10 @@ async function remote(
     throw new Error("远端请求失败");
   }
   const parsed = JSON.parse(
-    await readLimitedText(res, path === "brief" ? 600000 : 12000),
+    await readLimitedText(
+      res,
+      path === "brief" ? 600000 : path === "index" ? 1_500_000 : 12000,
+    ),
   );
   if (!parsed?.ok) throw new Error("服务端未返回有效数据");
   return {
@@ -225,29 +251,60 @@ export function checkedBrief(
   return data;
 }
 
-// 个人搜索和模型请求都留在本机服务。跨站只发送选择的国家、时间范围和是否使用新闻授权。
-export async function siteBrief(
+export function checkedIndex(
+  raw: unknown,
+  input: CountryBriefInput,
+): CountryIndex {
+  const data = indexSchema.parse(raw);
+  const ids = new Set(data.items.map((a) => a.id));
+  if (
+    data.regions.join() !== input.regions.join() ||
+    data.range !== input.range ||
+    ids.size !== data.items.length ||
+    !data.receipts.some((r) => ["live", "cache", "stale"].includes(r.state)) ||
+    data.items.some(
+      (a) =>
+        !a.regions.some((r) => input.regions.includes(r)) ||
+        a.regions.some((code) => !regionByCode.has(code)) ||
+        new Set(a.regions).size !== a.regions.length ||
+        a.title.length > 360 ||
+        a.publisher.length > 80 ||
+        Date.parse(a.date) > Date.now() + 3600000,
+    )
+  )
+    throw new Error("远端索引不可用或与本次选择不匹配");
+  return data;
+}
+
+// 个人请求只取公开候选，在本机整合、重排。站点收不到搜索密钥、模型信息、端点或提示词。
+export async function connectedNews(
   input: CountryBriefInput,
   signal?: AbortSignal,
-) {
+): Promise<CountryBrief | (CountryIndex & { host: string }) | undefined> {
+  const site = await newsSite();
+  if (!site) return;
+  const scope = { regions: input.regions, range: input.range };
+  const host = new URL(site.origin).host;
   if (
     input.search ||
     input.localModel ||
     input.apiKey ||
     input.baseUrl ||
     input.provider === "openai_compatible"
-  )
-    return;
-  const site = await newsSite();
-  if (!site) return;
+  ) {
+    const response = await remote(site, "index", "POST", scope, signal);
+    return { ...checkedIndex(response.data, input), host };
+  }
   const response = await remote(
     site,
     "brief",
     "POST",
-    { regions: input.regions, range: input.range, useAI: input.useAI },
+    { ...scope, useAI: input.useAI },
     signal,
   );
   const data = checkedBrief(response.data, input);
-  data.ai.note = "已连接 " + new URL(site.origin).host + " · " + data.ai.note;
+  if (!data.receipts.some((r) => ["live", "cache", "stale"].includes(r.state)))
+    throw new Error("远端索引暂未可用");
+  data.ai.note = "已连接 " + host + " · " + data.ai.note;
   return data;
 }

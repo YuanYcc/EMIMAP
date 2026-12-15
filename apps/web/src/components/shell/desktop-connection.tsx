@@ -78,8 +78,9 @@ export function DesktopConnection({ changed }: { changed: () => void }) {
         同时使用该站点的新闻索引与授权
       </label>
       <p className="em-note">
-        开启后，简报会发送所选国家、时间范围和 AI
-        开关。启用个人搜索或个人模型时改由本机服务处理，密钥不会转给该站点。
+        启用个人模型或搜索时，只向该站点发送所选国家和日期范围，取回最多 96
+        条公开候选，在本机筛选。其他情况会附上新闻 AI
+        开关。个人密钥不会转给该站点。
       </p>
       <div className="em-actions">
         <button

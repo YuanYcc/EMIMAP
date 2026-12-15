@@ -205,7 +205,7 @@ function json(raw: string) {
     .replace(/\s*\x60{3}$/, "");
   return JSON.parse(text);
 }
-function unrank(c: Candidate) {
+export function unrank(c: Candidate) {
   const { importance: _, why: __, ...item } = c;
   return item;
 }

@@ -1,10 +1,15 @@
-import { test, expect } from "vitest";
+import { test, expect, vi } from "vitest";
 import { mkdtemp, writeFile, rm, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { checkBinary, version } from "@/lib/releases";
-import { checkedBrief } from "@/lib/news/desktop-site";
+import { CountryIndexRequest } from "@omnikit/shared";
+import {
+  checkedBrief,
+  checkedIndex,
+  connectedNews,
+} from "@/lib/news/desktop-site";
 
 test("只展示当前版本且大小与摘要均匹配的客户端", async () => {
   const dir = await mkdtemp(join(tmpdir(), "emimap-downloads-"));
@@ -79,4 +84,98 @@ test("拒绝服务器返回不相关的简报、非网页链接和未授权模�
   expect(() =>
     checkedBrief({ ...data, ai: { used: true, note: "test" } }, query),
   ).toThrow();
+});
+test("桌面端向站点请求公开索引时不携带个人模型、凭据、搜索设置或新闻授权", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "emimap-news-"));
+  const config = join(dir, "settings.json");
+  const settings = {
+    version: 1,
+    id: "4".repeat(64),
+    server: "https://example.org",
+    news: true,
+  };
+  const input = {
+    regions: ["JP", "BR"],
+    range: 30 as const,
+    useAI: true,
+    model: "private-model",
+    apiKey: "sensitive-test-value",
+    baseUrl: "https://api.example.org",
+    search: { provider: "brave" as const, apiKey: "test-search" },
+  };
+  const date = new Date().toISOString();
+  const item = {
+    id: "abcdef123456789123",
+    title: "A new policy in Japan",
+    regions: ["JP"],
+    date,
+    dateType: "published",
+    publisher: "新闻来源",
+    topic: "治理与法治",
+    source: "测试来源",
+    url: "https://example.org/article",
+  };
+  const data = {
+    regions: input.regions,
+    range: input.range,
+    generatedAt: date,
+    truncated: false,
+    receipts: [{ source: "示例索引", state: "cache", fetchedAt: date }],
+    items: [item],
+  };
+  const calls: { url: string; options: RequestInit }[] = [];
+  try {
+    await writeFile(config, JSON.stringify(settings));
+    vi.stubEnv("EMIMAP_DESKTOP", "1");
+    vi.stubEnv("EMIMAP_DESKTOP_PREFERENCES", config);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, options: RequestInit) => {
+        calls.push({ url, options });
+        return Response.json({ ok: true, data });
+      }),
+    );
+    for (const variant of [
+      input,
+      {
+        regions: input.regions,
+        range: input.range,
+        useAI: true,
+        localModel: "qwen3:4b",
+      },
+    ]) {
+      const remote = await connectedNews(variant);
+      expect(remote).toMatchObject({ host: "example.org", items: [item] });
+    }
+    expect(calls).toHaveLength(2);
+    for (const { url, options } of calls) {
+      expect(url).toBe("https://example.org/api/news/index");
+      expect(options.redirect).toBe("error");
+      expect(new Headers(options.headers).has("cookie")).toBe(false);
+      expect(JSON.parse(String(options.body))).toEqual({
+        regions: input.regions,
+        range: input.range,
+      });
+      expect(JSON.stringify(options)).not.toMatch(
+        /sensitive-test-value|private-model|test-search|qwen3|api\.example\.org/,
+      );
+    }
+    expect(CountryIndexRequest.safeParse(input).success).toBe(false);
+    for (const patch of [
+      { items: [item, item] },
+      { items: [{ ...item, regions: ["DE"] }] },
+      { receipts: [] },
+      { items: [{ ...item, url: "https://localhost/news" }] },
+      { regions: ["BR", "JP"] },
+    ]) {
+      expect(() => checkedIndex({ ...data, ...patch }, input)).toThrow();
+    }
+    await writeFile(config, JSON.stringify({ ...settings, news: false }));
+    expect(await connectedNews(input)).toBeUndefined();
+    expect(calls).toHaveLength(2);
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    await rm(dir, { recursive: true, force: true });
+  }
 });

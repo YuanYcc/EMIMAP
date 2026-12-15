@@ -1,4 +1,4 @@
-import { siteBrief } from "@/lib/news/desktop-site";
+import { connectedNews } from "@/lib/news/desktop-site";
 import { CountryBriefSchema } from "@omnikit/shared";
 import { getCacheStore } from "@/lib/cache/store";
 import { regionByCode } from "@/lib/geo/regions";
@@ -41,13 +41,15 @@ export async function POST(req: Request) {
         ? await newsPrincipal()
         : null;
     let unavailable = false;
-    const connected = await siteBrief(input, req.signal).catch(() => {
+    const connected = await connectedNews(input, req.signal).catch(() => {
       unavailable = true;
       return undefined;
     });
     req.signal.throwIfAborted();
     const result =
-      connected ?? (await countryBrief(input, principal, req.signal));
+      connected && "articles" in connected
+        ? connected
+        : await countryBrief(input, principal, req.signal, connected);
     if (unavailable)
       result.ai.note =
         "连接的服务器暂不可用，已使用本机索引。" + result.ai.note;
