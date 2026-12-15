@@ -11,6 +11,7 @@ import {
   handleUnexpectedApiError,
   readJsonBody,
 } from "@/lib/http/api-response";
+import { candidatePool } from "@/lib/news/association";
 import { rankCandidates, unrank } from "@/lib/news/rank";
 import { readArticles } from "@/lib/news/snapshots";
 import { resolveClientWorkspaceId } from "@/lib/session/client-id";
@@ -42,17 +43,7 @@ export async function POST(req: Request) {
     const { items, receipts } = await readArticles(range);
     req.signal.throwIfAborted();
     const ranked = rankCandidates(items, regions, range);
-    // 保留排名较低的跨国线索，以便桌面模型独立判断关联。单个国家不占固定名额。
-    const links = ranked
-      .filter((a) => a.regions.filter((c) => regions.includes(c)).length >= 2)
-      .slice(0, 24);
-    const selected = [
-      ...new Set([
-        ...ranked.slice(0, countryIndexLimit - 24),
-        ...links,
-        ...ranked,
-      ]),
-    ].slice(0, countryIndexLimit);
+    const selected = candidatePool(ranked, regions, countryIndexLimit);
     return apiOk<CountryIndex>(
       {
         regions,

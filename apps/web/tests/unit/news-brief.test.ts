@@ -1,3 +1,8 @@
+import {
+  candidatePool,
+  assessmentPool,
+  relatedSituation,
+} from "@/lib/news/association";
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -320,4 +325,60 @@ describe("白名单、个人搜索和定期更新", () => {
     expect(value?.lastIssue).toBe("empty");
     expect(nextUpdate(value!) - value!.checkedAt.getTime()).toBe(1800000);
   }, 30000);
+});
+describe("跨国关联的证据边界", () => {
+  const codes = ["JP", "BR", "CA"];
+  const jp = item(
+    "j",
+    "Japan announces new climate agreement at COP31",
+    ["JP"],
+    4,
+  );
+  const br = item(
+    "b",
+    "Brazil advances emissions reform during COP31",
+    ["BR"],
+    2,
+  );
+  it("允许由不同国家的两篇报道共同印证同一场会议，不接受泛泛而谈或日期错位", () => {
+    expect(assessmentPool([jp, br], codes)).toEqual([jp, br]);
+    expect(relatedSituation([jp, br], codes)).toMatchObject({
+      kind: "related",
+      evidenceIds: ["j", "b"],
+    });
+    expect(() =>
+      relatedSituation([jp, { ...br, date: ago(20) }], codes),
+    ).toThrow();
+    expect(() =>
+      relatedSituation(
+        [jp, { ...br, title: "Brazil discusses climate policy" }],
+        codes,
+      ),
+    ).toThrow();
+    expect(() => relatedSituation([jp], codes)).toThrow();
+  });
+  it("共同会议必须同时引用两国证据，且最终展示可回查的两个链接", async () => {
+    const model = vi
+      .fn()
+      .mockResolvedValueOnce('{"related":true,"evidence":[1,2]}')
+      .mockResolvedValueOnce('{"picks":[1,2]}');
+    const result = await selectArticles(
+      rankCandidates([jp, br], codes, 30),
+      codes,
+      model,
+    );
+    expect(result.situation.kind).toBe("related");
+    expect(result.situation.summary).toContain("COP31");
+    expect(new Set(result.situation.evidenceIds)).toEqual(new Set(["b", "j"]));
+  });
+  it("大国候选很多时模型仍可读到小国报道，最终排名不设置国家保底", () => {
+    const ca = Array.from({ length: 90 }, (_, i) =>
+      item("ca" + i, "Trade policy " + i, ["CA"]),
+    );
+    const pool = candidatePool([...ca, jp, br], codes, 32);
+    expect(pool).toHaveLength(32);
+    expect(pool).toContain(jp);
+    expect(pool).toContain(br);
+    expect(pool.slice(0, 10)).toEqual(ca.slice(0, 10));
+  });
 });

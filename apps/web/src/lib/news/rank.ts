@@ -1,3 +1,9 @@
+import {
+  eventName,
+  assessmentPool,
+  candidatePool,
+  relatedSituation,
+} from "./association";
 import { z } from "zod";
 import type { CountryBrief, NewsItem } from "@omnikit/shared";
 import { regionByCode } from "@/lib/geo/regions";
@@ -129,7 +135,11 @@ export function rankCandidates(
   );
   const seenUrls = new Set<string>(),
     seenTitles = new Set<string>();
-  const selected: { candidate: Candidate; tokens: Set<string> }[] = [];
+  const selected: {
+    candidate: Candidate;
+    tokens: Set<string>;
+    event?: string;
+  }[] = [];
   for (const candidate of candidates) {
     const key = titleKey(candidate.title);
     if (
@@ -139,25 +149,22 @@ export function rankCandidates(
     )
       continue;
     const tokens = normalizeTokens(candidate.title);
-    const eventKey = (r: Candidate) => {
-      const ref = r.title.match(
-        /\b(APEC|G20|G7|COP\d+|OPEC|BRICS|ASEAN|WTO|NATO)\b/i,
-      )?.[1];
-      if (!ref || r.regions.length < 2) return null;
-      return (
-        r.date.slice(0, 10) +
-        ":" +
-        ref.toUpperCase() +
-        ":" +
-        [...r.regions].sort().join("-")
-      );
-    };
-    const event = eventKey(candidate);
+    const meeting = eventName(candidate.title);
+    const event =
+      meeting && candidate.regions.length >= 2
+        ? [
+            candidate.date.slice(0, 10),
+            meeting,
+            candidate.topic,
+            ...[...candidate.regions].sort(),
+          ].join(":")
+        : undefined;
     const duplicate = selected.find(
-      (v) =>
-        similar(tokens, v.tokens) || (event && event === eventKey(v.candidate)),
+      (v) => similar(tokens, v.tokens) || (event && event === v.event),
     );
     if (duplicate) {
+      seenUrls.add(candidate.url);
+      seenTitles.add(key);
       duplicate.candidate.related = Array.from(
         new Set([...(duplicate.candidate.related ?? []), candidate.url]),
       ).slice(0, 3);
@@ -166,7 +173,7 @@ export function rankCandidates(
     seenTitles.add(key);
     seenUrls.add(candidate.url);
     candidate.related?.forEach((url) => seenUrls.add(url));
-    selected.push({ candidate, tokens });
+    selected.push({ candidate, tokens, event });
   }
   return selected.map((v) => v.candidate);
 }
@@ -232,13 +239,8 @@ export async function selectArticles(
   let situation = baseSituation(codes);
   let chosen: z.infer<typeof onePick>[] = [];
   let issue = "";
-  const linked = candidates.filter(
-    (c) => codes.filter((code) => c.regions.includes(code)).length >= 2,
-  );
-  // 模型上下文上限。共同出现的线索保留给第一步判断，不能直接代替判断。
-  const shortlist = Array.from(
-    new Set([...candidates.slice(0, 24), ...linked.slice(0, 8)]),
-  ).slice(0, 32);
+  const shortlist = candidatePool(candidates, codes, 32);
+  const linked = assessmentPool(shortlist, codes);
   if (shortlist.length && model) {
     const names = codes
       .map((c) => c + " " + regionByCode.get(c)?.name)
@@ -262,7 +264,7 @@ export async function selectArticles(
         const jointRows = rows.filter((_, i) => linked.includes(shortlist[i]!));
         const assessmentText = await model(
           policy +
-            '第一步，判断选区之间有无具体且重要的共同国际议题。相同话题、偶然同框、同一单纯场地、没有共同事件均不算。只引用明确联结至少两个所选国家的关键报道编号。只输出 {"related":true,"evidence":[编号]} 或 {"related":false,"evidence":[]}。',
+            '第一步，判断选区之间有无具体且重要的共同国际议题。相同话题、偶然同框、同一单纯场地、没有共同事件均不算。引用明确联结至少两个所选国家的关键报道编号。若两篇不同国家的报道描述同一具体会议，须同时引用双方证据。只输出 {"related":true,"evidence":[编号]} 或 {"related":false,"evidence":[]}。',
           "选区 " +
             names +
             "。以下是候选线索，每行是[原始编号,日期,国家代码,来源,报道]。不可重新编号。\n" +
@@ -284,21 +286,7 @@ export async function selectArticles(
           evidence.length &&
           evidence.length === result.evidence.length
         ) {
-          const lead = evidence[0]!;
-          const actors = lead.regions
-            .filter((code) => codes.includes(code))
-            .map((code) => regionByCode.get(code)?.name);
-          situation = {
-            kind: "related",
-            summary:
-              actors.join("、") +
-              "的相关报道入选共同议题，重点关注" +
-              lead.topic +
-              "。",
-            evidenceIds: evidence
-              .filter((c) => c.topic === lead.topic)
-              .map((c) => c.id),
-          };
+          situation = relatedSituation(evidence, codes);
         } else {
           throw new Error("unsupported association");
         }
