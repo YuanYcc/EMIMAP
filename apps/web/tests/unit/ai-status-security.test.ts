@@ -13,6 +13,9 @@ import {
   type SafeHttpsResponse,
 } from "@/lib/http/safe-upstream";
 
+// 这些用例验证管理员的服务端模型检查。未授权场景由 API 集成测试覆盖。
+vi.mock("@/lib/admin/session", () => ({ isAdmin: async () => true }));
+
 function makeJsonRequest(body: unknown): NextRequest {
   return new NextRequest("http://localhost:3000/api/ai/status", {
     method: "POST",

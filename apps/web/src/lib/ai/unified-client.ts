@@ -86,8 +86,8 @@ function parseJsonBody(
 }
 
 export function defaultModelForProvider(provider: AIProviderId): string {
-  if (provider === "gemini") return "gemini-2.5-flash";
-  return "gpt-4.1-mini";
+  if (provider === "gemini") return process.env.GEMINI_DEFAULT_MODEL?.trim() || "gemini-2.5-flash";
+  return process.env.OPENAI_DEFAULT_MODEL?.trim() || "gpt-4o-mini";
 }
 
 /**
@@ -262,7 +262,7 @@ export async function generateUnifiedAIText(
       }
       throw new UnifiedAIError(
         "UPSTREAM_AI_ERROR",
-        `Gemini 端点域名解析失败：${err instanceof Error ? err.message : "DNS 异常"}`,
+        `Gemini 端点域名解析失败，请检查网络或模型端点配置`,
         502
       );
     }
@@ -292,16 +292,14 @@ export async function generateUnifiedAIText(
       }
       throw new UnifiedAIError(
         "UPSTREAM_AI_ERROR",
-        `调用 Gemini 服务失败：${err instanceof Error ? err.message : "网络错误"}`,
+        `调用 Gemini 服务失败，请检查网络或模型端点配置`,
         502
       );
     }
 
     const payload = parseJsonBody(resp.contentType, resp.body);
     if (resp.status !== 200 || !payload) {
-      const apiMsg =
-        (payload?.error as { message?: string } | undefined)?.message ||
-        `HTTP ${resp.status}`;
+      const apiMsg = "HTTP " + resp.status;
       throw new UnifiedAIError(
         "UPSTREAM_AI_ERROR",
         `Gemini 推理请求未通过（${apiMsg}）`,
@@ -318,7 +316,7 @@ export async function generateUnifiedAIText(
           content?: { parts?: Array<{ text?: string }> };
         }
       | undefined;
-    const text = (firstCandidate?.content?.parts || [])
+    const text = (Array.isArray(firstCandidate?.content?.parts) ? firstCandidate.content.parts : [])
       .map((p) => (typeof p?.text === "string" ? p.text : ""))
       .join("")
       .trim();
@@ -336,7 +334,7 @@ export async function generateUnifiedAIText(
       model,
       keySource,
       checkedEndpoint,
-      content: text,
+      content: text.slice(0, 20000).replaceAll(effectiveKey, "[已隐去]"),
       latencyMs: Math.max(1, Date.now() - startedAt),
       finishReason: firstCandidate?.finishReason,
     };
@@ -366,7 +364,7 @@ export async function generateUnifiedAIText(
     effectiveKey = userKey;
     keySource = "user";
   } else {
-    const rawServerBase = (env.OPENAI_BASE_URL || "").trim();
+    const rawServerBase = userKey ? "" : (env.OPENAI_BASE_URL || "").trim();
     const trustedServerBase = rawServerBase
       ? parseSafeEndpointBaseUrl(rawServerBase, "服务器预置 OPENAI_BASE_URL")
       : DEFAULT_OPENAI_TRUSTED_BASE;
@@ -415,7 +413,7 @@ export async function generateUnifiedAIText(
     }
     throw new UnifiedAIError(
       "UPSTREAM_AI_ERROR",
-      `模型服务端点域名解析失败：${err instanceof Error ? err.message : "DNS 异常"}`,
+      `模型服务端点域名解析失败，请检查网络或模型端点配置`,
       502
     );
   }
@@ -448,7 +446,7 @@ export async function generateUnifiedAIText(
     }
     throw new UnifiedAIError(
       "UPSTREAM_AI_ERROR",
-      `调用模型推理接口失败：${err instanceof Error ? err.message : "连接异常"}`,
+      `调用模型推理接口失败，请检查网络或模型端点配置`,
       502
     );
   }
@@ -456,7 +454,6 @@ export async function generateUnifiedAIText(
   const payload = parseJsonBody(resp.contentType, resp.body);
   if (resp.status !== 200 || !payload) {
     const errMsg =
-      (payload?.error as { message?: string } | undefined)?.message ||
       (isHtmlLike(resp.contentType, resp.body)
         ? "上游返回了普通 HTML 页面而非有效 JSON API 响应"
         : `HTTP ${resp.status}`);
@@ -498,7 +495,7 @@ export async function generateUnifiedAIText(
     model,
     keySource,
     checkedEndpoint: targetBase,
-    content: text,
+    content: text.slice(0, 20000).replaceAll(effectiveKey, "[已隐去]"),
     latencyMs: Math.max(1, Date.now() - startedAt),
     finishReason: firstChoice?.finish_reason,
   };

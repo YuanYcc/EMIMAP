@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { NextRequest } from "next/server";
 import { deleteSavedPlace } from "@/lib/geo/service";
 import {
@@ -16,7 +17,7 @@ export async function DELETE(
   const startedAt = Date.now();
   try {
     const { clientId } = await resolveClientWorkspaceId();
-    const { id } = await context.params;
+    const id = z.string().uuid("地点编号无效").parse((await context.params).id);
     const removed = await deleteSavedPlace(clientId, id);
     if (!removed) {
       return apiError("NOT_FOUND", "未找到对应的收藏地点或无权删除", {

@@ -1,3 +1,4 @@
+import { readJsonBody } from "@/lib/http/api-response";
 import { NextRequest } from "next/server";
 import { GeoAnalyzeRequestSchema } from "@omnikit/shared";
 import { analyzeGeoLocation } from "@/lib/geo/service";
@@ -31,9 +32,9 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const body = await req.json();
+    const body = await readJsonBody(req);
     const parsed = GeoAnalyzeRequestSchema.parse(body);
-    const analysis = await analyzeGeoLocation(clientId, parsed);
+    const analysis = await analyzeGeoLocation(clientId, parsed, { env: {} });
 
     return apiOk(analysis, {
       startedAt,

@@ -1,3 +1,4 @@
+import { readJsonBody } from "@/lib/http/api-response";
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { cpuIterations, cpuVersion, cpuWorkload } from "../../../../../public/bench/workload.mjs";
@@ -30,7 +31,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const input = resultInput.safeParse(await req.json().catch(() => null));
+  const input = resultInput.safeParse(await readJsonBody(req).catch(() => null));
   if (!input.success) return Response.json({ error: "成绩格式无效" }, { status: 400 });
   const { clientId } = await resolveClientWorkspaceId();
   const cache = getCacheStore();

@@ -221,7 +221,7 @@ async function resolveEndpointPinnedIpsOrThrow(
     }
     return {
       ok: false,
-      reason: err instanceof Error ? err.message : "DNS 解析异常",
+      reason: "DNS 解析异常",
     };
   }
 }
@@ -306,9 +306,7 @@ async function verifyOpenAIEndpointAndModel(params: {
       keySource,
       checkedEndpoint: targetBase,
       startedAt,
-      message: `无法确认：上游网络连接异常（${
-        err instanceof Error ? err.message : "连接失败"
-      }）`,
+      message: `无法确认：上游网络连接异常，请检查端点或稍后重试`,
     });
   }
 
@@ -688,9 +686,7 @@ export async function runAIConnectionCheck(
         keySource,
         checkedEndpoint,
         startedAt,
-        message: `无法确认：Gemini 网络连接异常（${
-          err instanceof Error ? err.message : "连接失败"
-        }）`,
+        message: `无法确认：Gemini 网络连接异常，请检查端点或稍后重试`,
       });
     }
 
@@ -804,7 +800,7 @@ export async function runAIConnectionCheck(
 
   // 3. OpenAI 标准分支：区分「个人密钥」与「服务器预置密钥（仅限管理员可信端点）」
   const configuredTrustedBaseRaw =
-    (env.OPENAI_BASE_URL || "").trim() || DEFAULT_OPENAI_TRUSTED_BASE;
+    (!userKey && env.OPENAI_BASE_URL?.trim()) || DEFAULT_OPENAI_TRUSTED_BASE;
   const trustedServerBase = parseSafeEndpointBaseUrl(
     configuredTrustedBaseRaw,
     "服务端 OPENAI_BASE_URL"

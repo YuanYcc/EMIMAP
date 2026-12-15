@@ -18,7 +18,7 @@ export default async function ResourceDiscoveryPage() {
     category: "all",
     officialOnly: false,
     conversationHistory: [],
-  });
+  }, { env: {}, httpsGet: async () => { throw new Error("local catalog"); } });
 
   return <DiscoverWorkspace initialResult={initialResult} />;
 }

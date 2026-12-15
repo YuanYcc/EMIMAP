@@ -64,8 +64,11 @@ function createDatabaseHandle(): {
       connectionString: rawUrl,
       max: 10,
       idleTimeoutMillis: 30_000,
-      connectionTimeoutMillis: 8_000,
+      connectionTimeoutMillis: 3500,
+      statement_timeout: 8000,
+      query_timeout: 10000,
     });
+    pool.on("error", () => console.warn("[EMIMAP] 空闲数据库连接已中断"));
     const db = drizzleNodePg(pool, { schema }) as unknown as AppDb;
     globalForDb.__omnikitDbInstance = {
       db,
@@ -97,6 +100,9 @@ function createDatabaseHandle(): {
     pgliteTarget = defaultLocalDir;
   }
 
+  if (rawUrl && !(rawUrl.startsWith("pglite://") || rawUrl === "memory://" || rawUrl === ":memory:")) {
+    throw new Error("不支持的数据库连接格式");
+  }
   if (pgliteTarget) {
     fs.mkdirSync(/*turbopackIgnore: true*/ pgliteTarget, {
       recursive: true,
@@ -129,42 +135,29 @@ export async function getReadyDb(): Promise<{
       const migrationSql = resolveMigrationSql();
       await handle.rawExec(migrationSql);
 
-      // 幂等同步系统内置预置站点（支持版本升级时自动补充新站点或修正描述）
-      for (const seed of BUILTIN_SITE_SEEDS) {
-        const domain = extractDomain(seed.url);
-        await handle.db
-          .insert(schema.siteBookmarks)
-          .values({
-            ownerClientId: "system",
-            slug: seed.slug,
-            name: seed.name,
-            url: seed.url,
-            domain,
-            category: seed.category,
-            description: seed.description,
-            tags: seed.tags,
-            isOfficial: seed.isOfficial,
-            isBuiltin: true,
-            verifiedNote: seed.verifiedNote,
-            sortOrder: seed.sortOrder,
-          })
-          .onConflictDoUpdate({
-            target: [schema.siteBookmarks.ownerClientId, schema.siteBookmarks.slug],
-            set: {
-              name: seed.name,
-              url: seed.url,
-              domain,
-              category: seed.category,
-              description: seed.description,
-              tags: seed.tags,
-              isOfficial: seed.isOfficial,
-              verifiedNote: seed.verifiedNote,
-              sortOrder: seed.sortOrder,
-              updatedAt: sql`now()`,
-            },
-          });
-      }
-
+      // 单语句同步。未改动的内置条目保留更新时间，避免重启产生 24 次写入。
+      const table = schema.siteBookmarks;
+      const seeds = BUILTIN_SITE_SEEDS.map((seed) => ({
+        ...seed,
+        ownerClientId: "system",
+        domain: extractDomain(seed.url),
+        isBuiltin: true,
+      }));
+      await handle.db.insert(table).values(seeds).onConflictDoUpdate({
+        target: [table.ownerClientId, table.slug],
+        set: {
+          name: sql`excluded.name`, url: sql`excluded.url`, domain: sql`excluded.domain`,
+          category: sql`excluded.category`, description: sql`excluded.description`,
+          tags: sql`excluded.tags`, isOfficial: sql`excluded.is_official`,
+          verifiedNote: sql`excluded.verified_note`, sortOrder: sql`excluded.sort_order`,
+          updatedAt: sql`now()`,
+        },
+        setWhere: sql`(site_bookmarks.name, site_bookmarks.url, site_bookmarks.domain,
+          site_bookmarks.category, site_bookmarks.description, site_bookmarks.tags,
+          site_bookmarks.is_official, site_bookmarks.verified_note, site_bookmarks.sort_order)
+          IS DISTINCT FROM (excluded.name, excluded.url, excluded.domain, excluded.category,
+            excluded.description, excluded.tags, excluded.is_official, excluded.verified_note, excluded.sort_order)`,
+      });
       return { db: handle.db, driver: handle.driver };
     })().catch((err) => {
       // 初始化失败时清除锁，允许下次请求重试连接

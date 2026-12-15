@@ -1,3 +1,5 @@
+import { getCacheStore } from "@/lib/cache/store";
+import { readJsonBody } from "@/lib/http/api-response";
 import { isAdmin } from "@/lib/admin/session";
 import { NextRequest } from "next/server";
 import {
@@ -44,9 +46,14 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const startedAt = Date.now();
   try {
-    const body = await req.json();
+    const body = await readJsonBody(req);
     const input = TestAIConnectionSchema.parse(body);
-    const result = await runAIConnectionCheck(input, { startedAt });
+    if (!input.apiKey && !(await isAdmin())) {
+      return apiError("FORBIDDEN_OPERATION", "连接测试需要你自己的模型密钥", {status:403, startedAt});
+    }
+    const limit = await getCacheStore().checkRateLimit("api:models:status", 120, 60);
+    if (!limit.allowed) return apiError("RATE_LIMITED", "测试过于频繁，请稍后重试", {status:429, startedAt});
+    const result = await runAIConnectionCheck(input, { startedAt, env: input.apiKey ? {} : undefined });
     return apiOk(result, { startedAt });
   } catch (err) {
     if (err instanceof AIConnectionCheckError) {

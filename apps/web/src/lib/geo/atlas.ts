@@ -19,17 +19,33 @@ export function computeHaversineKm(
 }
 
 export function formatHemisphere(lat: number, lon: number): string {
-  const ns = lat >= 0 ? "北半球 (N)" : "南半球 (S)";
-  const ew = lon >= 0 ? "东半球 (E)" : "西半球 (W)";
+  const ns = lat === 0 ? "赤道" : lat > 0 ? "北半球 (N)" : "南半球 (S)";
+  const ew = lon === 0 ? "本初子午线" : Math.abs(lon) === 180 ? "180° 经线" : lon > 0 ? "东半球 (E)" : "西半球 (W)";
   return `${ns} · ${ew}`;
 }
 
 export function estimateSolarUtcOffset(lon: number): string {
-  const offsetHours = Math.round(lon / 15);
-  if (offsetHours === 0) return "UTC±00:00 (本初子午线时区带)";
-  const sign = offsetHours > 0 ? "+" : "-";
-  const abs = String(Math.abs(offsetHours)).padStart(2, "0");
-  return `UTC${sign}${abs}:00 (经度太阳时估算)`;
+  const minutes = Math.round(lon * 4);
+  const abs = Math.abs(minutes);
+  const sign = minutes < 0 ? "−" : minutes > 0 ? "+" : "±";
+  return `UTC${sign}${String(Math.floor(abs / 60)).padStart(2, "0")}:${String(abs % 60).padStart(2, "0")}（平太阳时估算）`;
+}
+
+export function pointKey(lat: number, lon: number) {
+  return Number(lat.toFixed(6)) + "," + Number(lon.toFixed(6));
+}
+
+export function matchingHub(latitude: number, longitude: number) {
+  return WORLD_ATLAS_GAZETTEER.find(p => pointKey(p.latitude, p.longitude) === pointKey(latitude, longitude));
+}
+
+export function nearbyHubs(lat: number, lon: number) {
+  return WORLD_ATLAS_GAZETTEER.map(p => ({
+    id: p.id, name: p.name, category: p.category,
+    distanceKm: computeHaversineKm(lat, lon, p.latitude, p.longitude),
+    latitude: p.latitude, longitude: p.longitude, source: "builtin_gazetteer" as const,
+  })).filter(p => pointKey(p.latitude, p.longitude) !== pointKey(lat, lon))
+     .sort((a,b) => a.distanceKm - b.distanceKm).slice(0, 4);
 }
 
 export function searchBuiltinGazetteer(rawQuery: string): GeoSearchCandidate[] {
@@ -47,15 +63,15 @@ export function searchBuiltinGazetteer(rawQuery: string): GeoSearchCandidate[] {
     const lon = Number(coordMatch[2]);
     if (lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
       results.push({
-        id: `coord-${lat.toFixed(4)}-${lon.toFixed(4)}`,
-        name: `坐标点 (${lat.toFixed(4)}°, ${lon.toFixed(4)}°)`,
-        displayName: `WGS84 精确坐标 · 纬度 ${lat.toFixed(4)}°, 经度 ${lon.toFixed(4)}°`,
+        id: `coord-${lat.toFixed(6)}-${lon.toFixed(6)}`,
+        name: `坐标点 (${lat.toFixed(6)}°, ${lon.toFixed(6)}°)`,
+        displayName: `WGS84 精确坐标 · 纬度 ${lat.toFixed(6)}°, 经度 ${lon.toFixed(6)}°`,
         latitude: lat,
         longitude: lon,
-        country: "精确坐标定位",
-        countryCode: "WGS84",
+        country: "",
+        countryCode: "",
         category: "经纬度直达",
-        source: "builtin_gazetteer",
+        source: "coordinate",
       });
     }
   }
@@ -103,16 +119,17 @@ export function searchBuiltinGazetteer(rawQuery: string): GeoSearchCandidate[] {
 
 /** 离线时仅对索引中的确切坐标填充地名，任意选点保留真实经纬度。 */
 export function atlasPlace(latitude: number, longitude: number): ReverseGeocodeResult {
-  const entry = WORLD_ATLAS_GAZETTEER.find(p =>
-    Math.abs(p.latitude - latitude) < 0.00001 && Math.abs(p.longitude - longitude) < 0.00001);
-  const coordinates = latitude.toFixed(4) + "°, " + longitude.toFixed(4) + "°";
+  const entry = matchingHub(latitude, longitude);
+  const coordinates = latitude.toFixed(6) + "°, " + longitude.toFixed(6) + "°";
   return {
     latitude, longitude, name: entry?.name ?? coordinates,
     displayName: entry ? entry.name + " · " + entry.country : coordinates,
-    country: entry?.country ?? "待联网识别", countryCode: entry?.countryCode ?? "",
-    city: entry?.city ?? "待联网识别", adminArea: entry?.adminArea ?? "待联网识别",
+    country: entry?.country ?? "未识别", countryCode: entry?.countryCode ?? "",
+    city: entry?.city ?? "未识别", adminArea: entry?.adminArea ?? "未识别",
     hemisphere: formatHemisphere(latitude, longitude), timezoneEstimate: estimateSolarUtcOffset(longitude),
-    elevationOrTerrain: entry?.elevationOrTerrain, nearbyPois: [], dataMode: "local_gazetteer",
+    elevationOrTerrain: entry?.elevationOrTerrain, nearbyPois: nearbyHubs(latitude, longitude),
+    dataMode: entry ? "local_gazetteer" : "coordinate",
+    receipt: { source: entry ? "工程节点索引" : "WGS84 坐标", state: "local" },
     queriedAt: new Date().toISOString(), osmAttribution: "Natural Earth · 本地地名索引",
   };
 }

@@ -1,3 +1,4 @@
+import { readJsonBody } from "@/lib/http/api-response";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { UpdateSitePatchSchema } from "@omnikit/shared";
@@ -29,7 +30,7 @@ export async function PATCH(
     const { id } = await context.params;
     const validId = SiteIdSchema.parse(id);
     const { clientId, isNewCookie } = await resolveClientWorkspaceId();
-    const body = await req.json();
+    const body = await readJsonBody(req);
     const patch = UpdateSitePatchSchema.parse(body);
 
     const updated = await updateSiteForClient(clientId, validId, patch);

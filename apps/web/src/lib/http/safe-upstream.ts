@@ -66,7 +66,13 @@ export async function resolveValidatedPublicAddresses(
     return [{ address: cleanHost, family: literalFamily }];
   }
 
-  const records = await dnsLookup(cleanHost);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const records = await Promise.race([
+    dnsLookup(cleanHost),
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new UpstreamTimeoutError("上游域名解析超时")), 2200);
+    }),
+  ]).finally(() => clearTimeout(timer));
   if (!Array.isArray(records) || records.length === 0) {
     throw new Error(`无法解析服务端点域名: ${cleanHost}`);
   }
@@ -180,6 +186,7 @@ export async function secureHttpsRequest(
     .toLowerCase()
     .replace(/\.+$/, "");
 
+  const started = Date.now();
   const pinned = options.pinnedAddresses
     ? options.pinnedAddresses
     : await resolveValidatedPublicAddresses(cleanHost, options.dnsLookup);
@@ -190,7 +197,8 @@ export async function secureHttpsRequest(
     );
   }
 
-  const timeoutMs = options.timeoutMs ?? 8000;
+  const timeoutMs = (options.timeoutMs ?? 8000) - (Date.now() - started);
+  if (timeoutMs <= 0) throw new UpstreamTimeoutError();
   const requestFn = options.requestImpl ?? https.request;
   const pinnedLookup = createPinnedLookup(pinned);
   const method = options.method ?? "GET";
@@ -257,7 +265,8 @@ export async function secureHttpsRequest(
           const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
           totalBytes += buf.length;
           if (totalBytes > MAX_RESPONSE_BYTES) {
-            req.destroy(new Error("上游响应体超出安全大小上限"));
+            finishError(new Error("上游响应体超出大小限制"));
+            req.destroy();
             return;
           }
           chunks.push(buf);

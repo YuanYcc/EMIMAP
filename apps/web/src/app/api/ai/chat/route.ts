@@ -1,3 +1,4 @@
+import { readJsonBody } from "@/lib/http/api-response";
 import { NextRequest } from "next/server";
 import { UnifiedAIChatRequestSchema } from "@omnikit/shared";
 import { getCacheStore } from "@/lib/cache/store";
@@ -33,9 +34,10 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const raw = await req.json();
+    const raw = await readJsonBody(req, 512 * 1024);
     const parsed = UnifiedAIChatRequestSchema.parse(raw);
-    const result = await generateUnifiedAIText(parsed);
+    if (!parsed.apiKey) return apiError("API_KEY_REQUIRED", "通用对话仅使用个人密钥", {status:400, startedAt});
+    const result = await generateUnifiedAIText(parsed, { env: {} });
 
     return apiOk(result, {
       startedAt,

@@ -1,8 +1,8 @@
 /**
- * 内置权威世界地理索引与高精度简化陆地轮廓 GeoJSON
+ * 工程节点目录和地图经纬网
  * 用途：
- * 1. 为 MapLibre GL JS 提供零外部依赖、100% 离线/沙箱可用的双主题矢量底图要素（海岸线、大陆板块、经纬网、核心枢纽点）。
- * 2. 在外部 Nominatim / Wikipedia 网络受限或离线部署环境下，提供真实经纬度坐标与权威地理背景回退（诚实标注 builtin_gazetteer）。
+ * 1. 为 MapLibre GL JS 提供零外部依赖、离线可用的双主题矢量底图要素（海岸线、大陆板块、经纬网、核心枢纽点）。
+ * 2. 在外部 Nominatim / Wikipedia 网络受限或离线部署环境下，提供真实经纬度坐标与人工编写的背景参考（诚实标注 builtin_gazetteer）。
  */
 
 export interface GazetteerEntry {
@@ -229,7 +229,7 @@ export const WORLD_ATLAS_GAZETTEER: GazetteerEntry[] = [
     countryCode: "US",
     adminArea: "California",
     city: "San Francisco",
-    category: "全球 AI 大模型、半导体与开源软件发源地",
+    category: "AI、半导体与开源软件产业集群",
     elevationOrTerrain: "北加州太平洋沿岸半岛与旧金山湾 · 海拔约 16m",
     wikiSlugEn: "San_Francisco",
     factualSummary:
@@ -475,7 +475,7 @@ export const WORLD_ATLAS_GAZETTEER: GazetteerEntry[] = [
     countryCode: "IS",
     adminArea: "Capital Region",
     city: "Reykjavik",
-    category: "全球纬度最高首都 / 100% 可再生地热算力基地",
+    category: "高纬度首都 / 地热与水电资源",
     elevationOrTerrain: "北大西洋火山裂谷海岸 · 海拔约 14m",
     wikiSlugEn: "Reykjav%C3%ADk",
     factualSummary:

@@ -1,6 +1,7 @@
 {
   "name": "@omnikit/web",
-  "version": "0.1.0",
+  "version": "0.4.0-dev.1",
+  "license": "MIT",
   "private": true,
   "scripts": {
     "dev": "node scripts/prepare-map-worker.mjs && next dev --port 3000",
@@ -15,6 +16,7 @@
   "dependencies": {
     "@electric-sql/pglite": "^0.5.16",
     "@omnikit/shared": "workspace:*",
+    "cheerio": "^1.2.0",
     "drizzle-orm": "^0.45.4",
     "ioredis": "^5.6.0",
     "lucide-react": "^1.74.0",

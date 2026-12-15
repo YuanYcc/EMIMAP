@@ -24,7 +24,7 @@ interface MemoryEntry {
   expiresAt: number;
 }
 
-class MemoryLruCacheAdapter implements CacheAdapter {
+export class MemoryLruCacheAdapter implements CacheAdapter {
   public readonly driver = "memory-lru" as const;
   private readonly store = new Map<string, MemoryEntry>();
   private readonly counters = new Map<
@@ -40,7 +40,7 @@ class MemoryLruCacheAdapter implements CacheAdapter {
   async get<T>(key: string): Promise<T | null> {
     const item = this.store.get(key);
     if (!item) return null;
-    if (Date.now() > item.expiresAt) {
+    if (Date.now() >= item.expiresAt) {
       this.store.delete(key);
       return null;
     }
@@ -51,6 +51,8 @@ class MemoryLruCacheAdapter implements CacheAdapter {
   }
 
   async set<T>(key: string, value: T, ttlSeconds: number): Promise<void> {
+    this.store.delete(key);
+    if (ttlSeconds <= 0) return;
     if (this.store.size >= this.maxItems) {
       const oldestKey = this.store.keys().next().value;
       if (oldestKey !== undefined) {
@@ -74,7 +76,16 @@ class MemoryLruCacheAdapter implements CacheAdapter {
   ): Promise<{ allowed: boolean; remaining: number; resetInSeconds: number }> {
     const now = Date.now();
     const existing = this.counters.get(bucketKey);
-    if (!existing || now > existing.expiresAt) {
+    if (!existing || now >= existing.expiresAt) {
+      if (this.counters.size >= this.maxItems) {
+        for (const [key, bucket] of this.counters) {
+          if (bucket.expiresAt <= now) this.counters.delete(key);
+        }
+        // 容量耗尽时保留已有窗口，防止通过淘汰绕开限流。
+        if (this.counters.size >= this.maxItems) {
+          return { allowed: false, remaining: 0, resetInSeconds: windowSeconds };
+        }
+      }
       const expiresAt = now + windowSeconds * 1000;
       this.counters.set(bucketKey, { count: 1, expiresAt });
       return {
@@ -101,16 +112,20 @@ class MemoryLruCacheAdapter implements CacheAdapter {
   }
 }
 
-class RedisCacheAdapter implements CacheAdapter {
+export class RedisCacheAdapter implements CacheAdapter {
   public readonly driver = "redis" as const;
   private readonly client: Redis;
 
   constructor(redisUrl: string) {
     this.client = new Redis(redisUrl, {
-      maxRetriesPerRequest: 2,
-      connectTimeout: 4000,
+      maxRetriesPerRequest: 1,
+      connectTimeout: 1200,
+      commandTimeout: 1800,
+      retryStrategy: (n) => Math.min(250 * n, 5000),
       lazyConnect: true,
     });
+    // 连接信息不得进入日志。失败通过 ping 和命令返回值报告。
+    this.client.on("error", () => {});
   }
 
   async get<T>(key: string): Promise<T | null> {
@@ -120,6 +135,7 @@ class RedisCacheAdapter implements CacheAdapter {
   }
 
   async set<T>(key: string, value: T, ttlSeconds: number): Promise<void> {
+    if (ttlSeconds <= 0) return this.del(key);
     await this.client.set(key, JSON.stringify(value), "EX", ttlSeconds);
   }
 
@@ -133,15 +149,21 @@ class RedisCacheAdapter implements CacheAdapter {
     windowSeconds: number
   ): Promise<{ allowed: boolean; remaining: number; resetInSeconds: number }> {
     const key = `rl:${bucketKey}`;
-    const count = await this.client.incr(key);
-    if (count === 1) {
-      await this.client.expire(key, windowSeconds);
-    }
-    const ttl = await this.client.ttl(key);
+    // 在同一条原子指令里创建窗口，也可修复旧版本中遗留的无过期键。
+    const [count, ttl] = await this.client.eval(
+      `local n = redis.call("INCR", KEYS[1])
+       local ttl = redis.call("TTL", KEYS[1])
+       if ttl < 0 then
+         redis.call("EXPIRE", KEYS[1], ARGV[1])
+         ttl = tonumber(ARGV[1])
+       end
+       return {n, ttl}`,
+      1, key, windowSeconds
+    ) as [number, number];
     return {
       allowed: count <= maxRequests,
       remaining: Math.max(0, maxRequests - count),
-      resetInSeconds: ttl > 0 ? ttl : windowSeconds,
+      resetInSeconds: Math.max(1, ttl),
     };
   }
 

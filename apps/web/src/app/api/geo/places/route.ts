@@ -1,3 +1,4 @@
+import { readJsonBody } from "@/lib/http/api-response";
 import { NextRequest } from "next/server";
 import { CreateSavedPlaceSchema } from "@omnikit/shared";
 import { createSavedPlace, listSavedPlaces } from "@/lib/geo/service";
@@ -49,7 +50,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const body = await req.json();
+    const body = await readJsonBody(req);
     const parsed = CreateSavedPlaceSchema.parse(body);
     const created = await createSavedPlace(clientId, parsed);
 

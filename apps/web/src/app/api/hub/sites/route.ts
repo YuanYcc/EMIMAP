@@ -1,3 +1,4 @@
+import { readJsonBody } from "@/lib/http/api-response";
 import { NextRequest } from "next/server";
 import {
   CreateCustomSiteSchema,
@@ -67,7 +68,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const body = await req.json();
+    const body = await readJsonBody(req);
     const parsed = CreateCustomSiteSchema.parse(body);
     const created = await createCustomSite(clientId, parsed);
 

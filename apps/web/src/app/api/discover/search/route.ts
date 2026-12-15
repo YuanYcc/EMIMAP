@@ -1,3 +1,4 @@
+import { readJsonBody } from "@/lib/http/api-response";
 import { NextRequest } from "next/server";
 import { DiscoverSearchRequestSchema } from "@omnikit/shared";
 import {
@@ -34,9 +35,9 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const body = await req.json();
+    const body = await readJsonBody(req);
     const parsed = DiscoverSearchRequestSchema.parse(body);
-    const result = await runResourceDiscoveryAgent(parsed);
+    const result = await runResourceDiscoveryAgent(parsed, { env: {} });
 
     return apiOk(result, {
       startedAt,

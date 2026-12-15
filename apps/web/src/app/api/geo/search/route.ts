@@ -1,19 +1,20 @@
+import { z } from "zod";
 import { NextRequest } from "next/server";
-import { searchGeoPlaces } from "@/lib/geo/service";
+import { searchGeo } from "@/lib/geo/service";
 import { getCacheStore } from "@/lib/cache/store";
 import {
   apiError,
   apiOk,
   handleUnexpectedApiError,
 } from "@/lib/http/api-response";
-import { resolveClientWorkspaceId } from "@/lib/session/client-id";
+import { buildClientCookieHeader, resolveClientWorkspaceId } from "@/lib/session/client-id";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   const startedAt = Date.now();
   try {
-    const { clientId } = await resolveClientWorkspaceId();
+    const { clientId, isNewCookie } = await resolveClientWorkspaceId();
     const rl = await getCacheStore().checkRateLimit(
       `geo:search:${clientId}`,
       60,
@@ -26,9 +27,9 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const q = new URL(req.url).searchParams.get("q") || "";
-    const items = await searchGeoPlaces(q);
-    return apiOk({ items }, { startedAt });
+    const q = z.string().trim().min(1, "请填写地名").max(140).parse(new URL(req.url).searchParams.get("q"));
+    const result = await searchGeo(q);
+    return apiOk(result, { startedAt, headers: isNewCookie ? { "Set-Cookie": buildClientCookieHeader(clientId) } : undefined });
   } catch (err) {
     return handleUnexpectedApiError(err, startedAt);
   }

@@ -19,7 +19,7 @@ export async function isAdmin() {
   const token = (await cookies()).get(COOKIE)?.value;
   const password = configuredPassword();
   if (!password || !token || !/^[a-f0-9]{64}$/.test(token)) return false;
-  return (await getCacheStore().get<string>(sessionKey(token, password))) === "Admin";
+  return (await getCacheStore().get<string>(sessionKey(token, password)).catch(() => null)) === "Admin";
 }
 
 export async function signInAdmin(username: string, suppliedPassword: string) {
@@ -42,6 +42,6 @@ export async function signOutAdmin() {
   const jar = await cookies();
   const token = jar.get(COOKIE)?.value;
   const password = configuredPassword();
-  if (token && password) await getCacheStore().del(sessionKey(token, password));
   jar.delete(COOKIE);
+  if (token && password) await getCacheStore().del(sessionKey(token, password)).catch(() => {});
 }

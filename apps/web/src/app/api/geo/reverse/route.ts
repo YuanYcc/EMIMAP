@@ -7,14 +7,14 @@ import {
   apiOk,
   handleUnexpectedApiError,
 } from "@/lib/http/api-response";
-import { resolveClientWorkspaceId } from "@/lib/session/client-id";
+import { buildClientCookieHeader, resolveClientWorkspaceId } from "@/lib/session/client-id";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   const startedAt = Date.now();
   try {
-    const { clientId } = await resolveClientWorkspaceId();
+    const { clientId, isNewCookie } = await resolveClientWorkspaceId();
     const rl = await getCacheStore().checkRateLimit(
       `geo:reverse:${clientId}`,
       60,
@@ -33,8 +33,8 @@ export async function GET(req: NextRequest) {
       lon: searchParams.get("lon"),
     });
 
-    const result = await reverseGeocodeCoordinate(parsed.lat, parsed.lon);
-    return apiOk(result, { startedAt });
+    const result = await reverseGeocodeCoordinate(parsed.lat, parsed.lon, { refresh: searchParams.get("refresh") === "1", localOnly: searchParams.get("local") === "1" });
+    return apiOk(result, { startedAt, headers: isNewCookie ? { "Set-Cookie": buildClientCookieHeader(clientId) } : undefined });
   } catch (err) {
     return handleUnexpectedApiError(err, startedAt);
   }
