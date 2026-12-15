@@ -15,6 +15,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -27,6 +28,11 @@ public final class OnlineActivity extends UiActivity {
   private String origin;
   private ValueCallback<Uri[]> chooser;
   private ProgressBar progress;
+  private TextView loading;
+  private FrameLayout frame;
+  private String startUrl;
+  private boolean queued;
+  private boolean unavailable;
 
   @Override
   public void onCreate(Bundle state) {
@@ -46,6 +52,7 @@ public final class OnlineActivity extends UiActivity {
       finish();
       return;
     }
+    startUrl = origin + path;
     LinearLayout bar = add(root, row(), MATCH, 54, 0);
     pad(bar, 10, 4);
     add(bar, action("退出", false, this::finish), WRAP, WRAP, 0);
@@ -55,25 +62,62 @@ public final class OnlineActivity extends UiActivity {
     title.setEllipsize(TextUtils.TruncateAt.MIDDLE);
     title.setOnClickListener(v -> toast(origin));
     gap(bar, 6);
-    add(bar, action("刷新", false, () -> web.reload()), WRAP, WRAP, 0);
+    add(
+      bar,
+      action("刷新", false, () -> {
+        if (web != null) web.reload();
+      }),
+      WRAP,
+      WRAP,
+      0
+    );
     gap(bar, 6);
     add(
       bar,
       action("浏览器", false, () -> {
-        if (Sites.sameOrigin(origin, web.getUrl())) external(web.getUrl());
+        String url = web != null && Sites.sameOrigin(origin, web.getUrl()) ? web.getUrl() : startUrl;
+        external(url);
       }),
       WRAP,
       WRAP,
       0
     );
     progress = add(root, new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal), MATCH, 2, 0);
+    progress.setIndeterminate(true);
+    frame = grow(root, new FrameLayout(this), 1);
+    loading = label("正在启动系统网页组件…", 14, muted, false);
+    frame.addView(loading, new FrameLayout.LayoutParams(MATCH, MATCH));
+    loading.setBackgroundColor(canvas);
+    loading.setGravity(android.view.Gravity.CENTER);
+    if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+      android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+      this::back
+    );
+  }
+
+  // First let Android transfer window focus from the native screen. Cold-starting
+  // Chromium in onCreate can block the focus event for several seconds on slow devices.
+  @Override
+  public void onWindowFocusChanged(boolean focused) {
+    super.onWindowFocusChanged(focused);
+    if (!focused || queued || unavailable || web != null || loading == null) return;
+    queued = true;
+    root.postOnAnimationDelayed(() -> {
+      queued = false;
+      if (unavailable || !hasWindowFocus() || web != null || isFinishing() || isDestroyed()) return;
+      startBrowser();
+    }, 150);
+  }
+
+  private void startBrowser() {
     try {
-      web = grow(root, new WebView(this), 1);
+      web = new WebView(this);
+      frame.addView(web, 0, new FrameLayout.LayoutParams(MATCH, MATCH));
     } catch (RuntimeException | LinkageError e) {
-      toast("请安装或更新 Android System WebView");
-      finish();
+      browserFallback("当前手机没有可用的 Android 系统网页组件。");
       return;
     }
+    progress.setIndeterminate(false);
     web.setBackgroundColor(canvas);
     web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
     web.setSaveEnabled(false);
@@ -107,6 +151,7 @@ public final class OnlineActivity extends UiActivity {
             finish();
             return;
           }
+          loading.setText("正在加载 " + origin.substring(8) + "…");
           if (chooser != null) {
             chooser.onReceiveValue(null);
             chooser = null;
@@ -114,14 +159,29 @@ public final class OnlineActivity extends UiActivity {
         }
 
         @Override
+        public void onPageCommitVisible(WebView v, String url) {
+          if (Sites.sameOrigin(origin, url)) revealWeb();
+        }
+
+        @Override
+        public void onPageFinished(WebView v, String url) {
+          if (Sites.sameOrigin(origin, url)) revealWeb();
+        }
+
+        @Override
         public void onReceivedError(WebView v, WebResourceRequest request, WebResourceError error) {
-          if (request.isForMainFrame()) toast("页面不可用，请检查网络和证书后刷新");
+          if (request.isForMainFrame()) {
+            loading.setText("页面不可用，请检查网络和证书后刷新。");
+            toast("页面不可用，请检查网络和证书后刷新");
+          }
         }
 
         @Override
         public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail detail) {
-          toast("网页进程已退出，请重新打开");
-          finish();
+          if (web == v) web = null;
+          frame.removeView(v);
+          v.destroy();
+          browserFallback("系统网页组件已停止响应。");
           return true;
         }
       }
@@ -160,11 +220,39 @@ public final class OnlineActivity extends UiActivity {
       if (Sites.sameOrigin(origin, url)) confirmExternal(url);
       else toast("请在浏览器打开页面后执行导出，网页与浏览器的本地记录独立。");
     });
-    if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-      android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-      this::back
-    );
-    web.loadUrl(origin + path);
+    web.loadUrl(startUrl);
+  }
+
+  private void browserFallback(String reason) {
+    if (isFinishing() || isDestroyed() || unavailable) return;
+    unavailable = true;
+    progress.setVisibility(View.INVISIBLE);
+    loading.setText("无法显示网页");
+    loading.setVisibility(View.VISIBLE);
+    new AlertDialog.Builder(this)
+      .setTitle("打开在线工作台")
+      .setMessage(
+        reason +
+          "可先更新 Android System WebView，也可在系统浏览器中访问 " +
+          startUrl +
+          "。本机记录保留在应用内。"
+      )
+      .setNegativeButton("返回本机", null)
+      .setPositiveButton("系统浏览器", (d, i) -> external(startUrl))
+      .setNeutralButton("复制地址", (d, i) -> {
+        android.content.ClipboardManager clip = getSystemService(android.content.ClipboardManager.class);
+        if (clip != null) {
+          clip.setPrimaryClip(android.content.ClipData.newPlainText("EMIMAP", startUrl));
+          toast("已复制站点地址");
+        }
+      })
+      .setOnDismissListener(d -> finish())
+      .show();
+  }
+
+  private void revealWeb() {
+    if (web == null) return;
+    loading.setVisibility(View.GONE);
   }
 
   private void external(String url) {
@@ -231,7 +319,7 @@ public final class OnlineActivity extends UiActivity {
       chooser = null;
     }
     if (web != null) {
-      root.removeView(web);
+      frame.removeView(web);
       web.destroy();
       web = null;
     }

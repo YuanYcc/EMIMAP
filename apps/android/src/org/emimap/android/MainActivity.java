@@ -495,6 +495,21 @@ public final class MainActivity extends UiActivity {
       place(shortcuts, action("全球地图与国家简报", false, () -> website(saved, "/map")), 12);
       place(shortcuts, action("浏览器跑分与榜单", false, () -> website(saved, "/andmore")), 8);
       place(shortcuts, action("打开工作台", false, () -> website(saved, "/")), 8);
+      place(
+        shortcuts,
+        action("在系统浏览器打开", false, () -> {
+          try {
+            startActivity(
+              new Intent(Intent.ACTION_VIEW, Uri.parse(Sites.origin(saved))).addCategory(
+                Intent.CATEGORY_BROWSABLE
+              )
+            );
+          } catch (RuntimeException e) {
+            toast("请检查地址或安装支持 HTTPS 的浏览器");
+          }
+        }),
+        8
+      );
       note(
         shortcuts,
         "移除地址后不会自动访问该站点。站点数据单独管理，清理会退出登录并可能影响匿名收藏与历史。",
@@ -528,12 +543,16 @@ public final class MainActivity extends UiActivity {
           )
           .setNegativeButton("取消", null)
           .setPositiveButton("确认清除", (d, i) -> {
-            CookieManager.getInstance().removeAllCookies(ok -> CookieManager.getInstance().flush());
-            WebStorage.getInstance().deleteAllData();
-            android.webkit.WebView helper = new android.webkit.WebView(this);
-            helper.clearCache(true);
-            helper.destroy();
-            toast("已请求清除站点数据");
+            try {
+              CookieManager.getInstance().removeAllCookies(ok -> CookieManager.getInstance().flush());
+              WebStorage.getInstance().deleteAllData();
+              android.webkit.WebView helper = new android.webkit.WebView(this);
+              helper.clearCache(true);
+              helper.destroy();
+              toast("已请求清除站点数据");
+            } catch (RuntimeException | LinkageError error) {
+              toast("系统网页组件不可用，请更新后再清除");
+            }
           })
           .show()
       ),
