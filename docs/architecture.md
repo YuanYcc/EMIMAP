@@ -1,48 +1,141 @@
-# 开发者技术架构文档
+# EMIMAP 0.4 技术架构
 
-## 1. 设计哲学与核心准则
+[首页](../README.md) · [用户手册](user-guide.md) · [部署与回退](../deploy/README.md) · [开发报告](开发报告.md)
 
-1. **真实性优先**：严禁使用静态模拟假分数或虚构数据冒充真实测量结果。全站通过 `ProvenanceBadge`（`measured` / `web_verified` / `ai_inferred` / `native_only`）强制区分数据出处与执行边界。
-2. **密钥零泄漏与可信端点绑定**：所有服务器端第三方密钥（`OPENAI_API_KEY`、`GEMINI_API_KEY` 等）仅由 Node.js 服务端路由读取，绝不添加 `NEXT_PUBLIC_` 前缀，且**严格绑定管理员配置的可信端点**（OpenAI 绑定 `OPENAI_BASE_URL` 默认 `https://api.openai.com/v1`，Gemini 绑定 `https://generativelanguage.googleapis.com` 并使用 `x-goog-api-key` 请求头传输）。任何用户自定义 Base URL 或 `openai_compatible` 模式均强制要求用户自带密钥（BYOK），防止服务端密钥向第三方地址外泄。
-3. **同构 PostgreSQL 数据层**：`apps/web/src/lib/db/client.ts` 同时支持标准外部 `postgresql://` 连接池（`pg`）与零守护进程内嵌原生 PostgreSQL（`@electric-sql/pglite`），共享完全一致的 `drizzle/0000_initial_schema.sql` 迁移脚本与 Drizzle Schema。
+## 1　进程与信任范围
 
-## 2. 第一阶段 API 接口契约
+EMIMAP 延续 OmniKit AI 的 pnpm 工作区。网页、Windows 本机工作台共用同一套 Next.js App Router 页面、服务端路由和数据库契约。原生工具保留独立入口和独立的测量口径。
 
-所有接口均返回统一的 `ApiResponse<T>` JSON 信封格式（附带 `meta.requestId`、`meta.timestamp` 与 `meta.durationMs`）：
+```mermaid
+flowchart LR
+  B[电脑和手机浏览器] -->|HTTPS| W[EMIMAP 网页与 API]
+  W --> P[(PostgreSQL)]
+  W --> R[(Redis)]
+  W -->|公开来源| S[地图及新闻等服务]
+  W -->|管理员请求| O[独立 OrbitRun]
+  E[Electron 主进程] -->|回环端口和启动令牌| L[本机 Next.js]
+  E -->|用户选择| J[基米大师]
+  L --> D[(PGlite)]
+  L -->|可选的公开索引| W
+  E -->|可选的榜单| W
+  L -->|本机模型| M[Ollama 兼容接口]
+  J -->|用户选择| M
+  A[Android 原生应用] -->|健康检查与只读榜单| W
+  A -->|用户打开| B
+```
 
-- `GET /api/health`：深度健康检查，实测 PostgreSQL 查询延迟、预置站点数、缓存驱动连通性与服务端 AI 密钥配置布尔状态。
-- `GET /api/hub/sites`：支持 `?q=`、`?category=`、`?official=true`、`?favorites=true` 多条件查询当前工作区可见网站（合并系统预置与当前会话自定义条目）。
-- `POST /api/hub/sites`：新增用户自定义网址（内置速率限制、`http/https` 协议强制校验与凭据剥离检查）。
-- `PATCH /api/hub/sites/:id`：切换任意站点收藏状态，或编辑当前用户创建的自定义网址（系统内置官方站点受写保护，篡改基础属性将返回 `403 FORBIDDEN_OPERATION`）。
-- `DELETE /api/hub/sites/:id`：删除用户自定义网址（系统内置站点禁止删除）。
-- `GET /api/hub/export` & `POST /api/hub/export`：导出与按 URL 自动去重导入自定义书签 JSON。
-- `GET /api/ai/status` & `POST /api/ai/status`：查询服务端大模型网关就绪状态及执行**服务端点连通性检查**（强制公网 HTTPS、禁止自动跟随重定向、校验域名全部解析 IP 并锁定 Socket 建连目标，返回 `endpointReachable` 与三态模型结果 `modelStatus: confirmed | not_found | unverifiable`）。
+- 网页服务使用 Node.js runtime。`apps/web/src/proxy.ts` 首次打开工作台时下发随机工作区 Cookie，防止并发首屏请求各自创建独立身份。`x-omnikit-client-id` 保留给旧 API 与客户端。工作区标识是匿名持有凭据，不能作为已验证的用户账号。禁止把它写入公共日志、截图和共享链接。互联网多人部署若要求强隔离，需要单独引入账号和对象授权。
+- `packages/shared/src/modules.ts` 驱动导航、命令面板和首页入口。网页根据设备提示选择布局，Electron 和 Android 有专用标识。工具路由也校验平台。页面可见性用于减少冗余，服务权限始终由后端判断。
+- `apps/desktop/main.cjs` 管理渲染器、本机进程与外部链接。沙箱、上下文隔离默认开启，预加载只暴露限定操作。每次启动生成临时令牌，校验本机 Host、请求来源与令牌。桌面服务固定回环监听，数据目录与浏览器工作区独立。
+- `apps/desktop/lib/host.cjs` 调用随包的 `JimiMaster.exe --snapshot`。限制输出规模、字段与运行时间，缺项保持缺项。手动打开完整工具后由原生程序管理操作确认，网页没有任意命令执行接口。
+- `apps/android` 只申请网络权限。性能测试和硬件信息由系统 API 提供，报告经系统文件选择器导出。可选站点用 HTTPS，系统浏览器和独立 `:online` WebView 进程均可访问。原生层没有网页 JavaScript 桥，内嵌页故障不会接管本机测试历史。
 
-## 2.1 第二阶段 API 接口契约（统一 AI 网关、全球地图与自主资源检索）
+## 2　请求、身份和存储
 
-- `POST /api/ai/chat`：统一大模型文本推理接口，适配 `openai`、`gemini` 与 `openai_compatible`，复用 `safe-upstream.ts` 全部公网 DNS IP 绑定、无重定向与可信端点密钥隔离规则。
-- `GET /api/geo/search?q=`：全球城市、国家、地标与坐标检索（融合 OpenStreetMap Nominatim 实时检索与内置权威空间基准索引）。
-- `GET /api/geo/reverse?lat=&lon=`：全球任意 WGS84 坐标逆地理编码、半球/太阳时区带计算与周边参考要素 Haversine 距离排序。
-- `GET /api/geo/places`、`POST /api/geo/places`、`DELETE /api/geo/places/:id`：按客户端会话隔离的收藏地点 PostgreSQL（`saved_places` 表）持久化接口。
-- `POST /api/geo/analyze` & `GET /api/geo/history`：针对选中地点执行三源严格隔离的空间问答（`measured` 实测地理要素 / `web_verified` 公开百科与 OSM 信源 / `ai_inferred` 模型推理或无密钥优雅降级），并持久化至 `geo_query_history` 表。
-- `POST /api/discover/search`：AI 自主资源寻找代理接口，内置正版与安全合规拦截门禁，输出四步执行轨迹（需求拆解 → 多源检索 → 官方域名核验 → 选型综述）及包含可验证依据与注意事项的结构化资源清单。
+大多数 Web API 使用 `ApiResponse<T>`，含 `ok`、`data` 或 `error` 及请求元信息。健康状态、部分拒绝响应与原有 CPU 榜单使用较短的 JSON 结构。客户端先检查 HTTP 状态及响应类型，再解析对应结构。敏感响应采用 `private, no-store`，限制请求体，错误信息不得包含完整 SQL、密钥或上游响应正文。
 
-## 3. 可回缩悬停弹出导航栏与模态抽屉无障碍实现
+| 接口 | 行为 |
+| --- | --- |
+| `GET /api/health` | 公开探活，数据库或已配置缓存异常返回 503，详细指标从管理面板获取 |
+| `GET, POST /api/hub/sites`、`PATCH, DELETE /api/hub/sites/[id]` | 当前工作区的预置和自定义网站、筛选、编辑、收藏。预置内容受保护 |
+| `GET, POST /api/hub/export` | 版本化备份、预览和事务合并，兼容旧格式 |
+| `GET /api/geo/search`、`GET /api/geo/reverse` | 地名与坐标检索、地址与本地多边形判定。`local=1` 可做纯本地反查 |
+| `/api/geo/places`、`/api/geo/history`、`POST /api/geo/analyze` | 地点收藏、分析、历史回看，按工作区隔离 |
+| `POST /api/discover/search` | 目录、多源检索、发布者核验依据、可选的个人模型与搜索 |
+| `GET, POST /api/ai/status`、`POST /api/ai/chat` | 站点配置详情限管理员。自带密钥可做连接检查，通用对话需个人密钥 |
+| `POST /api/news/index`、`POST /api/news/brief` | 公共候选集与完整简报两种接口，服务器端拒绝未知地区 |
+| `/api/news/access`、`POST /api/news/headlines` | 查询、激活和撤销新闻授权，单独确认的标题译读只用个人配置 |
+| `POST /api/bench/interpret` | 按勾选字段请求个人模型，也用于连接排查。禁止使用服务器新闻额度 |
+| `POST /api/bench/challenge`、`GET, POST /api/bench/leaderboard` | 一次性负载、前 20 名和显式提交，详见第 6 节 |
+| `GET /api/admin/status`、`GET, POST /api/admin/console`、`POST /api/admin/news` | 诊断、OrbitRun 手动预约、限频刷新。写操作还要提供指定动作头 |
 
-- **可回缩侧边栏 (`apps/web/src/components/shell/collapsible-sidebar.tsx`)**：
-  - **默认回缩模式 (`isPinned = false`)**：主布局左侧仅保留 `60px` 占位槽，导航栏平时呈现紧凑图标导轨；鼠标移入 (`onMouseEnter`) 时导航栏平滑扩展至 `260px` 并悬浮于左侧边缘，**不触发右侧主画布内容重排（Zero Layout Shift）**；鼠标移出 (`onMouseLeave`) 自动回缩至 `60px`。
-  - **固定展开模式 (`isPinned = true`)**：点击导航栏右上角固定按钮可将导航栏常驻锁定在 `260px`，偏好持久化于 `localStorage`。
-  - **移动端适配 (`< 768px`)**：自动隐藏桌面侧轨，改为顶部按钮唤起全高模态抽屉菜单。
-- **AI 设置抽屉 (`apps/web/src/components/shell/ai-settings-drawer.tsx`)**：遵循 W3C WAI-ARIA APG Dialog (Modal) 规范，打开时自动将焦点移入抽屉控件，限制 `Tab` / `Shift + Tab` 在抽屉内部循环，支持 `Escape` 关闭，并在关闭后自动将焦点还原至原触发入口按钮。
+### 数据库和缓存
 
-## 4. 关联决策记录
+采用 Drizzle ORM，`lib/db/client.ts` 只创建一次数据库句柄，并让同进程首次请求共享初始化任务。失败后可重试。`postgres://` 与 `postgresql://` 连接标准 PostgreSQL，`pglite://` 指定本地库，`memory://` 只用于试验。无配置时使用用户目录的持久化 PGlite，未知格式直接报错。
 
-- 技术调研来源、三种设计方向对比及桌面/移动/无障碍审查记录详见：[research-and-design-decisions.md](./research-and-design-decisions.md)。
+1. `0000_initial_schema.sql` 保留原有站点、收藏、地点、历史与跑分记录。24 个站点按所属者与 slug 批量更新，仅修改有差异的行。
+2. `0001_news_snapshots.sql` 单独保存公开新闻索引。`fetched_at` 是上次成功时间，`checked_at` 是最近尝试时间。
+3. `0002_bench_leaderboard.sql` 新增按负载、版本、得分、时间与 UUID 读取的索引，旧版本的成绩仍保留在原表。
 
-## Phase 3 浏览器跑分
+本地不配置 Redis 时使用有容量和过期限制的内存缓存，重启后会话、计数和挑战失效。配置 Redis 后由它协调会话、挑战、限额和共享缓存。故障时报告降级，授权与限额不会自动转为无限制使用。多人或多实例部署使用独立 PostgreSQL 和 Redis。数据迁移前先在备份副本试运行。
 
-`POST /api/bench/challenge` 创建会话绑定、三分钟有效的 CPU 负载。客户端运行统一版本的整数负载后，可向 `POST /api/bench/leaderboard` 显式提交。服务器复算校验值，以挑战 UUID 为主键拒绝重放，并将模式和版本、操作系统及逻辑线程数同成绩写入。公开榜单只返回浏览器 CPU 版本的前 20 条。客户端计时和硬件字段仍可伪造，因此不授予硬件认证。
+## 3　地图与信息呈现
 
-WebGL2、内存和 OPFS 使用浏览器实测并保存在本机。测速默认请求当前站点，可通过 `BENCH_LATENCY_ENDPOINTS` 添加最多五个同口径的 HTTPS 节点。远程节点须允许从本站发出的 CORS 请求，节点 URL 会发送到浏览器。每个请求使用独立超时，按成功样本中位数排序。
+`components/map/map-workspace.tsx` 管理选点、国家、消息与历史。`map-viewport.tsx` 管理 MapLibre，`svg-atlas.tsx` 负责缺少 WebGL 时的矢量交互。`atlas-labels.tsx` 将可点文字放入同一手势容器。地图移动时按动画帧投影并避让标签，控件尺寸由 ResizeObserver 更新，减少每帧布局测量。当前选点、测距点、收藏、工程节点按顺序竞争同一坐标。键盘用户仍能操作可见标记。
 
-地图概览使用 Natural Earth 1:110m 数据。交互底图和放大后的 SVG 使用 1:50m 国界与湖泊，街道视角使用 OpenStreetMap。可用源文件见 [Natural Earth 国家](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_50m_admin_0_countries.geojson) 与 [湖泊](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_50m_lakes.geojson)。执行 `python apps/web/scripts/update-atlas.py countries.geojson lakes.geojson` 可重新生成浏览器资源。公共 Nominatim 的搜索与逆查询共享一秒一次的速率限制，受限时显示内置结果。
+国别选择与测距采用独立状态。用户切换选区时取消失效请求，并在返回时核对归属。模型和搜索只在明确交互及相应设置下运行，外部分享链接不自动消耗个人服务。玻璃效果局限于浮动控件。表格、文章和重要读数使用高对比背景，保留深浅主题与降低透明度设置。
+
+![四点大圆距离和对照表，平太阳时按经度估计](images/distance.png)
+
+- `lib/geo/drawing.ts` 处理投影、跨日期变更线分段与大圆路径。`atlas.ts` 以 6371.0088 km 为半径按 Haversine 计算。经度偏移是平太阳时估算。坐标输入为纬度、经度，导出的 GeoJSON 数组为经度、纬度。
+- Natural Earth 使用 1:50m 国家与湖泊、1:10m 地名。运行时不下载全量源文件。多边形判断考虑洞和多面，坐标无法落入已知多边形时保留未知状态。城市索引与工程节点不能证明当前位置是某个城市。
+- 公开 Nominatim 只做已提交的查询。街道图在相应图层开启并到达缩放级别后取图，保留 OpenStreetMap 署名。遵守[来源使用条件](../THIRD_PARTY_NOTICES.md)。历史回放使用当时的资料，对旧版缺失的信息注明限制。
+
+### 复核或更新底图
+
+按 [manifest.json](../apps/web/public/atlas/manifest.json) 的版本和文件名，从 [Natural Earth 仓库](https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2/geojson) 取回三个未经修改的原件。执行以下只读检查。文件名、文件次序、SHA-256 或生成结果不一致时会报错。
+
+```sh
+python3 apps/web/scripts/update-atlas.py --check \
+  ne_50m_admin_0_countries.geojson \
+  ne_50m_lakes.geojson \
+  ne_10m_populated_places.geojson
+```
+
+更新时在独立分支使用 `--version 新版本号` 替代 `--check`。核对上游来源及变更后，重跑 `python3 apps/web/scripts/build-home-globe.py`，复查边界、标注、首页与离线图，并保留旧版产物以便回退。
+
+## 4　采集、缓存和可靠性
+
+`lib/sources/public-json.ts` 合并当前进程中的等价在途请求。读取上游时检查大小、HTTP 状态、内容与结构，校验后才缓存结果。服务只保留有限的来源状态和耗时供诊断。来源可处于在线获取、缓存、过期缓存、本地资料、参考链接或未取得状态。`fetchedAt` 反映实际获取时间。一个参考链接不能单独证明已成功访问页面。
+
+| 来源 | 新鲜期 | 额外保留期 | 默认请求预算 |
+| --- | --- | --- | --- |
+| Nominatim | 24 小时 | 6 天 | 搜索与反查共享每秒 1 次 |
+| Wikipedia 地点摘要 | 24 小时 | 6 天 | 每分钟 20 次 |
+| GitHub 搜索 | 15 分钟 | 6 小时 | 每分钟 8 次 |
+| npm 搜索 | 15 分钟 | 6 小时 | 每分钟 24 次 |
+| Steam 检索 | 1 小时 | 12 小时 | 每分钟 15 次 |
+
+超过新鲜期先尝试更新。受限或请求失败时，在保留期内可显示旧数据并报告原因。未取得有效远端内容时仍可检索本地目录。地名与资源的外部调用可用 `PUBLIC_DATA_OFFLINE=1` 禁用，浏览器主动加载的街道图、用户提供的模型和搜索服务、测速、OrbitRun 和外链各自使用网络。
+
+公开服务默认通过 `lib/http/safe-upstream.ts` 的 HTTPS 访问层，限制重定向和目标地址。受企业代理约束的运行环境可同时开启 `NODE_USE_ENV_PROXY=1` 与 `PUBLIC_DATA_USE_ENV_PROXY=1`。此选项仅用于代码中列举的固定公开主机。用户指定的模型地址和密钥不使用该公开数据代理通道。
+
+### 新闻库和更新
+
+`lib/news/snapshots.ts` 逐源处理联合国中文新闻、Global Voices、当月及前 3 个月的中英文时事日历，共 10 个抓取目标。目标数量、原始条数、去重候选数、确认的引用数及入选文章数代表不同阶段。按时间窗选择所需月份，用户看到的来源数可能少于 10。
+
+- `NEWS_AUTO_REFRESH=1` 时，`instrumentation.ts` 在 Node 启动后检查，之后每 15 分钟检查到期项。成功后等待 `NEWS_REFRESH_DAYS` 天，默认 3，可选 1 至 14。关闭自动刷新时可按需更新，新增或更改数据源后也可由管理员发起刷新。
+- 进程内任务共享，实例间用缓存限制启动频率。每次至多同时读两个来源。有旧快照则立即返回并在后台更新。全新库首个请求最多等待约 13.5 秒，后续任务可继续完成。
+- 解析失败、无有效条目、异常状态或超时不会把旧值清空，30 分钟后允许重试。单个来源的写库异常与上游故障分开记录，其余来源继续处理。完成有效更新时清理不再使用且超过 120 天未检查的记录。
+- 变更解析或地名归属规则时递增 `indexVersion`，按新规则重建公开索引。个人搜索结果、个人密钥和模型输出不会混进公共新闻快照。数据库备份、新闻刷新和软件升级相互独立。
+
+## 5　国家简报与模型
+
+入口为 `lib/news/service.ts`，共享契约在 `packages/shared/src/news.ts`。默认时间窗 30 天，亦可用 7 或 90 天。
+
+1. **采集和归属**　`document.ts`、`articles.ts`、`mentions.ts` 按有限的 HTML/XML 格式提取题名或事件摘要、日期、出处、链接与地区。区分事件日期和发布日期，处理会场、相似地名等歧义。新来源要保留原始出处、署名和使用条件。
+2. **合并与去重**　可选的 Brave Search / Tavily 按地区查找额外材料，只接纳带可用日期且能匹配地区的结果。`rank.ts` 依据标题、链接和词重合度去重，综合公共影响、持续性、政策和来源，降低琐事权重。日期只影响部分得分。
+3. **判断关联**　`association.ts` 在短名单中提取直接涉及多地的报道，以及相隔不超过 7 天、涉及不同所选国家的同一具名会议报道。模型可见至多 32 个候选，先判断材料能否支持重要关联。返回的证据编号必须通过程序复核。共同主题或同一地点本身不够。
+4. **筛选文章**　确认的关联材料优先，其余报道独立排序。单国或缺少共同议题时从合并候选中选择。程序只接受有效候选编号，丢弃越界或重复值。模型不会生成新的来源网址。总数最多 10 条，最终没有国别配额。部分回退时逐条保留 `pickedBy`。缺少证据时仍需核对原始报道，不能据此断定现实中无关联。
+5. **阅读与导出**　展开、按地区或主题过滤都使用已有结果。译读需要另行确认，原文和来源保持可见，保留数值与单位复核。标题摘要或译文仅供筛选，决策时应阅读原始来源。
+
+个人模型可选择 OpenAI、Gemini、兼容 HTTPS 端点或桌面本机的 `127.0.0.1:11434/v1`。使用自定义云地址时需要用户自己的密钥。浏览器密钥限标签页会话，转发时会经过用户选择的 EMIMAP 后端。不得部署在不可信环境，也不要把请求体记录到代理日志。
+
+站点新闻 AI 单独控制。`NEWS_AI_ALLOWLIST` 保存邀请码的 SHA-256 摘要，激活后签发随机会话，最长 12 小时。处理请求时仍会检查名单。管理员可使用同一受限功能。每日默认每身份 12 次、总计 100 次，按 UTC 日期计。一次请求可能涉及多次推理。额度只管简报，实际费用应向服务商监控。硬件解读、通用对话、地点和资源问答、个人扩展搜索、译读均不使用该额度。
+
+桌面可单独开启远端新闻。当配置个人模型或个人检索时，向 `/api/news/index` 只发送选区与范围等公开参数，最多取得 96 条候选，再在本机服务筛选。远端返回的链接、条目和地区需要校验。桌面授权和身份按目标站点隔离。撤销新闻授权会停用相应的站点 AI 权限，仍可读取公开索引。断开服务器后回到本地。
+
+## 6　跑分和工具
+
+`apps/web/public/bench` 中的脚本在 Worker 内运行 CPU 单线程、CPU 并行、图形、内存和存储任务。浏览器不提供某项 API、任务被中止或页面不可用时不生成替代分数。页面帧率单独采样。站点延迟按成功请求的中位数展示。普通历史存于本机。
+
+公开榜单只比较同版本 `browser-cpu` 单线程成绩。挑战绑定工作区，有效期 180 秒。服务端核对计算结果，限制频率，以挑战 UUID 避免同次测试反复入榜。只展示匹配版本的前 20 条。客户端计时与系统信息仍为自报，不应把榜单用于硬件认证或奖励发放。桌面连接后可手动提交，连接本身不发布历史。原生 Windows 与 Android 的负载、原生报告和浏览器成绩分开存储。
+
+Windows 原生工具使用 .NET 10 WinForms。先展示本机基础采样，详细检测按需调用 CIM。可取消的性能测试独立于网络管理。修改前保留 DNS 配置快照，无法确认设备时使用只读路径。Android 采用 SDK 36，最低 API 26，原生测试在应用私有目录中使用可选临时文件。两端的模型请求均由用户提供接口并确认字段。
+
+## 7　控制台、打包和扩展
+
+- `/console` 的任务与备注保存在客户端，版本化导入、跨标签冲突检测、可导出交接文本。`/admin` 使用独立的 8 小时会话，未配置足够长度的管理员密码时禁用登录。诊断页只在可见时自动刷新，保留最近 30 次采样。磁盘和进程数据反映程序所在环境。
+- `lib/console/orbit.ts` 调用独立 OrbitRun 的 `/api/v1/health`、`agents`、`quota` 和 `queue`。无服务、上游不支持、无样本与请求失败分别表示。写入须显式启用、具备权限且经用户确认，只传项目简称、类型、优先级与额度字段，预约为手动模式。没有命令执行和远端自动派发。许可见[第三方声明](../THIRD_PARTY_NOTICES.md)。
+- `scripts/assemble-runtime.mjs` 从 Next standalone 追踪结果生成可迁移目录。拒绝符号链接、冲突版本，排除环境配置，补入静态资源、SQL、WASM 和许可。`scripts/register-client.mjs` 登记下载，`scripts/package-server.mjs` 校验客户端、许可和部署文件。Windows 工作台不重复携带自己的完整 ZIP。
+- 增加新模块时先更新共享注册表、平台过滤和接口验证。新增数据源时提供格式样本、时效、失败状态及去重测试。更改跑分算法时升级负载版本。新增数据库字段时用向前兼容的 SQL，更新 Drizzle 契约、打包检查及备份恢复验证。提交前运行[验证命令](../README.md#验证)。
