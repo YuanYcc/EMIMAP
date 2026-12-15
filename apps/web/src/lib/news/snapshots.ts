@@ -7,6 +7,8 @@ import { readPublic } from "@/lib/sources/public-json";
 import { parseCalendar, parseChineseCalendar, parseFeed } from "./articles";
 
 export const DAY = 86_400_000;
+// 解析与归属规则升级时重建索引，避免沿用旧版的地区标注。
+const indexVersion = "v4-";
 export function refreshDays() {
   const n = Number(process.env.NEWS_REFRESH_DAYS);
   return Number.isInteger(n) && n >= 1 && n <= 14 ? n : 3;
@@ -40,26 +42,26 @@ export function feeds(now = new Date()): Feed[] {
       "https://zh.wikipedia.org/zh-hans/" +
       encodeURIComponent(year + "年" + num + "月");
     list.push({
-      id: "v3-calendar-en-" + dateKey,
+      id: indexVersion + "calendar-en-" + dateKey,
       source: "Wikipedia 时事索引 · " + dateKey,
       url: en,
       parse: (html) => parseCalendar(html, en),
     });
     list.push({
-      id: "v3-calendar-zh-" + dateKey,
+      id: indexVersion + "calendar-zh-" + dateKey,
       source: "中文时事索引 · " + dateKey,
       url: zh,
       parse: (html) => parseChineseCalendar(html, zh, year, num),
     });
   }
   list.push({
-    id: "v3-un-zh",
+    id: indexVersion + "un-zh",
     source: "联合国新闻",
     url: "https://news.un.org/feed/subscribe/zh/news/all/rss.xml",
     parse: (xml) => parseFeed(xml, "联合国新闻", "news.un.org"),
   });
   list.push({
-    id: "v3-gv",
+    id: indexVersion + "gv",
     source: "Global Voices",
     url: "https://globalvoices.org/feed/",
     parse: (xml) => parseFeed(xml, "Global Voices", "globalvoices.org"),
@@ -240,7 +242,7 @@ export async function readArticles(range: number) {
   const sources = feeds();
   const selected = sources.filter(
     (f) =>
-      !f.id.startsWith("v3-calendar-") ||
+      !f.id.startsWith(indexVersion + "calendar-") ||
       f.id.slice(-7) >=
         new Date(Date.now() - range * DAY).toISOString().slice(0, 7),
   );

@@ -55,6 +55,10 @@ export const topics: [string, RegExp][] = [
     /\b(?:semiconductors?|AI|internet|chips?|digital|artificial intelligence|satellites?|technolog\w+|industry|tech|spacecraft|space station|space agency)\b|技术|芯片|半导体|人工智能|数字|产业|卫星|航天|探测器|太空|互联网/i,
   ],
   [
+    "区域安全",
+    /\b(?:armed conflicts?|joint (?:military )?exercises?|militaries|counterterrorism|civil war|invasions?)\b|联合演习|军事演习|武装冲突|反恐行动/i,
+  ],
+  [
     "公共卫生与社会",
     /\b(?:health\w*|virus\w*|diseases?|pandemic|vaccin\w*|refugees?|famine|migration|humanitarian|human rights|children|migrants?|hunger|epidemic|food insecurity)\b|疾病|病毒|健康|疫苗|难民|饥荒|移民|人道|人权|儿童|疫情|饥饿|粮食安全/i,
   ],

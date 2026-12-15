@@ -156,6 +156,42 @@ describe("新闻索引与归因", () => {
     expect(pact.regions).toContain("CN");
     expect(rankCandidates([actual, local], ["GB"], 30)).toHaveLength(2);
   });
+  it("美国及澳大利亚州名不会错误匹配另外的地区", () => {
+    expect(
+      mentionedRegions("Ruling in New Mexico, United States and New Jersey"),
+    ).toEqual(["US"]);
+    expect(
+      mentionedRegions("An election in New South Wales, Australia"),
+    ).toEqual(["AU"]);
+    expect(mentionedRegions("New England and England hold talks")).toEqual([
+      "US",
+      "GB",
+    ]);
+    expect(mentionedRegions("Democratic Republic of the Congo")).toEqual([
+      "CD",
+    ]);
+    expect(mentionedRegions("Republic of the Congo")).toEqual(["CG"]);
+    expect(mentionedRegions("Jersey and Mexico")).toEqual(["JE", "MX"]);
+  });
+  it("单一事故的报道数量不会掩盖长期政策，保留全国性影响线索", () => {
+    const crash = item(
+      "crash",
+      "The local government reports a vehicle collision",
+      ["US"],
+    );
+    const emergency = item(
+      "emergency",
+      "The government declares a state of emergency after a vehicle collision",
+      ["US"],
+    );
+    crash.related = ["https://example.org/coverage"];
+    expect(
+      rankCandidates([crash, emergency], ["US"], 30).map((i) => i.id),
+    ).toEqual(["emergency"]);
+    expect(topicFor("Joint exercises focus on humanitarian assistance")).toBe(
+      "区域安全",
+    );
+  });
   it("年龄、刑期、国籍和机场名不能单独抬高重要程度", () => {
     const light = item(
       "minor",

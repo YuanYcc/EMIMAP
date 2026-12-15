@@ -16,6 +16,9 @@ const durable =
   /\b(?:reforms?|polic(?:y|ies)|agreements?|bans?|resign\w*|votes?|voting|elections?|elected|economy|infrastructure|legislation|institution\w*|cooperation|partnership\w*|independence|transitions?|long[- ]term|inflation|climate|recession|negotiations?|refugees?)\b|多年|长期|政策|协议|改革|立法|执政|辞职|基础设施|协定|合作|选举|大选|气候|通胀|难民|谈判/i;
 const trivial =
   /彩票|明星|八卦|星座|票房|足球|球赛|体育|颁奖|演唱会|抽奖|优惠券|celebrity|sports|football|soccer|tennis|tournament|world cup|olympic|grammy|box office|beauty pageant|lottery|music awards|reality show|final score|tourist guide/i;
+// 多条引文或地名本身不能把地方交通事故、单一场所纠纷抬到全国性政策之前。
+const localIncident =
+  /\b(?:vehicle collision|car crash|traffic accident|road accident|townships?|golf courses?)\b|交通事故|车辆追尾|高尔夫球场/i;
 const institution =
   /全国|全球|央行|国际法院|国家元首|首脑|最高法院|紧急状态|大选|贸易协定|宪法|和平协议|议会|首相|总理|公投|疫情|关税|人道危机|\b(?:United Nations|central bank|prime minister|foreign minister|Supreme Court|government|president|parliament\w*|nationwide|APEC|G20|ministerial|tariffs?|constitution\w*|election|referendum|climate change|global|outbreak|World Health Organization|World Bank)\b/i;
 const reliable =
@@ -116,6 +119,12 @@ export function rankCandidates(
       importance += 2;
       reasons.push("有可查证的媒体或机构来源");
     }
+    if (
+      localIncident.test(item.title) &&
+      !broadImpact.test(item.title) &&
+      cross < 2
+    )
+      importance -= 12;
     if (!reasons.length || importance < 5) continue;
     if (cross > 1)
       reasons.unshift(
