@@ -1,10 +1,8 @@
+import { headers } from "next/headers";
+import { matchRegion, regionByCode } from "@/lib/geo/regions";
 import type { Metadata } from "next";
 import { PLATFORM_MODULES } from "@omnikit/shared";
-import {
-  listGeoQueryHistory,
-  listSavedPlaces,
-
-} from "@/lib/geo/service";
+import { listGeoQueryHistory, listSavedPlaces } from "@/lib/geo/service";
 import { resolveClientWorkspaceId } from "@/lib/session/client-id";
 import { atlasPlace } from "@/lib/geo/atlas";
 import { MapWorkspace } from "@/components/map/map-workspace";
@@ -18,18 +16,48 @@ export const metadata: Metadata = {
   description: mod.summary,
 };
 
-export default async function GlobalMapPage() {
+type MapQuery = { q?: string; countries?: string; panel?: string };
+export default async function GlobalMapPage({
+  searchParams,
+}: {
+  searchParams: Promise<MapQuery>;
+}) {
   const { clientId } = await resolveClientWorkspaceId();
-  const [initialSavedPlaces, initialHistory] = await Promise.all([
+  const [saved, history] = await Promise.allSettled([
     listSavedPlaces(clientId),
-    listGeoQueryHistory(clientId, 20),
+    listGeoQueryHistory(clientId, 25),
   ]);
+  const params = await searchParams;
+  const query =
+    typeof params.q === "string" ? params.q.trim().slice(0, 140) : "";
+  const codes =
+    typeof params.countries === "string"
+      ? params.countries
+          .slice(0, 24)
+          .toUpperCase()
+          .split(",")
+          .filter((c) => regionByCode.has(c))
+      : [];
+  const names = query.split(/[、,，;；]+/).map(matchRegion);
+  const byName = !!query && names.every(Boolean);
+  const regions = Array.from(
+    new Set(byName ? names.map((r) => r!.code) : codes),
+  ).slice(0, 5);
+  const news = !!regions.length || params.panel === "news";
 
   return (
     <MapWorkspace
+      key={JSON.stringify([query, regions, news])}
       initialPlace={atlasPlace(31.2304, 121.4737)}
-      initialSavedPlaces={initialSavedPlaces}
-      initialHistory={initialHistory}
+      initialSavedPlaces={saved.status === "fulfilled" ? saved.value : []}
+      initialHistory={history.status === "fulfilled" ? history.value : []}
+      storageError={
+        saved.status === "rejected" || history.status === "rejected"
+      }
+      initialQuery={byName ? undefined : query}
+      initialCountries={regions}
+      initialNews={news}
+      sameOrigin={(await headers()).get("sec-fetch-site") === "same-origin"}
     />
   );
 }

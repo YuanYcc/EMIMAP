@@ -142,6 +142,7 @@ export function createPinnedLookup(
 }
 
 export interface SecureHttpsGetOptions {
+  signal?: AbortSignal;
   headers?: Record<string, string>;
   timeoutMs?: number;
   pinnedAddresses?: ResolvedIpRecord[];
@@ -237,6 +238,7 @@ export async function secureHttpsRequest(
         method,
         headers,
         agent: false,
+        signal: options.signal,
         servername: net.isIP(cleanHost) ? undefined : cleanHost,
         lookup: pinnedLookup,
       },

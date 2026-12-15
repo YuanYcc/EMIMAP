@@ -95,6 +95,18 @@ export async function deleteSavedPlace(
   return deleted.length > 0;
 }
 
+export async function deleteGeoQuestion(
+  clientId: string,
+  historyId: string
+): Promise<boolean> {
+  const { db } = await getReadyDb();
+  const deleted = await db
+    .delete(geoQueryHistory)
+    .where(and(eq(geoQueryHistory.id, historyId), eq(geoQueryHistory.clientId, clientId)))
+    .returning({ id: geoQueryHistory.id });
+  return deleted.length > 0;
+}
+
 export async function listGeoQueryHistory(
   clientId: string,
   limit = 20

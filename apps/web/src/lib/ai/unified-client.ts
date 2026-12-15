@@ -189,6 +189,7 @@ export async function generateUnifiedAIText(
     dnsLookup?: DnsLookupAllFn;
     httpsPost?: HttpsPostFn;
     timeoutMs?: number;
+    signal?: AbortSignal;
   }
 ): Promise<UnifiedAIChatResponse> {
   const env: ServerAIEnvConfig = options?.env ?? {
@@ -280,6 +281,7 @@ export async function generateUnifiedAIText(
           "Content-Type": "application/json; charset=utf-8",
         },
         timeoutMs,
+      signal:options?.signal,
         pinnedAddresses,
         dnsLookup,
       });
@@ -434,6 +436,7 @@ export async function generateUnifiedAIText(
         "Content-Type": "application/json; charset=utf-8",
       },
       timeoutMs,
+      signal:options?.signal,
       pinnedAddresses,
       dnsLookup,
     });

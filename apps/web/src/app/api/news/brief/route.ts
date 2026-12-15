@@ -16,7 +16,7 @@ export async function POST(req:Request) {
     const limit=await getCacheStore().checkRateLimit("news:brief:"+clientId,20,60);
     if (!limit.allowed) return apiError("RATE_LIMITED","简报请求过于频繁，请稍后重试",{status:429,startedAt});
     const principal = input.useAI && !input.apiKey && !input.localModel ? await newsPrincipal() : null;
-    const result = await countryBrief(input,principal);
+    const result = await countryBrief(input,principal,req.signal);
     return apiOk(result,{startedAt,headers:isNewCookie?{"Set-Cookie":buildClientCookieHeader(clientId)}:undefined});
   } catch(error) {return handleUnexpectedApiError(error,startedAt)}
 }

@@ -42,6 +42,7 @@ export interface CountryBrief {
   articles: Array<NewsItem & { reason: string; translatedTitle?: string; pickedBy: "model" | "rules" }>;
   ai: {
     used: boolean;
+    assessed?: boolean;
     model?: string;
     via?: "server" | "user" | "desktop";
     note: string;

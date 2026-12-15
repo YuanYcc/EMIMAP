@@ -148,5 +148,6 @@ export async function selectArticles(candidates:Candidate[], codes:string[], mod
     const pick = chosen.find(p=>shortlist[p.id-1]?.id===id);
     selected.push({...unrank(row),reason:row.why, pickedBy:pick?"model":"rules"});
   }
-  return {situation,articles:selected,issue,used:chosen.length>0};
+  return {situation,articles:selected,issue,used:chosen.length>0,
+    assessed:situation.kind==="related" || situation.kind==="independent"};
 }

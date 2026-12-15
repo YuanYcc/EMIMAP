@@ -837,3 +837,60 @@ dialog.em-mobile-rail {
   top: 50%;
   transform: translateY(-50%);
 }
+.source-receipts {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--fg-secondary);
+  padding-block: 6px;
+}
+.source-receipts summary,
+.source-receipts li > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  list-style: none;
+}
+.source-receipts summary::-webkit-details-marker {
+  display: none;
+}
+.source-receipts summary {
+  min-height: 30px;
+  font-weight: 520;
+}
+.source-receipts summary:hover {
+  color: var(--accent-primary);
+}
+.source-receipts summary svg:last-child {
+  margin-left: auto;
+}
+.source-receipts[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.source-receipts ul {
+  background: var(--bg-subtle);
+  padding: 0 12px;
+  border-radius: 10px;
+  margin-top: 6px;
+}
+.source-receipts li {
+  padding-block: 8px;
+}
+.source-receipts li + li {
+  border-top: 1px solid var(--border-subtle);
+}
+.source-receipts li > div {
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.source-receipts li .em-tag {
+  background: var(--bg-surface);
+}
+.source-receipts time,
+.source-receipts small {
+  display: block;
+  font-size: 12px;
+  margin-top: 2px;
+}
+.source-receipts small {
+  color: var(--status-verified-fg);
+}

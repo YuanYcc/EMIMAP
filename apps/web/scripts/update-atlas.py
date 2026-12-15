@@ -52,8 +52,8 @@ for name, features in [("countries", countries), ("lakes", lakes)]:
 
 svg = '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 180">
 <style>
-:root{color-scheme:light dark}.land{fill:#c7dcd0;stroke:#6d9693}.lakes{fill:#dcecf3}
-@media(prefers-color-scheme:dark){.land{fill:#253e44;stroke:#4a6c76}.lakes{fill:#101f2e}}
+:root{color-scheme:light dark}.land{fill:#f5f8f6;stroke:#9eb6c5}.lakes{fill:#c8e2f6}
+@media(prefers-color-scheme:dark){.land{fill:#213e52;stroke:#456683}.lakes{fill:#0c2943}}
 </style>
 <g class="land" stroke-width=".22" stroke-linejoin="round" fill-rule="evenodd">
 ''' + "\n".join(paths(countries)) + '</g><g class="lakes" fill-rule="evenodd">\n' + "\n".join(paths(lakes)) + "</g></svg>\n"

@@ -10,13 +10,13 @@ import { rankCandidates, selectArticles, type TextModel } from "./rank";
 
 interface Plan { run?: TextModel; info: CountryBrief["ai"] }
 
-async function modelPlan(input:CountryBriefInput, principal:string|null, haveItems:boolean): Promise<Plan> {
+async function modelPlan(input:CountryBriefInput, principal:string|null, haveItems:boolean, signal?:AbortSignal): Promise<Plan> {
   const without = (note:string):Plan => ({info:{used:false,note}});
   if (!haveItems) return without("没有足够的候选报道，未调用模型。");
   if (!input.useAI) return without("本次按来源和影响范围排序，未调用 AI。");
   if (input.localModel) {
     if (process.env.EMIMAP_DESKTOP !== "1") return without("本机推理仅在桌面客户端中可用。");
-    return {info:{used:false, via:"desktop", model:input.localModel, note:"使用本机模型"},run:desktopInference(input.localModel)};
+    return {info:{used:false, via:"desktop", model:input.localModel, note:"使用本机模型"},run:desktopInference(input.localModel,signal)};
   }
   const user = !!input.apiKey;
   // 服务器授权只用于固定新闻任务，忽略客户端指定的模型、地址和自由输入。
@@ -28,19 +28,21 @@ async function modelPlan(input:CountryBriefInput, principal:string|null, haveIte
   return {
     info: {used:false, via:user?"user":"server", model, note:user?"使用个人模型":"使用授权的新闻模型"},
     run:async(instruction, prompt, maxTokens) => {
+      signal?.throwIfAborted();
       const result = await generateUnifiedAIText({
         provider, model, apiKey:user ? input.apiKey : undefined, baseUrl:user?input.baseUrl:undefined,
         temperature:0.1, maxTokens,
         messages:[{role:"system", content:instruction}, {role:"user",content:prompt}],
-      }, {env:user ? {} : undefined,timeoutMs:42000});
+      }, {env:user ? {} : undefined,timeoutMs:42000,signal});
       return result.content;
     },
   };
 }
 
-export async function countryBrief(input:CountryBriefInput, principal:string|null): Promise<CountryBrief> {
+export async function countryBrief(input:CountryBriefInput, principal:string|null, signal?:AbortSignal): Promise<CountryBrief> {
   const codes = input.regions;
   const {items,receipts} = await readArticles(input.range);
+  signal?.throwIfAborted();
   if (input.search) {
     // 每个国家独立检索，避免只召回同一条国际事件。私有搜索仅参与本次排序。
     const extra = await Promise.all(codes.map(async code => {
@@ -58,9 +60,10 @@ export async function countryBrief(input:CountryBriefInput, principal:string|nul
     extra.forEach(row=>{items.push(...row.entries);receipts.push(row.receipt)});
   }
   const candidates = rankCandidates(items,codes,input.range);
-  const plan = await modelPlan(input,principal,candidates.length>0);
+  signal?.throwIfAborted();
+  const plan = await modelPlan(input,principal,candidates.length>0,signal);
   const result = await selectArticles(candidates,codes,plan.run);
-  const ai = { ...plan.info,used:result.used, note:result.issue || plan.info.note };
+  const ai = { ...plan.info,used:result.used, assessed:result.assessed, note:result.issue || plan.info.note };
   if (ai.used && result.articles.some(x=>x.pickedBy==="rules")) ai.note += "，部分条目由规则补充";
   return {regions:codes, range:input.range, generatedAt:new Date().toISOString(), receipts,
     articles:result.articles, candidates:candidates.length, ai, situation:result.situation};
