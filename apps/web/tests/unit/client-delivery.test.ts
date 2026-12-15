@@ -1,5 +1,5 @@
 import { test, expect } from "vitest";
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, writeFile, rm, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -31,6 +31,10 @@ test("只展示当前版本且大小与摘要均匹配的客户端", async () =>
         await checkBinary(dir, "android", { ...good, ...patch }),
       ).toBeUndefined();
     expect(await checkBinary(dir, "windows", good)).toBeUndefined();
+    const temp = join(dir, file + ".tmp");
+    await writeFile(temp, Buffer.alloc(sample.length));
+    await rename(temp, join(dir, file));
+    expect(await checkBinary(dir, "android", good)).toBeUndefined();
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

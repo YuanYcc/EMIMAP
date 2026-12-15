@@ -1,0 +1,76 @@
+package org.emimap.android;
+
+import java.net.URI;
+import java.util.Locale;
+
+final class Sites {
+
+  private Sites() {}
+
+  static String origin(String raw) {
+    URI uri = URI.create(raw.trim());
+    if (
+      !"https".equalsIgnoreCase(uri.getScheme()) ||
+      uri.getHost() == null ||
+      uri.getRawUserInfo() != null ||
+      uri.getRawQuery() != null ||
+      uri.getRawFragment() != null ||
+      uri.getPort() > 65535 ||
+      uri.getPort() == 0 ||
+      raw.length() > 300 ||
+      !("".equals(uri.getRawPath()) || "/".equals(uri.getRawPath()))
+    ) throw new IllegalArgumentException("仅支持 HTTPS 站点根地址");
+    return (
+      "https://" +
+      uri.getHost().toLowerCase(Locale.ROOT) +
+      (uri.getPort() < 0 || uri.getPort() == 443 ? "" : ":" + uri.getPort())
+    );
+  }
+
+  static boolean isWebLink(String raw) {
+    if (raw == null || raw.length() > 8192) return false;
+    try {
+      URI uri = URI.create(raw);
+      return (
+        "https".equalsIgnoreCase(uri.getScheme()) &&
+        uri.getHost() != null &&
+        uri.getRawUserInfo() == null &&
+        uri.getPort() <= 65535 &&
+        uri.getPort() != 0
+      );
+    } catch (IllegalArgumentException ignored) {
+      return false;
+    }
+  }
+
+  static boolean sameOrigin(String origin, String destination) {
+    if (!isWebLink(destination)) return false;
+    try {
+      URI url = URI.create(destination);
+      if (
+        url.getRawAuthority() == null ||
+        !"https".equalsIgnoreCase(url.getScheme()) ||
+        url.getRawUserInfo() != null
+      ) return false;
+      return origin.equals(origin("https://" + url.getRawAuthority()));
+    } catch (IllegalArgumentException ignored) {
+      return false;
+    }
+  }
+
+  static URI model(String root) {
+    String address = root.trim();
+    URI uri = URI.create(address);
+    if (
+      !"https".equalsIgnoreCase(uri.getScheme()) ||
+      uri.getHost() == null ||
+      uri.getUserInfo() != null ||
+      uri.getRawQuery() != null ||
+      uri.getRawFragment() != null ||
+      address.length() > 400 ||
+      uri.getPort() > 65535 ||
+      uri.getPort() == 0
+    ) throw new IllegalArgumentException("请填写 HTTPS 模型接口根地址");
+    return URI.create(address.replaceAll("/+$", "") + "/chat/completions");
+  }
+}

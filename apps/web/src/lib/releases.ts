@@ -16,7 +16,7 @@ const entry = z.object({
 export type Release = z.infer<typeof entry>;
 export type Target = "windows" | "android";
 export { version };
-const verified = new Map<string, { mtime: number; digest: Promise<string> }>();
+const verified = new Map<string, { stamp: string; digest: Promise<string> }>();
 export async function checkBinary(
   directory: string,
   target: Target,
@@ -32,17 +32,25 @@ export async function checkBinary(
   try {
     const stats = await lstat(/*turbopackIgnore: true*/ file);
     if (!stats.isFile() || stats.size !== release.size) return;
+    const stamp = [
+      stats.dev,
+      stats.ino,
+      stats.size,
+      stats.ctimeMs,
+      stats.mtimeMs,
+    ].join("-");
     let saved = verified.get(file);
-    if (!saved || saved.mtime !== stats.mtimeMs) {
+    if (!saved || saved.stamp !== stamp) {
       const digest = (async () => {
         const hash = createHash("sha256");
         for await (const chunk of createReadStream(
           /*turbopackIgnore: true*/ file,
+          { highWaterMark: 1024 * 1024 },
         ))
           hash.update(chunk);
         return hash.digest("hex");
       })();
-      saved = { mtime: stats.mtimeMs, digest };
+      saved = { stamp, digest };
       verified.set(file, saved);
     }
     if ((await saved.digest) !== release.sha256) return;

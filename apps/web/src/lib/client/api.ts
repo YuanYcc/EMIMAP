@@ -78,6 +78,52 @@ export function downloadText(
   content: string,
   mime = "text/plain",
 ) {
+  if (/EMIMAPAndroid\//.test(navigator.userAgent)) {
+    // System WebView does not send blob: downloads to Android's download service.
+    // Keep file contents in the page without granting the site a native bridge.
+    const dialog = document.createElement("dialog");
+    dialog.className = "em-dialog em-form-dialog";
+    dialog.setAttribute("aria-label", "导出文本");
+    const title = document.createElement("h2");
+    title.textContent = "导出文本";
+    const help = document.createElement("p");
+    help.className = "em-note";
+    help.textContent =
+      "复制后请在本机文件编辑器中保存为 " +
+      filename +
+      "。剪贴板可能被其他应用读取。";
+    const area = document.createElement("textarea");
+    area.className = "em-control em-export-text";
+    area.setAttribute("aria-label", "导出内容");
+    area.readOnly = true;
+    area.spellcheck = false;
+    area.value = content;
+    const actions = document.createElement("div");
+    actions.className = "em-actions";
+    const done = document.createElement("button");
+    done.className = "em-btn";
+    done.textContent = "关闭";
+    done.onclick = () => dialog.close();
+    const copy = document.createElement("button");
+    copy.className = "em-btn em-primary";
+    copy.textContent = "复制全文";
+    copy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(content);
+        copy.textContent = "已复制";
+      } catch {
+        area.focus();
+        area.select();
+        help.textContent = "请长按已选文字并选择复制，保存为 " + filename;
+      }
+    };
+    actions.append(done, copy);
+    dialog.append(title, help, area, actions);
+    document.body.append(dialog);
+    dialog.onclose = () => dialog.remove();
+    dialog.showModal();
+    return;
+  }
   const url = URL.createObjectURL(
     new Blob([content], { type: mime + ";charset=utf-8" }),
   );

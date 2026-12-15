@@ -46,4 +46,7 @@ apps/web/public/downloads/clients.json*
 *.jks
 *.keystore
 *.pfx
+*.p12
+*.pkcs12
+__pycache__/
 *.apk.idsig
