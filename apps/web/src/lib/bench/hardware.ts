@@ -3,6 +3,11 @@ import { UnifiedAIChatRequestSchema } from "@omnikit/shared";
 
 export const labels = {
   device: "设备型号",
+  linkPlatform: "连接设备类型",
+  linkGoal: "连接目标",
+  linkIssue: "当前现象",
+  linkProgress: "排查进度",
+  usbAccess: "USB 选择状态",
   os: "系统版本",
   cpu: "处理器",
   cores: "物理核心",

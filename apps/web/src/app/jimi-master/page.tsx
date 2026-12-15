@@ -1,56 +1,163 @@
-import {redirect} from "next/navigation";
-import {isHandheld} from "@omnikit/shared";
-import {clientPlatform} from "@/lib/session/platform";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowUpRight, ClipboardCheck, Cpu, Download, Network, TerminalSquare, Wrench } from "lucide-react";
+import { redirect } from "next/navigation";
+import { isHandheld } from "@omnikit/shared";
+import {
+  ArrowUpRight,
+  Cpu,
+  Download,
+  FileCheck2,
+  Network,
+  ShieldCheck,
+  Sparkles,
+  TerminalSquare,
+} from "lucide-react";
+import { clientPlatform } from "@/lib/session/platform";
+import { LaunchJimi } from "@/components/bench/launch-jimi";
+import { ChipArt } from "@/components/bench/chip-art";
 import release from "../../../public/downloads/jimi-release.json";
-
+import "./jimi.css";
 export const metadata: Metadata = {
   title: "基米大师",
-  description: "适用于 Windows 的设备检测、本地基准测试与系统管理工具。",
+  description: "Windows 硬件检测、本地基准测试与系统管理工具。",
 };
-
 const features = [
-  { icon: Cpu, title: "设备与性能", description: "读取 CPU、GPU、内存、系统版本和物理磁盘。运行原生 CPU、内存复制、磁盘测试以及受支持系统上的 WinSAT 图形测试。" },
-  { icon: Network, title: "网络与 DNS", description: "查看网卡、地址、网关和 DNS。可在确认后启用或禁用网卡，修改 IPv4 DNS 前保存回滚快照。" },
-  { icon: TerminalSquare, title: "开发环境", description: "检查开发工具路径。确认软件 ID 和影响后，可通过 winget 安装 Git、Node.js LTS 或 Python 3.12。" },
-  { icon: ClipboardCheck, title: "本地方案与记录", description: "根据常见网络和开发环境问题给出本地规则方案。查看执行结果、保存报告或读取本机操作历史。" },
-];
+  [
+    Cpu,
+    "硬件与性能",
+    "读取 CPU、GPU、内存、系统和磁盘。测量原生负载，支持在有对应驱动的设备上调用 WinSAT。",
+  ],
+  [
+    Sparkles,
+    "个人 AI 解读",
+    "先核对配置，再连接本机 Ollama 或自己的兼容接口。可离线使用本地检查，模型建议仅作参考。",
+  ],
+  [
+    Network,
+    "网卡与 DNS",
+    "核对网关和地址。修改或恢复 IPv4 DNS 前保存快照，在同一网卡上可回滚。",
+  ],
+  [
+    TerminalSquare,
+    "开发环境",
+    "检查本机工具路径。确认软件 ID 后可通过 winget 安装 Git、Node.js LTS 或 Python。",
+  ],
+  [
+    FileCheck2,
+    "报告与历史",
+    "按需导出配置、实测和模型解读。网络信息不加入报告，分享前请核对内容。",
+  ],
+  [
+    ShieldCheck,
+    "操作与授权",
+    "主进程以当前用户运行。更改网络配置时先确认影响，再按需申请系统授权。",
+  ],
+] as const;
 
 export default async function JimiMasterPage() {
-  if(isHandheld(await clientPlatform()))redirect("/andmore");
+  const platform = await clientPlatform();
+  if (isHandheld(platform)) redirect("/andmore");
+  const desktop = platform === "desktop";
   return (
-    <div className="workspace-frame workspace-compact space-y-5">
-      <header className="workspace-heading grid items-center gap-6 lg:grid-cols-[1.2fr_1fr]">
-        <div>
-          <p className="mb-2 inline-flex items-center gap-2 text-sm font-semibold text-[var(--accent-primary)]"><Wrench className="size-4" />Windows 原生客户端</p>
-          <h1 className="workspace-title">基米大师</h1>
-          <p className="mt-3 max-w-md text-sm leading-relaxed text-[var(--fg-secondary)]">查看设备和性能，诊断网络，管理常用系统配置。操作发起前可查看影响和回滚方式。</p>
-          <Link href="/windows-bench" className="mt-4 inline-flex items-center gap-2 rounded-lg border bg-[var(--bg-surface)] px-3 py-2 text-sm font-medium hover:bg-[var(--bg-hover)]">打开浏览器测试 <ArrowUpRight className="size-4" /></Link>
-        </div>
-        <section className="min-w-0 rounded-2xl border bg-[var(--bg-surface)] p-4 sm:p-5" aria-labelledby="jimi-download">
-          <h2 className="text-base font-semibold" id="jimi-download">Windows x64 测试包</h2>
-          <p className="mt-2 text-sm text-[var(--fg-secondary)]">版本 {release.version} · {Math.ceil(release.size / 1024)} KiB · 未签名</p>
-          <div className="my-4 flex flex-wrap items-center gap-3">
-            <a href={`/downloads/${release.file}`} download className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-sm font-semibold !text-[var(--accent-foreground)] hover:opacity-90">
-              <Download size={16} />下载 ZIP
-            </a>
-            <a target="_blank" rel="noopener noreferrer" href="https://dotnet.microsoft.com/en-us/download/dotnet/8.0" className="text-sm text-[var(--accent-primary)] underline">.NET 8 桌面运行时</a>
+    <div className="workspace-frame jimi">
+      <div className="jimi-head">
+        <div className="jimi-hero">
+          <ChipArt />
+          <div>
+            <span>WINDOWS &nbsp; / &nbsp; x64</span>
+            <h1>基米大师</h1>
+            <p>
+              查看硬件，运行原生测试，
+              <br />
+              排查系统与网络问题。
+            </p>
+            <Link href="/windows-bench">
+              打开{desktop ? "配置与跑分" : "浏览器测试"}
+              <ArrowUpRight size={16} />
+            </Link>
           </div>
-          <p className="text-xs text-[var(--fg-secondary)]">解压后运行 JimiMaster.exe。需要 Windows 10/11 x64 和 .NET 8 Desktop Runtime。</p>
-          <p className="mt-3 break-all text-xs text-[var(--fg-secondary)]"><span className="font-semibold">SHA-256</span> <code>{release.sha256}</code></p>
+        </div>
+        <section
+          className="em-panel jimi-release"
+          aria-labelledby="jimi-download"
+        >
+          <div className="em-section-title">
+            <h2 id="jimi-download">
+              {desktop ? "内置 Windows 工具" : "独立下载"}
+            </h2>
+            <span className="em-tag blue">开发预览版</span>
+          </div>
+          <p className="em-note">
+            版本 {release.version} ·{" "}
+            {desktop
+              ? "含 .NET 运行时"
+              : Math.ceil(release.size / 1024) + " KiB"}{" "}
+            · 未签名
+          </p>
+          {desktop ? (
+            <>
+              <LaunchJimi />
+              <p className="em-note">
+                会在独立窗口打开。读取硬件也可从「电脑检测与跑分」直接发起。
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="em-actions">
+                <a
+                  className="em-btn em-primary"
+                  href={"/downloads/" + release.file}
+                  download
+                >
+                  <Download />
+                  下载 ZIP
+                </a>
+                <Link className="em-link" href="/downloads">
+                  完整桌面版
+                  <ArrowUpRight size={14} />
+                </Link>
+              </div>
+              <p className="em-note">
+                适用于 Windows 10/11 x64。安装{" "}
+                <a
+                  href="https://dotnet.microsoft.com/zh-cn/download/dotnet/8.0"
+                  className="em-link"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  .NET 8 Desktop Runtime
+                </a>{" "}
+                后，解压运行 JimiMaster.exe。
+              </p>
+              <div className="jimi-hash">
+                <strong>SHA-256</strong>
+                <code>{release.sha256}</code>
+              </div>
+            </>
+          )}
         </section>
-      </header>
-      <section className="grid gap-3 sm:grid-cols-2" aria-label="客户端功能">
-        {features.map(({ icon: Icon, title, description }) => (
-          <article key={title} className="flex gap-3 rounded-2xl border bg-[var(--bg-surface)] p-4 sm:p-5">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent-primary)]"><Icon className="size-4" /></span>
-            <div><h2 className="font-semibold">{title}</h2><p className="mt-1.5 text-sm leading-relaxed text-[var(--fg-secondary)]">{description}</p></div>
-          </article>
-        ))}
+      </div>
+      <section aria-label="基米大师功能">
+        <div className="em-section-title">
+          <h2>本机工具</h2>
+          <span className="em-note">系统修改需手动确认</span>
+        </div>
+        <div className="jimi-features em-panel">
+          {features.map(([Icon, title, desc]) => (
+            <article key={title}>
+              <Icon />
+              <div>
+                <h3>{title}</h3>
+                <p className="em-note">{desc}</p>
+              </div>
+            </article>
+          ))}
+        </div>
       </section>
-      <div className="rounded-2xl border bg-[var(--bg-surface)] p-4 text-sm leading-relaxed text-[var(--fg-secondary)]">此包已完成 Windows x64 交叉构建，安装启动与需要管理员权限的操作待在真实 Windows 上验证。</div>
+      <p className="em-note">
+        当前为 Windows x64
+        交叉构建。启动、驱动与授权操作仍需实机验收。远程连接时请避免禁用正在使用的网卡。
+      </p>
     </div>
   );
 }
