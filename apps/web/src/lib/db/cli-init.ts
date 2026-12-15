@@ -19,13 +19,16 @@ async function main() {
         durationMs: Date.now() - started,
       },
       null,
-      2
-    )
+      2,
+    ),
   );
   process.exit(0);
 }
 
 main().catch((err) => {
-  console.error("[db:init] 数据库初始化失败:", err);
+  console.error(
+    "[db:init] 数据库初始化失败",
+    err instanceof Error ? err.name : "UnknownError",
+  );
   process.exit(1);
 });

@@ -1,0 +1,30 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      # 只对本地 Compose 服务做直连，保留 ACME 等公网请求的代理配置。
+      NO_PROXY: web,localhost,127.0.0.1
+      no_proxy: web,localhost,127.0.0.1
+      OMNIKIT_SITE_ADDRESS: ${OMNIKIT_SITE_ADDRESS:?请配置站点域名}
+      EMIMAP_UPSTREAM: web:3000
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - omnikit_caddy_data:/data
+      - omnikit_caddy_config:/config
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  omnikit_caddy_data:
+  omnikit_caddy_config:

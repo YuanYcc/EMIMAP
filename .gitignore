@@ -50,3 +50,7 @@ apps/web/public/downloads/clients.json*
 *.pkcs12
 __pycache__/
 *.apk.idsig
+
+# Self-hosted backups
+/backups/
+*.dump

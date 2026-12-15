@@ -5,10 +5,18 @@ services:
     depends_on:
       web:
         condition: service_healthy
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
     ports:
       - "80:80"
       - "443:443"
     environment:
+      # 只对本地 Compose 服务做直连，保留 ACME 等公网请求的代理配置。
+      NO_PROXY: web,localhost,127.0.0.1
+      no_proxy: web,localhost,127.0.0.1
       OMNIKIT_SITE_ADDRESS: ${OMNIKIT_SITE_ADDRESS:?Set the private preview domain}
       OMNIKIT_PREVIEW_USER: ${OMNIKIT_PREVIEW_USER:-review}
       OMNIKIT_PREVIEW_PASSWORD_HASH: ${OMNIKIT_PREVIEW_PASSWORD_HASH:?Set a Caddy password hash}

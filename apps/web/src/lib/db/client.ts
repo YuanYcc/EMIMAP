@@ -2,7 +2,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
-import { drizzle as drizzlePglite, type PgliteDatabase } from "drizzle-orm/pglite";
+import {
+  drizzle as drizzlePglite,
+  type PgliteDatabase,
+} from "drizzle-orm/pglite";
 import { drizzle as drizzleNodePg } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { sql } from "drizzle-orm";
@@ -36,7 +39,11 @@ const globalForDb = globalThis as unknown as GlobalDbHolder;
 function resolveMigrationSql(name: string): string {
   const candidates = [
     path.resolve(/*turbopackIgnore: true*/ process.cwd(), "drizzle", name),
-    path.resolve(/*turbopackIgnore: true*/ process.cwd(), "apps/web/drizzle", name),
+    path.resolve(
+      /*turbopackIgnore: true*/ process.cwd(),
+      "apps/web/drizzle",
+      name,
+    ),
   ];
   for (const filePath of candidates) {
     if (fs.existsSync(/*turbopackIgnore: true*/ filePath)) {
@@ -74,7 +81,9 @@ function createDatabaseHandle(): {
       db,
       driver: "postgres",
       rawExec: async (ddl: string) => {
-        await pool.query(ddl);
+        // With no bound values, this batch uses one implicit transaction, including
+        // the lock. Concurrent cold starts cannot race CREATE TABLE / CREATE INDEX.
+        await pool.query("SELECT pg_advisory_xact_lock(73361006, 1);\n" + ddl);
       },
     };
     return globalForDb.__omnikitDbInstance;
@@ -85,7 +94,7 @@ function createDatabaseHandle(): {
     /*turbopackIgnore: true*/ os.homedir(),
     ".cache",
     "omnikit-ai",
-    "pgdata"
+    "pgdata",
   );
   let pgliteTarget: string | undefined;
   if (rawUrl === "memory://" || rawUrl === ":memory:") {
@@ -100,7 +109,14 @@ function createDatabaseHandle(): {
     pgliteTarget = defaultLocalDir;
   }
 
-  if (rawUrl && !(rawUrl.startsWith("pglite://") || rawUrl === "memory://" || rawUrl === ":memory:")) {
+  if (
+    rawUrl &&
+    !(
+      rawUrl.startsWith("pglite://") ||
+      rawUrl === "memory://" ||
+      rawUrl === ":memory:"
+    )
+  ) {
     throw new Error("不支持的数据库连接格式");
   }
   if (pgliteTarget) {
@@ -132,7 +148,13 @@ export async function getReadyDb(): Promise<{
   if (!globalForDb.__omnikitDbInitPromise) {
     globalForDb.__omnikitDbInitPromise = (async () => {
       const handle = createDatabaseHandle();
-      const migrationSql = ["0000_initial_schema.sql", "0001_news_snapshots.sql", "0002_bench_leaderboard.sql"].map(resolveMigrationSql).join("\n");
+      const migrationSql = [
+        "0000_initial_schema.sql",
+        "0001_news_snapshots.sql",
+        "0002_bench_leaderboard.sql",
+      ]
+        .map(resolveMigrationSql)
+        .join("\n");
       await handle.rawExec(migrationSql);
 
       // 单语句同步。未改动的内置条目保留更新时间，避免重启产生 24 次写入。
@@ -143,21 +165,29 @@ export async function getReadyDb(): Promise<{
         domain: extractDomain(seed.url),
         isBuiltin: true,
       }));
-      await handle.db.insert(table).values(seeds).onConflictDoUpdate({
-        target: [table.ownerClientId, table.slug],
-        set: {
-          name: sql`excluded.name`, url: sql`excluded.url`, domain: sql`excluded.domain`,
-          category: sql`excluded.category`, description: sql`excluded.description`,
-          tags: sql`excluded.tags`, isOfficial: sql`excluded.is_official`,
-          verifiedNote: sql`excluded.verified_note`, sortOrder: sql`excluded.sort_order`,
-          updatedAt: sql`now()`,
-        },
-        setWhere: sql`(site_bookmarks.name, site_bookmarks.url, site_bookmarks.domain,
+      await handle.db
+        .insert(table)
+        .values(seeds)
+        .onConflictDoUpdate({
+          target: [table.ownerClientId, table.slug],
+          set: {
+            name: sql`excluded.name`,
+            url: sql`excluded.url`,
+            domain: sql`excluded.domain`,
+            category: sql`excluded.category`,
+            description: sql`excluded.description`,
+            tags: sql`excluded.tags`,
+            isOfficial: sql`excluded.is_official`,
+            verifiedNote: sql`excluded.verified_note`,
+            sortOrder: sql`excluded.sort_order`,
+            updatedAt: sql`now()`,
+          },
+          setWhere: sql`(site_bookmarks.name, site_bookmarks.url, site_bookmarks.domain,
           site_bookmarks.category, site_bookmarks.description, site_bookmarks.tags,
           site_bookmarks.is_official, site_bookmarks.verified_note, site_bookmarks.sort_order)
           IS DISTINCT FROM (excluded.name, excluded.url, excluded.domain, excluded.category,
             excluded.description, excluded.tags, excluded.is_official, excluded.verified_note, excluded.sort_order)`,
-      });
+        });
       return { db: handle.db, driver: handle.driver };
     })().catch((err) => {
       // 初始化失败时清除锁，允许下次请求重试连接

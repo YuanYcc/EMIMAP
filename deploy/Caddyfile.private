@@ -1,5 +1,8 @@
 {$OMNIKIT_SITE_ADDRESS} {
     encode zstd gzip
+    request_body {
+        max_size 1MB
+    }
 
     # 保护页面、静态资源、下载和 API。Admin 权限仍由应用内登录管理。
     basic_auth {
@@ -14,5 +17,6 @@
 
     reverse_proxy web:3000 {
         header_up -Authorization
+        header_up -X-EMIMAP-Desktop
     }
 }

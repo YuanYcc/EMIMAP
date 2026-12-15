@@ -1,39 +1,66 @@
+x-logs: &bounded-logs
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   postgres:
     image: postgres:17-alpine
-    container_name: omnikit-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-omnikit}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-omnikit_change_me_in_prod}
-      POSTGRES_DB: ${POSTGRES_DB:-omnikit}
+      POSTGRES_USER: omnikit
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate a local .env with deploy/init-env.sh}
+      POSTGRES_DB: omnikit
+      EMIMAP_DB_PASSWORD: ${EMIMAP_DB_PASSWORD:?Set EMIMAP_DB_PASSWORD}
     volumes:
       - omnikit_pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres-init.sql:/docker-entrypoint-initdb.d/10-emimap.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-omnikit} -d ${POSTGRES_DB:-omnikit}"]
+      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U omnikit -d omnikit"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
+    networks: [storage]
+    logging: *bounded-logs
 
   redis:
     image: redis:7-alpine
-    container_name: omnikit-redis
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+    # Keep the password out of process arguments. Persist counters and login revocations across restarts.
+    command:
+      - sh
+      - -ec
+      - |
+        case "$${REDISCLI_AUTH}" in *[!a-zA-Z0-9_-]*|'') exit 64;; esac
+        umask 077
+        printf 'requirepass %s\n' "$${REDISCLI_AUTH}" > /tmp/redis-emimap.conf
+        chown redis:redis /tmp/redis-emimap.conf
+        exec /usr/local/bin/docker-entrypoint.sh redis-server /tmp/redis-emimap.conf --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
     volumes:
       - omnikit_redisdata:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
       interval: 5s
       timeout: 3s
-      retries: 10
+      retries: 12
+    networks: [storage]
+    logging: *bounded-logs
 
   web:
+    image: ${EMIMAP_IMAGE:-emimap-web:0.4.0-dev.1}
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: omnikit-web
     restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -42,20 +69,35 @@ services:
     ports:
       - "${WEB_BIND_HOST:-127.0.0.1}:${WEB_BIND_PORT:-3000}:3000"
     environment:
-      NODE_ENV: production
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      DATABASE_URL: postgresql://emimap_app:${EMIMAP_DB_PASSWORD:?Set EMIMAP_DB_PASSWORD}@postgres:5432/${EMIMAP_DB:-omnikit}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD}@redis:6379/${EMIMAP_CACHE_DB:-0}
+      OSM_USER_AGENT: ${OSM_USER_AGENT:-}
+      NOMINATIM_BASE_URL: ${NOMINATIM_BASE_URL:-}
       BENCH_LATENCY_ENDPOINTS: ${BENCH_LATENCY_ENDPOINTS:-}
-      DATABASE_URL: postgresql://${POSTGRES_USER:-omnikit}:${POSTGRES_PASSWORD:-omnikit_change_me_in_prod}@postgres:5432/${POSTGRES_DB:-omnikit}
-      REDIS_URL: redis://redis:6379
-      NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:-OmniKit AI}
-      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+      PUBLIC_DATA_OFFLINE: ${PUBLIC_DATA_OFFLINE:-0}
+      NEWS_REFRESH_DAYS: ${NEWS_REFRESH_DAYS:-3}
+      NEWS_AUTO_REFRESH: ${NEWS_AUTO_REFRESH:-1}
+      NEWS_AI_PROVIDER: ${NEWS_AI_PROVIDER:-openai}
+      NEWS_AI_ALLOWLIST: ${NEWS_AI_ALLOWLIST:-}
+      NEWS_AI_DAILY_PER_USER: ${NEWS_AI_DAILY_PER_USER:-12}
+      NEWS_AI_DAILY_TOTAL: ${NEWS_AI_DAILY_TOTAL:-100}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       OPENAI_DEFAULT_MODEL: ${OPENAI_DEFAULT_MODEL:-gpt-4o-mini}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_DEFAULT_MODEL: ${GEMINI_DEFAULT_MODEL:-gemini-2.5-flash}
-      APP_HMAC_SECRET: ${APP_HMAC_SECRET:-replace-with-32-byte-random-secret}
+      ORBITRUN_BASE_URL: ${ORBITRUN_BASE_URL:-}
+      ORBITRUN_USER: ${ORBITRUN_USER:-}
+      ORBITRUN_PASSWORD: ${ORBITRUN_PASSWORD:-}
+      ORBITRUN_QUEUE_WRITE: ${ORBITRUN_QUEUE_WRITE:-0}
+      ORBITRUN_ALLOW_INTERNAL_HTTP: ${ORBITRUN_ALLOW_INTERNAL_HTTP:-0}
+    networks: [default, storage]
+    logging: *bounded-logs
 
+networks:
+  storage:
+    internal: true
 volumes:
   omnikit_pgdata:
   omnikit_redisdata:

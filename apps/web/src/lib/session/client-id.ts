@@ -31,6 +31,11 @@ export async function resolveClientWorkspaceId(): Promise<{
 }
 
 export function buildClientCookieHeader(clientId: string): string {
+  const secure =
+    process.env.NODE_ENV === "production" && process.env.EMIMAP_DESKTOP !== "1";
   const maxAge = 60 * 60 * 24 * 365; // 1 年有效期
-  return `${CLIENT_ID_COOKIE}=${clientId}; Path=/; Max-Age=${maxAge}; SameSite=Lax; HttpOnly`;
+  return (
+    `${CLIENT_ID_COOKIE}=${clientId}; Path=/; Max-Age=${maxAge}; SameSite=Lax; HttpOnly` +
+    (secure ? "; Secure" : "")
+  );
 }
