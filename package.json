@@ -20,6 +20,7 @@
     "test:stress": "node scripts/stress.mjs",
     "db:init": "pnpm --filter @omnikit/web db:init",
     "test:desktop": "pnpm --filter @omnikit/desktop test",
+    "test:electron": "node apps/web/tests/desktop-runtime.mjs",
     "test:native-interop": "pnpm --filter @omnikit/web exec tsx tests/native-interop.ts",
     "build:runtime": "node scripts/assemble-runtime.mjs out/runtime",
     "package:server": "node scripts/package-server.mjs"
