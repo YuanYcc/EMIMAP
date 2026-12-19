@@ -62,37 +62,48 @@ export function ConsoleWorkspace({
   const [samples, setSamples] = useState<Sample[]>([]);
   const [reservation, reserve] = useState<ManualJob>();
   const request = useRef<AbortController | null>(null);
-  const refresh = useCallback(async () => {
-    if (!access || request.current) return;
-    const ctrl = new AbortController();
-    request.current = ctrl;
-    setBusy(true);
-    try {
-      const current = await requestData<ConsoleSnapshot>("/api/admin/console", {
-        signal: ctrl.signal,
-        timeout: 17000,
-      });
-      if (!ctrl.signal.aborted) {
-        setData(current);
-        setError("");
-        setSamples((list) => [...list, asSample(current)].slice(-30));
+  const refresh = useCallback(
+    async (afterWrite = false) => {
+      if (!access) return;
+      if (request.current) {
+        if (!afterWrite) return;
+        // A read started before the receipt can still contain the old queue.
+        request.current.abort();
       }
-    } catch (e) {
-      if (ctrl.signal.aborted) return;
-      if (e instanceof RequestFailure && e.status === 403) {
-        setData(undefined);
-        setAccess(false);
-        setSamples([]);
-        reserve(undefined);
-        setError("管理会话已过期，请重新登录。");
-      } else setError(describeFailure(e));
-    } finally {
-      if (!ctrl.signal.aborted) {
-        setBusy(false);
-        request.current = null;
+      const ctrl = new AbortController();
+      request.current = ctrl;
+      setBusy(true);
+      try {
+        const current = await requestData<ConsoleSnapshot>(
+          "/api/admin/console",
+          {
+            signal: ctrl.signal,
+            timeout: 17000,
+          },
+        );
+        if (!ctrl.signal.aborted) {
+          setData(current);
+          setError("");
+          setSamples((list) => [...list, asSample(current)].slice(-30));
+        }
+      } catch (e) {
+        if (ctrl.signal.aborted) return;
+        if (e instanceof RequestFailure && e.status === 403) {
+          setData(undefined);
+          setAccess(false);
+          setSamples([]);
+          reserve(undefined);
+          setError("管理会话已过期，请重新登录。");
+        } else setError(describeFailure(e));
+      } finally {
+        if (!ctrl.signal.aborted) {
+          setBusy(false);
+          request.current = null;
+        }
       }
-    }
-  }, [access]);
+    },
+    [access],
+  );
   useEffect(() => {
     if (!access) return;
     const update = () => {
@@ -221,7 +232,11 @@ export function ConsoleWorkspace({
         </section>
       ) : data ? (
         tab === "orbit" ? (
-          <OrbitPanel data={data.orbit} create={() => reserve(manual)} />
+          <OrbitPanel
+            data={data.orbit}
+            write={write}
+            create={() => reserve(manual)}
+          />
         ) : (
           <Monitor
             data={data}
@@ -243,16 +258,21 @@ export function ConsoleWorkspace({
           )}
         </section>
       )}
-      {reservation && write && (
+      {reservation && access && (
         <ReserveDialog
           initial={reservation}
           data={data?.orbit}
+          write={write}
           close={() => reserve(undefined)}
-          done={() => {
-            setNotice("已提交手动预约。请在队列中查看实际状态。");
+          done={(confirmed) => {
+            setNotice(
+              confirmed
+                ? "已提交手动预约。请在队列中查看实际状态。"
+                : "未能确认预约。请先核对队列，避免重复提交。",
+            );
             reserve(undefined);
             setTab("orbit");
-            void refresh();
+            void refresh(true);
           }}
         />
       )}
