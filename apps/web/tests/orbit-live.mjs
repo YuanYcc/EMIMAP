@@ -80,6 +80,15 @@ function start(bin, args, config) {
   children.push(child);
   return child;
 }
+async function stop(child) {
+  if (!child.pid || child.exitCode !== null || child.signalCode !== null)
+    return;
+  const exited = new Promise((resolve) => child.once("exit", resolve));
+  child.kill();
+  const timer = setTimeout(() => child.kill("SIGKILL"), 5000);
+  await exited;
+  clearTimeout(timer);
+}
 async function port() {
   const server = createServer();
   await new Promise((ok, fail) =>
@@ -153,6 +162,21 @@ function seedLongHistory() {
   }
 }
 
+function submitToOrbit(url, key, reservation) {
+  return fetch(url + "/api/v1/queue?view=summary", {
+    method: "POST",
+    headers: {
+      Authorization:
+        "Basic " + Buffer.from("runner:" + password).toString("base64"),
+      "X-Requested-With": "EMIMAP",
+      "Idempotency-Key": key,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(reservation),
+    signal: AbortSignal.timeout(12000),
+  });
+}
+
 async function stress(url) {
   // 24 CLI writers and 24 HTTP reservations submitted twice. Each HTTP pair
   // uses a distinct request ID and must yield exactly one stored job.
@@ -161,24 +185,13 @@ async function stress(url) {
   for (let i = 0; i < 24; i++) {
     const id = randomUUID();
     const http = async () => {
-      const res = await fetch(url + "/api/v1/queue?view=summary", {
-        method: "POST",
-        headers: {
-          Authorization:
-            "Basic " + Buffer.from("runner:" + password).toString("base64"),
-          "X-Requested-With": "EMIMAP",
-          "Idempotency-Key": id,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          project: "HTTP " + i,
-          task_type: "test",
-          priority: 2,
-          mode: "manual",
-          reserved: 0.01,
-          min_remaining: 0.1,
-        }),
-        signal: AbortSignal.timeout(12000),
+      const res = await submitToOrbit(url, id, {
+        project: "HTTP " + i,
+        task_type: "test",
+        priority: 2,
+        mode: "manual",
+        reserved: 0.01,
+        min_remaining: 0.1,
       });
       assert.equal(res.status, 200);
       const body = await res.json();
@@ -233,14 +246,16 @@ let browser, tls, context;
 async function verify() {
   const orbitPort = await port();
   const orbitURL = "http://127.0.0.1:" + orbitPort;
-  const orbit = start(executable, ["--test", "--debugstdout"], {
-    ONWATCH_HOST: "127.0.0.1",
-    ONWATCH_PORT: orbitPort,
-    ONWATCH_DB_PATH: dbPath,
-    ONWATCH_EXPERIMENTAL: option === "--no-queue" ? "0" : "1",
-    ONWATCH_ADMIN_USER: "runner",
-    ONWATCH_ADMIN_PASS: password,
-  });
+  const startOrbit = () =>
+    start(executable, ["--test", "--debugstdout"], {
+      ONWATCH_HOST: "127.0.0.1",
+      ONWATCH_PORT: orbitPort,
+      ONWATCH_DB_PATH: dbPath,
+      ONWATCH_EXPERIMENTAL: option === "--no-queue" ? "0" : "1",
+      ONWATCH_ADMIN_USER: "runner",
+      ONWATCH_ADMIN_PASS: password,
+    });
+  const orbit = startOrbit();
   await ready(orbit, orbitURL + "/api/v1/health");
   const webPort = await port();
   const upstream = "http://127.0.0.1:" + webPort;
@@ -551,6 +566,36 @@ async function verify() {
       "ms",
     );
     await stress(orbitURL);
+    // Reopen the same queue with a new process. The original job is now
+    // outside the 40-job summary but its key and receipt must still work.
+    await stop(orbit);
+    await ready(startOrbit(), orbitURL + "/api/v1/health");
+    const key = await receipt.request().headerValue("Idempotency-Key");
+    assert.ok(key && saved[1].id === "manual-" + key);
+    const original = {
+      project: submitted.project,
+      priority: submitted.priority,
+      task_type: submitted.type,
+      mode: "manual",
+      reserved: submitted.reserved / 100,
+      min_remaining: submitted.minRemaining / 100,
+      resets_at: submitted.resetsAt,
+    };
+    const retry = await submitToOrbit(orbitURL, key, original);
+    assert.equal(retry.status, 200);
+    const replayed = await retry.json();
+    assert.equal(replayed.total, 50);
+    assert.equal(replayed.receipt.id, saved[1].id);
+    assert.equal(replayed.receipt.project, submitted.project);
+    assert.ok(!replayed.jobs.some((j) => j.project === submitted.project));
+    const conflict = await submitToOrbit(orbitURL, key, {
+      ...original,
+      project: "不同的预约",
+    });
+    assert.equal(conflict.status, 409);
+    await conflict.body?.cancel();
+    assert.equal((await board()).length, 50);
+    console.log("已验证跨进程重启后的旧回执和标识冲突，未增加记录");
     const result = await snapshot();
     assert.equal(result.queue.total, 50);
     assert.equal(result.queue.jobs.length, 40);
@@ -645,14 +690,6 @@ try {
   await context?.close();
   await browser?.close();
   await tls?.close();
-  for (const child of children.reverse()) {
-    if (!child.pid || child.exitCode !== null || child.signalCode !== null)
-      continue;
-    const exited = new Promise((resolve) => child.once("exit", resolve));
-    child.kill();
-    const timer = setTimeout(() => child.kill("SIGKILL"), 3000);
-    await exited;
-    clearTimeout(timer);
-  }
+  for (const child of children.reverse()) await stop(child);
   await rm(home, { recursive: true, force: true, maxRetries: 3 });
 }
