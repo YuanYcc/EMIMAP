@@ -85,6 +85,9 @@ try {
     "licenses/postgresql.txt",
     "apps/web/scripts/create-news-invite.mjs",
     "docs/user-guide.md",
+    "docs/routes.md",
+    "docs/transfer.md",
+    "docs/orbitrun.md",
   ]) {
     const file = join(root, name);
     if (!lstatSync(file).isFile()) throw new Error("缺少发布文件 " + name);
@@ -104,6 +107,8 @@ try {
       "容器部署请阅读 [部署、备份与回退](deploy/README.md)，使用附带的 compose.runtime.yml 覆盖层。不要用 Web 文件服务器直接公开解压目录。",
       "",
       "[使用手册](docs/user-guide.md) · [MIT 许可](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)",
+      "",
+      "[路线与排期](docs/routes.md) · [设备直传](docs/transfer.md) · [OrbitRun 接入](docs/orbitrun.md)",
       "",
     ].join("\n"),
   );
