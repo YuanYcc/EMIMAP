@@ -12,8 +12,8 @@ import {
   readJsonBody,
 } from "@/lib/http/api-response";
 import { candidatePool } from "@/lib/news/association";
-import { rankCandidates, unrank } from "@/lib/news/rank";
-import { readArticles } from "@/lib/news/snapshots";
+import { unrank } from "@/lib/news/rank";
+import { rankedPublicArticles } from "@/lib/news/snapshots";
 import { resolveClientWorkspaceId } from "@/lib/session/client-id";
 
 export const dynamic = "force-dynamic";
@@ -40,9 +40,11 @@ export async function POST(req: Request) {
         status: 429,
         startedAt,
       });
-    const { items, receipts } = await readArticles(range);
+    const { candidates: ranked, receipts } = await rankedPublicArticles(
+      regions,
+      range,
+    );
     req.signal.throwIfAborted();
-    const ranked = rankCandidates(items, regions, range);
     const selected = candidatePool(ranked, regions, countryIndexLimit);
     return apiOk<CountryIndex>(
       {

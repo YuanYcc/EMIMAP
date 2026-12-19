@@ -15,6 +15,7 @@
     "typecheck": "pnpm --filter @omnikit/shared typecheck && pnpm --filter @omnikit/web typecheck",
     "test": "pnpm --filter @omnikit/web test",
     "test:e2e": "pnpm --filter @omnikit/web test:e2e",
+    "test:stress": "node scripts/stress.mjs",
     "db:init": "pnpm --filter @omnikit/web db:init",
     "test:desktop": "pnpm --filter @omnikit/desktop test",
     "build:runtime": "node scripts/assemble-runtime.mjs out/runtime",

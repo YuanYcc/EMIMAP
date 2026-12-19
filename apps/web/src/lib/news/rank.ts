@@ -250,9 +250,9 @@ export async function selectArticles(
   let situation = baseSituation(codes);
   let chosen: z.infer<typeof onePick>[] = [];
   let issue = "";
-  const shortlist = candidatePool(candidates, codes, 32);
-  const linked = assessmentPool(shortlist, codes);
+  const shortlist = model ? candidatePool(candidates, codes, 32) : [];
   if (shortlist.length && model) {
+    const linked = assessmentPool(shortlist, codes);
     const names = codes
       .map((c) => c + " " + regionByCode.get(c)?.name)
       .join("、");
