@@ -561,10 +561,7 @@ export function MapWorkspace({
           <button
             id="geo-news-mode"
             aria-pressed={news}
-            onClick={() => {
-              setInteractive(true);
-              switchMode(true);
-            }}
+            onClick={() => switchMode(true)}
           >
             <Newspaper />
             国家简报{!!countries.length && <span>{countries.length}</span>}
