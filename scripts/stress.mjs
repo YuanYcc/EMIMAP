@@ -1,7 +1,7 @@
 // A bounded local-only run. Uses an empty in-memory DB unless an isolated fixture is selected.
-// Usage: node scripts/stress.mjs out/runtime [requests=600] [concurrency=16] [mixed|brief]
+// Usage: node scripts/stress.mjs out/runtime [requests=600] [concurrency=16] [mixed|brief|diverse]
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { once } from "node:events";
@@ -15,15 +15,22 @@ const total = Number(n),
   parallel = Number(c);
 assert(Number.isInteger(total) && total > 0 && total <= 10000);
 assert(Number.isInteger(parallel) && parallel > 0 && parallel <= 64);
-assert(["mixed", "brief"].includes(scenario));
+assert(["mixed", "brief", "diverse"].includes(scenario));
 const database = process.env.EMIMAP_STRESS_DATABASE_URL || "memory://";
 const redis = process.env.EMIMAP_STRESS_REDIS_URL || "";
-for (const raw of [database, redis]) {
-  if (raw && raw !== "memory://")
-    assert(
-      ["127.0.0.1", "[::1]"].includes(new URL(raw).hostname),
-      "只允许回环测试库",
-    );
+for (const [raw, protocols] of [
+  [database, ["postgres:", "postgresql:"]],
+  [redis, ["redis:"]],
+]) {
+  if (!raw || raw === "memory://") continue;
+  const target = new URL(raw);
+  assert(
+    protocols.includes(target.protocol) &&
+      !target.search &&
+      !target.hash &&
+      ["127.0.0.1", "[::1]"].includes(target.hostname),
+    "只允许无额外连接参数的回环测试库",
+  );
 }
 const socket = createServer().listen(0, "127.0.0.1");
 await once(socket, "listening");
@@ -57,6 +64,22 @@ const regions = [
   ["AU", "NZ"],
   ["US", "CA"],
 ];
+// 组合数远超缓存槽位。每轮都用相同的选区和顺序，避免把命中重复请求的吞吐当作冷查询性能。
+const countries =
+  "US CN JP BR IN DE GB FR AU ZA UA RU CA KR NZ MX ES IT AR PL TR IL EG TH PK NG ID PH VN SG SE IR SA KE BD CH NO FI CL CO".split(
+    " ",
+  );
+function diverseSelection(i) {
+  let seed = ((i + 1) * 2654435761) >>> 0;
+  const choices = [...countries];
+  const selection = [];
+  for (let n = 0; n < 3 + (i % 3); n++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const index = Math.floor((seed / 4294967296) * choices.length);
+    selection.push(choices.splice(index, 1)[0]);
+  }
+  return selection;
+}
 const paths = {
   health: "/api/health",
   hub: "/api/hub/sites?favorites=true",
@@ -64,16 +87,20 @@ const paths = {
   reverse: "/api/geo/reverse?local=1&lat=51.5074&lon=-0.1278",
   brief: "/api/news/brief",
 };
-const tests = scenario === "brief" ? ["brief"] : Object.keys(paths);
+const tests = scenario === "mixed" ? Object.keys(paths) : ["brief"];
 const errors = {},
   results = new Map();
+const checked = [];
 const run = randomUUID();
 let requests = 0,
   peakKiB = 0,
   measuredArticles = 0;
 async function sample(i, record) {
   const test = tests[i % tests.length];
-  const selected = regions[Math.floor(i / tests.length) % regions.length];
+  const selected =
+    record && scenario === "diverse"
+      ? diverseSelection(i)
+      : regions[Math.floor(i / tests.length) % regions.length];
   const t = performance.now();
   try {
     const body =
@@ -97,12 +124,23 @@ async function sample(i, record) {
       const data = packet.data;
       if (
         data.regions.join() !== selected.join() ||
+        data.range !== 90 ||
         data.ai.used ||
+        data.articles.length > data.candidates ||
+        new Set(data.articles.map((a) => a.url)).size !==
+          data.articles.length ||
         data.articles.length > 10 ||
         data.articles.some((a) => !a.regions.some((s) => selected.includes(s)))
       )
         throw new Error("brief");
-      if (record) measuredArticles += data.articles.length;
+      if (record) {
+        measuredArticles += data.articles.length;
+        checked[i] = [
+          selected,
+          data.candidates,
+          data.articles.map((a) => a.id),
+        ];
+      }
     }
     if (test === "hub" && packet.data.items.length)
       throw new Error("unexpected_favorite");
@@ -115,7 +153,8 @@ async function sample(i, record) {
       results.get(test).push(performance.now() - t);
     }
   } catch (e) {
-    errors[e.message] = (errors[e.message] ?? 0) + 1;
+    const key = (record ? "run_" : "warmup_") + e.message;
+    errors[key] = (errors[key] ?? 0) + 1;
   }
 }
 async function memory() {
@@ -169,6 +208,12 @@ try {
         database: database === "memory://" ? "pglite" : "postgres",
         redis: !!redis,
         measuredArticles,
+        regionSets: new Set(
+          checked.filter(Boolean).map(([codes]) => [...codes].sort().join()),
+        ).size,
+        selectionDigest: createHash("sha256")
+          .update(JSON.stringify(checked))
+          .digest("hex"),
         durationMs: Math.round(duration),
         requestsPerSecond: Number(((total * 1000) / duration).toFixed(1)),
         peakMiB: peakKiB ? Math.round(peakKiB / 1024) : undefined,

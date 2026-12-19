@@ -120,3 +120,45 @@ describe("公共新闻热路径", () => {
     expect(stale.receipts[0]?.state).toBe("stale");
   });
 });
+
+describe("跨选区排序索引", () => {
+  it("按原标题相似度或共同会议中更靠前的报道合并，互不污染", () => {
+    const tags = ["US", "JP"];
+    const batch = [
+      {
+        ...row("a"),
+        regions: tags,
+        title:
+          "National climate reforms transfer major clean energy investment agreements before global leaders",
+      },
+      {
+        ...row("b"),
+        regions: tags,
+        title: "APEC summit holds emergency policy talks",
+      },
+      {
+        ...row("c"),
+        regions: tags,
+        title:
+          "APEC summit clean energy investment agreements before global leaders",
+      },
+    ];
+    const first = publicRanking(batch, ["US", "JP"], 90, now);
+    expect(first.map((c) => c.id)).toEqual(["a", "b"]);
+    expect(first[0]!.related).toEqual([batch[2]!.url]);
+    expect(first[1]!.related).toBeUndefined();
+    expect(batch.every((r) => !r.related)).toBe(true);
+    const next = publicRanking(batch, ["JP"], 7, now);
+    expect(next[0]?.why).not.toContain("报道提及");
+    expect(first[0]?.why).toContain("报道提及");
+  });
+  it("标题过短不会按公共词误合并，时钟回拨或前进时重新判断时差边界", () => {
+    const items = ["Japan tax reform", "Japan tax reforms"].map((title, i) => ({
+      ...row("item" + i, now + 3600000 + 1),
+      title,
+    }));
+    expect(publicRanking(items, ["JP"], 7, now)).toHaveLength(0);
+    expect(publicRanking(items, ["JP"], 7, now + 1)).toHaveLength(2);
+    expect(publicRanking(items, ["JP"], 7, now - 1)).toHaveLength(0);
+  });
+});
