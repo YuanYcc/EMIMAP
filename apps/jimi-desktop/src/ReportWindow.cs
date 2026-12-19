@@ -9,19 +9,19 @@ internal sealed partial class MainForm
         if (!sections.ContainsKey(section)) return;
         // 打开时冻结已完成的结果，后台操作结束不会替换当前正在阅读或复制的内容。
         var reports = new Dictionary<string, string>(sections);
-        using var window = new Form
-        {
-            AutoScaleDimensions = new SizeF(96F, 96F),
-            AutoScaleMode = AutoScaleMode.Dpi,
-            Text = "检测报告 · 基米大师",
-            Icon = Icon,
-            Font = UiFont(10),
-            ClientSize = new Size(Math.Min(824, Math.Max(600, Width - 100)), Math.Min(676, Math.Max(433, Height - 94))),
-            MinimumSize = new Size(565, 412),
-            StartPosition = FormStartPosition.CenterParent,
-            MinimizeBox = false,
-            BackColor = Paper
-        };
+        using var window = new Form();
+        window.SuspendLayout();
+        window.AutoScaleDimensions = new SizeF(96F, 96F);
+        window.AutoScaleMode = AutoScaleMode.Dpi;
+        window.Text = "检测报告 · 基米大师";
+        window.Icon = Icon;
+        window.Font = UiFont(10);
+        window.ClientSize = new Size(Math.Min(824, Math.Max(600, (int)(Width / ScaleOf(this)) - 100)), Math.Min(676, Math.Max(433, (int)(Height / ScaleOf(this)) - 94)));
+        window.MinimumSize = new Size(565, 412);
+        window.StartPosition = FormStartPosition.CenterParent;
+        window.MinimizeBox = false;
+        window.BackColor = Paper;
+
         var page = new SurfacePanel
         {
             Dock = DockStyle.Fill,
@@ -80,6 +80,7 @@ internal sealed partial class MainForm
         window.CancelButton = close;
         window.Controls.Add(page);
         Pick(section);
+        window.ResumeLayout(true);
         window.Shown += (_, _) => FitScreen(window);
         window.ShowDialog(this);
     }

@@ -58,7 +58,7 @@ internal sealed partial class MainForm
         save = new AppButton("导出报告", Symbol.Download, Tone.Edge, 125, () =>
         {
             try { SaveReport(); }
-            catch (Exception e) { MessageBox.Show(this, e.Message, "导出失败"); }
+            catch (Exception e) { ActionDialog.Inform(this, "导出失败", e.Message); }
         });
         hints.SetToolTip(appearance, "切换浅色或深色");
         hints.SetToolTip(save, "导出当前会话的检测和跑分报告");
@@ -203,7 +203,7 @@ internal sealed partial class MainForm
         {
             if (busy) return;
             try { await action(); }
-            catch (Exception e) { MessageBox.Show(this, e.Message, label, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            catch (Exception e) { ActionDialog.Inform(this, label, e.Message); }
         };
         parent.Controls.Add(button);
         actions.Add(button);

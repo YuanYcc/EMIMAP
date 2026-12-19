@@ -109,12 +109,12 @@ internal sealed partial class MainForm
         if (busy || lastRates == null) return;
         try
         {
-            if (!Confirm("导出原生读数", $"测试时间 {completed:G}\n\nJSON 仅包含时间、测试套件、是否为兼容环境、并发数和读数。可在 EMIMAP 的项目资料库导入比较。无需上传或登录。")) return;
+            if (!ActionDialog.Confirm(this, "导出原生读数", $"测试时间 {completed:G}\n\nJSON 仅包含时间、测试套件、是否为兼容环境、并发数和读数。可在 EMIMAP 的项目资料库导入比较。无需上传或登录。", "选择保存位置")) return;
             string json = lastRates.ToPortableJson(completed, compatibility);
             using var dialog = new SaveFileDialog
             {
                 Title = "保存原生读数",
-                Filter = "EMIMAP 原生读数|*.json",
+                Filter = "EMIMAP JSON|*.json",
                 FileName = $"EMIMAP-Jimi-{completed:yyyyMMdd-HHmmss}.json",
             };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
@@ -123,7 +123,7 @@ internal sealed partial class MainForm
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
         {
-            MessageBox.Show(this, e.Message, "导出失败");
+            ActionDialog.Inform(this, "导出失败", e.Message);
         }
     }
 

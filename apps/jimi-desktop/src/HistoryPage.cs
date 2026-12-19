@@ -29,7 +29,7 @@ internal sealed partial class MainForm
                 Directory.CreateDirectory(SystemTasks.DataDirectory);
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(SystemTasks.DataDirectory) { UseShellExecute = true });
             }
-            catch (Exception error) { MessageBox.Show(this, error.Message, "打开快照目录"); }
+            catch (Exception error) { ActionDialog.Inform(this, "打开快照目录", error.Message); }
         });
         historyBody = new SurfacePanel
         {
