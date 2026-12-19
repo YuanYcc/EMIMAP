@@ -18,6 +18,7 @@
     "test:compat": "pnpm --filter @omnikit/web exec playwright test --config playwright.compat.config.ts",
     "test:accessibility": "pnpm --filter @omnikit/web exec node tests/accessibility.mjs",
     "test:stress": "node scripts/stress.mjs",
+    "test:recovery": "node scripts/dependency-recovery.mjs",
     "db:init": "pnpm --filter @omnikit/web db:init",
     "test:desktop": "pnpm --filter @omnikit/desktop test",
     "test:electron": "node apps/web/tests/desktop-runtime.mjs",
