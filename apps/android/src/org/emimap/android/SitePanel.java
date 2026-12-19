@@ -239,7 +239,7 @@ final class SitePanel {
         connection.setReadTimeout(9000);
         connection.setInstanceFollowRedirects(false);
         connection.setRequestProperty("Accept", "application/json");
-        connection.setRequestProperty("User-Agent", "EMIMAPAndroid/0.4");
+        connection.setRequestProperty("User-Agent", "EMIMAPAndroid/0.5");
         if (
           connection.getResponseCode() != 200 ||
           !String.valueOf(connection.getContentType()).toLowerCase(Locale.ROOT).startsWith("application/json")
@@ -346,7 +346,7 @@ final class SitePanel {
         try {
           String license = PersonalModel.read(ui.getAssets().open("LICENSE.txt"), 32768);
           new AlertDialog.Builder(ui)
-            .setTitle("EMIMAP · 0.4.0-dev.1")
+            .setTitle("EMIMAP · 0.5.0-dev.1")
             .setMessage(license)
             .setPositiveButton("关闭", null)
             .show();

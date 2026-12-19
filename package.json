@@ -1,6 +1,6 @@
 {
   "name": "omnikit-ai",
-  "version": "0.4.0-dev.1",
+  "version": "0.5.0-dev.1",
   "license": "MIT",
   "private": true,
   "description": "EMIMAP · OmniKit AI — AI 驱动的综合性跨平台工具平台（地图分析、AI 资源检索、硬件检测、基米大师、Andmore、玩机器、网址导引）",

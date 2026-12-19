@@ -1,6 +1,6 @@
 # EMIMAP · OmniKit AI
 
-**0.4.0-dev.1 开发预览版**　[使用手册](docs/user-guide.md) · [部署与回退](deploy/README.md) · [开发报告](docs/开发报告.md) · [MIT 许可](LICENSE)
+**0.5.0-dev.1 开发预览版**　[使用手册](docs/user-guide.md) · [部署与回退](deploy/README.md) · [开发报告](docs/开发报告.md) · [MIT 许可](LICENSE)
 
 EMIMAP 把全球地图、资源检索、常用网址、项目管理与设备检测放在同一个跨平台工作台。打开网页即可选地点、看公开材料、整理网址或测浏览器性能。需要更多系统信息时，使用 Windows 或 Android 原生工具。
 
@@ -16,7 +16,7 @@ EMIMAP 把全球地图、资源检索、常用网址、项目管理与设备检�
 
 ### 已有服务器压缩包
 
-完整解压 **EMIMAP-0.4.0-dev.1-server.tar.gz**，使用 Node.js 24，在带有 `runtime` 和 `deploy` 的目录运行。
+完整解压 **EMIMAP-0.5.0-dev.1-server.tar.gz**，使用 Node.js 24，在带有 `runtime` 和 `deploy` 的目录运行。
 
 ```sh
 node runtime/start.cjs
@@ -57,7 +57,7 @@ node out/runtime/start.cjs
 
 Windows 包尚未签名。Android 使用开发签名。安装前请从可信地址核对 SHA-256 与证书摘要。请勿把预览签名用作长期发行身份。
 
-源码保留三个应用的全部实现和独立基米大师小包。Windows 完整包、APK 及其 `clients.json` 是构建产物。按客户端说明先构建、登记 Android，再构建 Windows，最后在已完成 standalone 构建的根目录运行 `pnpm package:server`。脚本逐一验证版本、大小和摘要，在 `out/EMIMAP-0.4.0-dev.1-server` 生成服务器目录。不会覆盖已有输出。缺失或无法验证的客户端在下载中心没有可用下载按钮。
+源码保留三个应用的全部实现和独立基米大师小包。Windows 完整包、APK 及其 `clients.json` 是构建产物。按客户端说明先构建、登记 Android，再构建 Windows，最后在已完成 standalone 构建的根目录运行 `pnpm package:server`。脚本逐一验证版本、大小和摘要，在 `out/EMIMAP-0.5.0-dev.1-server` 生成服务器目录。不会覆盖已有输出。缺失或无法验证的客户端在下载中心没有可用下载按钮。
 
 ## 功能与边界
 

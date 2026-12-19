@@ -114,7 +114,7 @@ internal static class NativeBenchmark
             token.ThrowIfCancellationRequested();
             var rates = new NativeRates(cpu, multi, workers, memory, write, read);
             return new NativeResult(rates, $"""
-                基米大师 · 原生套件 0.4 · {DateTimeOffset.Now:g}
+                基米大师 · 原生套件 Jimi-1 · {DateTimeOffset.Now:g}
                 {Environment.OSVersion.VersionString}
 
                 CPU 单线程       {cpu:N1} M 次/秒

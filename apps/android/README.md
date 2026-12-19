@@ -43,7 +43,7 @@ unset EMIMAP_KEY_PASS
 APK 默认输出到根目录的 `out/`。该脚本会运行 JVM 测试，签名后校验签名、对齐、包名和权限。正式分发需使用项目方长期保管的签名并递增 manifest 中的 versionCode。交付只含开发版公钥摘要，没有私钥。
 
 ```bash
-adb install -r out/EMIMAP-0.4.0-dev.1-android.apk
+adb install -r out/EMIMAP-0.5.0-dev.1-android.apk
 adb shell am start -W -n org.emimap.android.preview/org.emimap.android.MainActivity
 ```
 

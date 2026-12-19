@@ -1,15 +1,45 @@
 import { test, expect, vi } from "vitest";
-import { mkdtemp, writeFile, rm, rename } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile, rm, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { checkBinary, version } from "@/lib/releases";
+import { releaseLine, sourceAgent } from "@/lib/version";
 import { CountryIndexRequest } from "@omnikit/shared";
 import {
   checkedBrief,
   checkedIndex,
   connectedNews,
 } from "@/lib/news/desktop-site";
+
+test("工作区、客户端与部署默认值标注同一版，独立包与声明相符", async () => {
+  const text = (file: string) =>
+    readFile(new URL("../../../../" + file, import.meta.url), "utf8");
+  for (const file of [
+    "package.json",
+    "packages/shared/package.json",
+    "apps/desktop/package.json",
+  ])
+    expect(JSON.parse(await text(file)).version, file).toBe(version);
+  expect(await text("apps/desktop/preload.cjs")).toContain(
+    'version: "' + version + '"',
+  );
+  expect(await text("apps/android/AndroidManifest.xml")).toContain(
+    'android:versionName="' + version + '"',
+  );
+  expect(await text("apps/jimi-desktop/src/JimiMaster.csproj")).toContain(
+    "<Version>" + version + "</Version>",
+  );
+  for (const file of [".env.example", "docker-compose.yml"])
+    expect(await text(file), file).toContain("emimap-web:" + version);
+  expect(sourceAgent).toContain("EMIMAP/" + releaseLine);
+  const jimi = JSON.parse(
+    await text("apps/web/public/downloads/jimi-release.json"),
+  );
+  expect(
+    await checkBinary(join(process.cwd(), "public/downloads"), "jimi", jimi),
+  ).toEqual(jimi);
+});
 
 test("只展示当前版本且大小与摘要均匹配的客户端", async () => {
   const dir = await mkdtemp(join(tmpdir(), "emimap-downloads-"));

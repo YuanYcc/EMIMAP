@@ -1,4 +1,4 @@
-# EMIMAP 0.4 技术架构
+# EMIMAP 0.5 技术架构
 
 [首页](../README.md) · [用户手册](user-guide.md) · [部署与回退](../deploy/README.md) · [开发报告](开发报告.md)
 

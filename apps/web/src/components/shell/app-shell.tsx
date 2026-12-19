@@ -13,6 +13,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { visibleModules } from "@omnikit/shared";
+import { versionLabel } from "@/lib/version";
 import { CollapsibleSidebar } from "./collapsible-sidebar";
 import { useAppUI } from "@/components/providers/app-providers";
 
@@ -137,7 +138,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {!map && (
         <footer className="em-footer">
           <span>
-            EMIMAP <b>0.4 · DEV</b>
+            EMIMAP <b>{versionLabel}</b>
           </span>
           <nav>
             <a

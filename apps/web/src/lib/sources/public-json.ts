@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { sourceAgent } from "@/lib/version";
 import type { SourceReceipt, SourceIssue } from "@omnikit/shared";
 import { getCacheStore, type CacheAdapter } from "@/lib/cache/store";
 import { upstreamTransport, UpstreamTimeoutError, type SecureHttpsGetOptions, type SafeHttpsResponse } from "@/lib/http/safe-upstream";
@@ -119,7 +120,7 @@ async function loadSnapshot<T>(o: Options<T>, key: string): Promise<Reading<T>> 
   try {
     const headers = {
       "User-Agent": (source === "Nominatim" && process.env.OSM_USER_AGENT?.trim()) ||
-        "EMIMAP/0.4 (+https://github.com/YuanYcc/EMIMAP)",
+        sourceAgent,
       Accept: o.accept ?? "application/json",
     };
     const resp = o.httpsGet

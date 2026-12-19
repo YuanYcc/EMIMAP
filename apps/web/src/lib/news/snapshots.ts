@@ -1,5 +1,6 @@
 import { inArray, notInArray, lt, and, sql } from "drizzle-orm";
 import { PublicReads, publicRanking } from "./public-cache";
+import { sourceAgent } from "@/lib/version";
 import type { NewsItem, SourceIssue, SourceReceipt } from "@omnikit/shared";
 import { getReadyDb } from "@/lib/db/client";
 import { newsSnapshots } from "@/lib/db/schema";
@@ -114,7 +115,7 @@ export async function updateFeed(
     const response = await get(
       feed.url,
       {
-        "User-Agent": "EMIMAP/0.4 (+https://github.com/YuanYcc/EMIMAP)",
+        "User-Agent": sourceAgent,
         Accept: "text/html,application/rss+xml,application/xml;q=0.9",
       },
       8000,

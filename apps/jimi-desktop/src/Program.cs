@@ -46,7 +46,7 @@ internal sealed partial class MainForm : Form
 
     internal MainForm()
     {
-        Text = "基米大师 · EMIMAP 0.4";
+        Text = "基米大师 · EMIMAP 0.5";
         StartPosition = FormStartPosition.CenterScreen;
         SuspendLayout();
         BuildWorkspace();
@@ -253,7 +253,7 @@ internal sealed partial class MainForm : Form
             "\n\n请在分享前检查设备信息和个人模型输出。网络配置和密钥不会加入报告。")) return;
         using var dlg = new SaveFileDialog { Filter = "EMIMAP TXT|*.txt", FileName = $"jimi-report-{DateTime.Now:yyyyMMdd-HHmm}.txt" };
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
-        string report = "EMIMAP · 基米大师 0.4\n\n" + string.Join("\n\n", sections.Select(pair => $"【{pair.Key}】\n{pair.Value}"));
+        string report = "EMIMAP · 基米大师 0.5\n\n" + string.Join("\n\n", sections.Select(pair => $"【{pair.Key}】\n{pair.Value}"));
         File.WriteAllText(dlg.FileName, report, new System.Text.UTF8Encoding(true));
         status.Text = "已导出完整报告";
     }

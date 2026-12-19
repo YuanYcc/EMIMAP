@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { releaseLine } from "@/lib/version";
 import { createHmac } from "node:crypto";
 import { z } from "zod";
 import {
@@ -165,7 +166,7 @@ async function remote(
     cache: "no-store",
     headers: {
       Accept: "application/json",
-      "User-Agent": "EMIMAP-Desktop/0.4",
+      "User-Agent": "EMIMAP-Desktop/" + releaseLine,
       "x-omnikit-client-id": site.identity,
       ...(cookie && /^[a-f0-9]{64}$/.test(cookie)
         ? { cookie: inviteName + "=" + cookie }
