@@ -96,14 +96,27 @@ test("工作台继续资料和到期任务，可隐藏标题，命令搜索只�
   await expect(bar).not.toContainText("复核潮位");
   await bar.getByLabel("显示本机资料和任务标题").click();
   await bar.getByRole("link", { name: /复核潮位/ }).click();
+  await expect(task).toBeVisible();
   await expect(task.getByLabel("任务名称")).toHaveValue("复核潮位");
   await page.keyboard.press("Escape");
+  await expect(task).toHaveCount(0);
   await page.locator("#console-orbit").click();
+  const reloads: string[] = [];
+  page.on("request", (r) => {
+    if (r.isNavigationRequest()) reloads.push(r.url());
+  });
   const term = await search(page, "复核潮位");
   await expect(page.getByRole("option", { name: /^复核潮位/ })).toBeVisible();
   await term.press("Enter");
+  await expect(task).toBeVisible();
   await expect(task.getByLabel("任务名称")).toHaveValue("复核潮位");
+  expect(reloads).toEqual([]);
   await page.keyboard.press("Escape");
+  await expect(task).toHaveCount(0);
+  await expect(page.locator("#console-tasks")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await search(page, project);
   await page.getByRole("option", { name: /渔港日志.*资料/ }).click();
   await expect(page.locator(".library-detail h2")).toHaveText("渔港日志");

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 // 原生模态对话框隔离焦点和背景。首尾显式循环，避免不同移动浏览器退回工具栏。
 export function Dialog({
@@ -16,7 +16,7 @@ export function Dialog({
   className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current!;
     const prev = document.activeElement;
     const scroll = document.body.style.overflow;

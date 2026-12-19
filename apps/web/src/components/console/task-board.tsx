@@ -66,9 +66,11 @@ const toLines = (rows: Task[]) =>
     .join("\n");
 
 export function TaskBoard({
+  target,
   canSend,
   onSend,
 }: {
+  target: number;
   canSend: boolean;
   onSend: (row: Task) => void;
 }) {
@@ -174,7 +176,7 @@ export function TaskBoard({
     return () => {
       cancel = true;
     };
-  }, [ready, corrupt, rows]);
+  }, [ready, corrupt, rows, target]);
   function store(next: Task[]) {
     if (!ready || corrupt) return false;
     const parsed = tasksSchema.safeParse(next);

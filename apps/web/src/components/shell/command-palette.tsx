@@ -192,11 +192,8 @@ export function CommandPalette() {
     if (action.external)
       return void window.open(url, "_blank", "noopener,noreferrer");
     if (url.startsWith("/console#task=") && location.pathname === "/console") {
-      // 工程面板可能仍在监控标签。切换到任务页并重新读取其本机片段。
-      location.assign(
-        (location.search ? "/console" : "/console?tab=tasks") +
-          url.slice(url.indexOf("#")),
-      );
+      // 当前控制台消费片段，不刷新整页或丢弃监控样本。
+      location.replace(url.slice(url.indexOf("#")));
     } else if (
       url.startsWith("/library#") &&
       location.pathname === "/library"

@@ -53,6 +53,19 @@ export function ConsoleWorkspace({
 }) {
   const { platform } = useAppUI();
   const [tab, setTab] = useState<Tab>(initial);
+  const [taskTarget, revisit] = useState(0);
+  useEffect(() => {
+    function followTask() {
+      if (!/^#(?:task|source)=[a-f0-9]{32}$/.test(location.hash)) return;
+      if (document.querySelector("dialog[open]:not(#command-palette-modal)"))
+        return;
+      setTab("tasks");
+      revisit((id) => id + 1);
+    }
+    followTask();
+    window.addEventListener("hashchange", followTask);
+    return () => window.removeEventListener("hashchange", followTask);
+  }, []);
   const [data, setData] = useState<ConsoleSnapshot>();
   const [access, setAccess] = useState(authorized);
   const [error, setError] = useState("");
@@ -204,6 +217,7 @@ export function ConsoleWorkspace({
       )}
       {tab === "tasks" ? (
         <TaskBoard
+          target={taskTarget}
           canSend={write}
           onSend={(task) =>
             reserve({
