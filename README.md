@@ -1,16 +1,16 @@
 # EMIMAP · OmniKit AI
 
-**0.5.0-dev.1 开发预览版**　[使用手册](docs/user-guide.md) · [部署与回退](deploy/README.md) · [开发报告](docs/开发报告.md) · [MIT 许可](LICENSE)
+**0.5.0-dev.1 开发预览版**　[使用手册](docs/user-guide.md) · [部署与回退](deploy/README.md) · [工程与验证报告](docs/engineering-0.5.md) · [MIT 许可](LICENSE)
 
-EMIMAP 把全球地图、资源检索、常用网址、项目管理与设备检测放在同一个跨平台工作台。打开网页即可选地点、看公开材料、整理网址或测浏览器性能。需要更多系统信息时，使用 Windows 或 Android 原生工具。
+EMIMAP 是一个跨平台工作台。用全球地图和公开材料研究一个问题，把地点、路线、报道和资源收进同一项目，在设备间交接文件或对比本机测试。常用功能直接在浏览器里运行，Windows 和 Android 原生工具补充系统读数。
 
 ![EMIMAP 工作台在桌面浏览器中的实际运行画面](docs/images/workspace.png)
 
-## 先试三件事
+## 先试三条工作流程
 
 - 在首页输入“中国，美国，日本”，或打开 `/map?countries=CN,US,JP`。可选 1 至 5 个国家或地区。系统合并、去重并按影响范围筛选，最多显示 10 条有出处的报道。启用模型后先核对跨国关联。无模型时标明规则排序，候选不足时按实际数量显示。
-- 进入「地点分析」，点东京和伦敦，加入对比后切到全球视角。地图与表格共享同一组编号，最多比较 4 个地点的大圆距离。可导出 GeoJSON 和 Markdown。
-- 从右上角「下载」获取客户端。网页按设备显示电脑或手机检测入口。普通跑分保存在本机，只有本人确认才会向所选站点发布浏览器 CPU 挑战成绩。
+- 在「地点分析」中用[连点测距](docs/routes.md)标出东京、伦敦和纽约，试试顺序或闭合行程。最多 12 点。找一个各地都方便的开会时间，核对夏令时后导出 ICS。把路线、当期简报和报道存到[项目资料库](docs/user-guide.md)，下次按项目找回或对照两期变化。
+- 在 Android 或 Windows 工具里导出一条原生读数 JSON。两台设备打开同一个受信任的 HTTPS 站点，在「玩机器」里[配对并直传](docs/transfer.md)，接收、校验并保存后再导入资料库。也可以用系统自带的文件传输方式。
 
 ## 运行方式
 
@@ -55,7 +55,7 @@ node out/runtime/start.cjs
 | 基米大师独立包 | 安装 .NET 10 Desktop Runtime x64，解压后运行 `JimiMaster.exe` | [apps/jimi-desktop](apps/jimi-desktop/README.md) |
 | Android 预览包 | Android 8.0 及以上，应用 ID 为 `org.emimap.android.preview` | [apps/android](apps/android/README.md) |
 
-Windows 包尚未签名。Android 使用开发签名。安装前请从可信地址核对 SHA-256 与证书摘要。请勿把预览签名用作长期发行身份。
+Windows 包尚未签名。Android 使用开发签名。安装前请从可信地址核对 SHA-256 与证书摘要。请勿把预览签名用作长期发行身份。若已安装签名不同的预览包，请先从原应用导出需要保留的历史。卸载会清除应用私有数据。
 
 源码保留三个应用的全部实现和独立基米大师小包。Windows 完整包、APK 及其 `clients.json` 是构建产物。按客户端说明先构建、登记 Android，再构建 Windows，最后在已完成 standalone 构建的根目录运行 `pnpm package:server`。脚本逐一验证版本、大小和摘要，在 `out/EMIMAP-0.5.0-dev.1-server` 生成服务器目录。不会覆盖已有输出。缺失或无法验证的客户端在下载中心没有可用下载按钮。
 
@@ -63,12 +63,13 @@ Windows 包尚未签名。Android 使用开发签名。安装前请从可信地�
 
 | 入口 | 本版支持 |
 | --- | --- |
-| `/`、`/hub` | 10 个首页快捷站点、网址分类与收藏、搜索、备份预览与合并。Ctrl / ⌘ + K 打开命令面板 |
+| `/`、`/hub` | 快捷站点、收藏与搜索、书签 HTML 选导和备份预览。Ctrl / ⌘ + K 可查找常用网址和本机资料 |
+| `/library` | 按项目整理地点、路线、简报、报道、资源、读数和笔记。支持关联任务、比较、导出和恢复。数据留在当前浏览器 |
 | `/map` | MapLibre 与 SVG、地名和坐标搜索、地点收藏、问答历史、多点测距、国家简报 |
-| `/discover` | 内置目录、GitHub、npm、Steam 和用户自带的 Brave Search 或 Tavily |
-| `/console`、`/admin` | 本地看板、交接、受限服务监控、新闻更新、独立 OrbitRun 连接 |
-| `/windows-bench`、`/andmore` | 浏览器配置、五项性能测试、延迟、历史和可选榜单。硬件识别范围受运行环境限制 |
-| `/jimi-master`、`/wanjiqi` | Windows 原生检测与工具、连接排查清单和按需 WebUSB 预检。直接传文件、投屏与远程控制尚未实现 |
+| `/discover` | 内置目录加载后可断网检索。GitHub、npm、Steam 和可选扩展搜索，支持跨轮比较、保存来源 |
+| `/console`、`/admin` | 本地看板、交接、受限服务监控、新闻更新、[独立 OrbitRun](docs/orbitrun.md) 额度、排队与手动预约 |
+| `/windows-bench`、`/andmore` | 浏览器配置、五项性能测试、重复测量与波动、延迟、历史和可选榜单。硬件识别范围受运行环境限制 |
+| `/jimi-master`、`/wanjiqi` | Windows 原生检测与工具、连接排查清单和按需 WebUSB 预检。支持同站配对直传一份不超过 16 MiB 的文件，不含投屏或远程控制 |
 | `/downloads` | 根据平台排序、显示包的版本与校验信息，提供第三方许可 |
 
 **模型和费用**　站点的新闻 AI 默认关闭，运营者可单独为管理员和受邀用户开启并限制每日额度。桌面可接本机模型。硬件解读只能使用本机模型或用户自己的接口。网页上的个人密钥限当前标签页会话，调用经所信任的站点后端转发。原生应用和桌面本机服务的路径见[使用手册](docs/user-guide.md)。
@@ -100,6 +101,10 @@ trap 'kill "$server"' EXIT
 curl -fsS --retry 8 --retry-connrefused --retry-delay 1 "$PLAYWRIGHT_BASE_URL/api/health"
 node deploy/verify.mjs "$PLAYWRIGHT_BASE_URL"
 pnpm test:e2e
+# 可选。Firefox、WebKit 及其系统依赖需另行安装
+pnpm --filter @omnikit/web exec playwright install firefox webkit
+pnpm test:compat
+pnpm test:accessibility
 ```
 
 验证三个客户端的实际下载时，在带有全套文件的服务上使用 `node deploy/verify.mjs https://你的域名 --downloads`。自动检查见 [.github/workflows](.github/workflows)，只做验证。
@@ -108,6 +113,6 @@ pnpm test:e2e
 
 项目沿用原仓库的 Next.js、React、TypeScript、Tailwind、Drizzle 与 WinForms。共享契约和模块注册在 `packages/shared`，网页与 API 在 `apps/web`，跨平台打包在 `scripts`。
 
-- [架构、接口与数据流](docs/architecture.md) · [本轮开发报告与验收清单](docs/开发报告.md)
+- [架构、接口与数据流](docs/architecture.md) · [0.5 工程与验证报告](docs/engineering-0.5.md) · [0.4 开发记录](docs/开发报告.md)
 - [初始调研与设计决策](docs/research-and-design-decisions.md)保留最初的产品方向。现行行为以使用手册和代码为准。
 - [第三方来源与许可](THIRD_PARTY_NOTICES.md)包含 Local Ops 的 MIT 声明、OrbitRun 独立部署边界、地图与新闻来源的使用条件。原创程序按 MIT 开源。
