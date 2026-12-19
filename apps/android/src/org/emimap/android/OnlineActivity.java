@@ -25,6 +25,7 @@ public final class OnlineActivity extends UiActivity {
 
   private static final int PICK = 31;
   private WebView web;
+  private WebSave exports;
   private String origin;
   private ValueCallback<Uri[]> chooser;
   private ProgressBar progress;
@@ -47,7 +48,7 @@ public final class OnlineActivity extends UiActivity {
     // This non-exported activity receives an explicit intent from the native panel.
     // Never reuse a potentially stale cross-process SharedPreferences snapshot.
     String path = getIntent().getStringExtra("path");
-    if (!("/map".equals(path) || "/andmore".equals(path) || "/".equals(path))) {
+    if (!Sites.allowedPath(path)) {
       finish();
       return;
     }
@@ -58,7 +59,8 @@ public final class OnlineActivity extends UiActivity {
       return;
     }
     setResult(RESULT_OK);
-    startUrl = origin + path;
+    startUrl = Sites.destination(origin, path);
+    exports = new WebSave(this, origin);
     LinearLayout bar = add(root, row(), MATCH, 54, 0);
     pad(bar, 10, 4);
     add(bar, action("退出", false, this::finish), WRAP, WRAP, 0);
@@ -156,13 +158,20 @@ public final class OnlineActivity extends UiActivity {
     settings.setJavaScriptCanOpenWindowsAutomatically(false);
     settings.setMediaPlaybackRequiresUserGesture(true);
     settings.setSafeBrowsingEnabled(true);
-    settings.setUserAgentString(settings.getUserAgentString() + " EMIMAPAndroid/0.4");
+    settings.setUserAgentString(settings.getUserAgentString() + " EMIMAPAndroid/0.5 EMIMAPFile/1");
     CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
     web.setWebViewClient(
       new WebViewClient() {
         @Override
         public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
           String url = request.getUrl().toString();
+          if ("emimap-export".equals(request.getUrl().getScheme())) {
+            String id = WebDocument.request(url);
+            if (id != null && chooser == null && request.isForMainFrame() && request.hasGesture()) {
+              exports.start(v, id);
+            }
+            return true;
+          }
           if (Sites.sameOrigin(origin, url)) return false;
           if (request.isForMainFrame() && request.hasGesture()) confirmExternal(url);
           else if (request.isForMainFrame()) toast("已阻止跨站跳转");
@@ -171,6 +180,7 @@ public final class OnlineActivity extends UiActivity {
 
         @Override
         public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
+          exports.cancel();
           if (!Sites.sameOrigin(origin, url)) {
             v.stopLoading();
             finish();
@@ -203,6 +213,7 @@ public final class OnlineActivity extends UiActivity {
 
         @Override
         public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail detail) {
+          exports.cancel();
           if (web == v) web = null;
           frame.removeView(v);
           v.destroy();
@@ -222,7 +233,7 @@ public final class OnlineActivity extends UiActivity {
         @Override
         public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> callback, FileChooserParams params) {
           if (
-            !Sites.sameOrigin(origin, v.getUrl()) || params.getMode() != FileChooserParams.MODE_OPEN
+            exports.busy() || !Sites.sameOrigin(origin, v.getUrl()) || params.getMode() != FileChooserParams.MODE_OPEN
           ) return false;
           if (chooser != null) chooser.onReceiveValue(null);
           chooser = callback;
@@ -230,7 +241,7 @@ public final class OnlineActivity extends UiActivity {
             Intent select = new Intent(Intent.ACTION_OPEN_DOCUMENT)
               .addCategory(Intent.CATEGORY_OPENABLE)
               .setType("*/*")
-              .putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "application/json", "text/plain" });
+              .putExtra(Intent.EXTRA_MIME_TYPES, WebDocument.accept(params.getAcceptTypes()));
             startActivityForResult(select, PICK);
           } catch (RuntimeException e) {
             chooser.onReceiveValue(null);
@@ -318,6 +329,10 @@ public final class OnlineActivity extends UiActivity {
   @Override
   protected void onActivityResult(int request, int result, Intent data) {
     super.onActivityResult(request, result, data);
+    if (request == WebSave.SAVE && exports != null) {
+      exports.result(result, data, web);
+      return;
+    }
     if (request != PICK || chooser == null) return;
     Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
     boolean ok =
@@ -343,6 +358,7 @@ public final class OnlineActivity extends UiActivity {
 
   @Override
   protected void onDestroy() {
+    if (exports != null) exports.cancel();
     if (chooser != null) {
       chooser.onReceiveValue(null);
       chooser = null;

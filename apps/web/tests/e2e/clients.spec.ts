@@ -56,10 +56,85 @@ test("Android 内嵌网页不会开放电脑入口，可以在应用内导出文
     const box = page.getByRole("dialog", { name: "导出文本" });
     await expect(box).toBeVisible();
     await expect(box).toContainText("EMIMAP-results.json");
+    await expect(box.getByRole("link", { name: "保存为文件" })).toHaveCount(0);
     const result = await box.getByLabel("导出内容").inputValue();
     expect(JSON.parse(result)).toBeTruthy();
     await box.getByRole("button", { name: "关闭" }).click();
     await expect(box).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("Android 文件选择器按需读取 UTF-8 分段，外发地址只含弹窗编号", async ({
+  browser,
+  baseURL,
+}) => {
+  const ctx = await browser.newContext({
+    baseURL,
+    viewport: { width: 320, height: 700 },
+    userAgent:
+      "Mozilla/5.0 (Linux; Android 16) Mobile EMIMAPAndroid/0.5 EMIMAPFile/1",
+  });
+  try {
+    const page = await ctx.newPage();
+    await page.goto("/hub");
+    await page.locator('[data-site-slug="steam"] button[aria-pressed]').click();
+    await expect(page.locator("#hub-export-btn")).toBeEnabled();
+    const prefix = JSON.stringify({ name: "" }, null, 2).indexOf('""') + 1;
+    const packet = {
+      name: "a".repeat(32767 - prefix) + "🌐" + "资料手册".repeat(24000),
+    };
+    await page.route("**/api/hub/export", (r) =>
+      r.fulfill({ json: { ok: true, data: packet } }),
+    );
+    await page.locator("#hub-export-btn").click();
+    const box = page.getByRole("dialog", { name: "导出文本" });
+    const url = await box
+      .getByRole("link", { name: "保存为文件" })
+      .getAttribute("href");
+    expect(url).toMatch(/^emimap-export:\/\/save\/[a-f0-9]{32}$/);
+    const report = await box.evaluate((element) => {
+      const dialog = element as HTMLDialogElement & {
+        readExport: (
+          i: number,
+          size: number,
+        ) => string | [string, number, number];
+      };
+      const [filename, length, bytes] = dialog.readExport(-1, 32768) as [
+        string,
+        number,
+        number,
+      ];
+      const text = element.querySelector("textarea")!.value;
+      let built = "";
+      const sizes: number[] = [];
+      while (built.length < length) {
+        const chunk = dialog.readExport(built.length, 32768) as string;
+        if (!chunk) throw new Error("truncated");
+        sizes.push(chunk.length);
+        built += chunk;
+      }
+      return {
+        id: dialog.dataset.emimapExport,
+        filename,
+        success: built === text && new Blob([text]).size === bytes,
+        parts: sizes.length,
+        first: sizes[0],
+      };
+    });
+    expect(url).toBe("emimap-export://save/" + report.id);
+    expect(report.filename).toMatch(/^EMIMAP-sites-.*\.json$/);
+    expect(report.success).toBe(true);
+    expect(report.first).toBe(32767);
+    expect(report.parts).toBeGreaterThan(3);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - innerWidth,
+      ),
+    ).toBeLessThanOrEqual(1);
+    await box.getByRole("button", { name: "关闭" }).click();
+    await expect(page.locator("dialog[data-emimap-export]")).toHaveCount(0);
   } finally {
     await ctx.close();
   }

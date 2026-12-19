@@ -303,9 +303,13 @@ final class SitePanel {
     browser.setChecked(prefs.getBoolean("useBrowser", false));
     browser.setOnCheckedChangeListener((v, b) -> prefs.edit().putBoolean("useBrowser", b).apply());
     ui.place(card, ui.action("全球地图与国家简报", false, () -> website(site, "/map")), 8);
+    ui.place(card, ui.action("项目资料库", false, () -> website(site, "/library")), 8);
+    ui.place(card, ui.action("项目控制台", false, () -> website(site, "/console")), 8);
+    ui.place(card, ui.action("网址与书签", false, () -> website(site, "/hub")), 8);
+    ui.place(card, ui.action("资源检索", false, () -> website(site, "/discover")), 8);
     ui.place(card, ui.action("浏览器跑分与榜单", false, () -> website(site, "/andmore")), 8);
     ui.place(card, ui.action("打开工作台", false, () -> website(site, "/")), 8);
-    ui.note(card, "系统浏览器和应用内网页分别保存登录、收藏与历史。", 10);
+    ui.note(card, "系统浏览器和应用内网页分别保存登录、收藏与历史。网页备份可通过系统文件选择器保存和导入。", 10);
   }
 
   private void privacy(LinearLayout content) {

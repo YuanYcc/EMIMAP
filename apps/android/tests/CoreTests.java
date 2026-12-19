@@ -60,6 +60,13 @@ public final class CoreTests {
     }
     check(Sites.destination(site, "/andmore").equals(site + "/andmore"));
     check(Sites.destination(site, "/map").equals(site + "/map"));
+    for (String path : new String[] { "/library", "/hub", "/console", "/discover" }) {
+      check(Sites.destination(site, path).equals(site + path));
+    }
+    for (String path : new String[] { null, "/library#id", "/map?next=", "/admin", "//other.test" }) {
+      check(!Sites.allowedPath(path));
+    }
+    checkExports();
     check(Sites.rankSystem("Android").equals("Android"));
     check(Sites.rankSystem("other\\ninput").equals("其他系统"));
     check(Sites.rankRate(143210).equals("143.210 M 次/秒"));
@@ -106,5 +113,63 @@ public final class CoreTests {
       Files.delete(temp.toPath());
     }
     System.out.println("JVM checks passed: " + passed);
+  }
+
+  private static void checkExports() throws Exception {
+    String id = "e9fe5a335c24ba06f6bafbb5208b1643";
+    String target = "emimap-export://save/" + id;
+    check(WebDocument.request(target).equals(id));
+    check(WebDocument.script(id, -1).contains("readExport(-1,32768)"));
+    expectInvalid(() -> WebDocument.script("unsafe", 0));
+    expectInvalid(() -> WebDocument.script(id, -2));
+    check(WebDocument.accept(new String[] { "*/*", "application/pdf" }).length == 2);
+    check(java.util.Arrays.asList(WebDocument.accept(new String[] { ".json, TEXT/HTML" })).contains("text/html"));
+    check(java.util.Arrays.asList(WebDocument.accept(new String[] { ".geojson" })).contains("application/geo+json"));
+    for (String raw : new String[] { null, target + "/", target + "?x=1", target + "#a", "emimap-export://save/1", "https://save/" + id }) {
+      check(WebDocument.request(raw) == null);
+    }
+    for (String ext : new String[] { "md", "json", "geojson", "html", "txt" }) {
+      check(WebDocument.mime("EMIMAP-data-1." + ext) != null);
+    }
+    for (String name : new String[] { "", "file.json", "EMIMAP-../pass.txt", "EMIMAP-x.cmd", "EMIMAP-.txt", "EMIMAP-\u202efile.txt", "EMIMAP-a.json\n" }) {
+      check(WebDocument.mime(name) == null);
+    }
+    String text = "东京🌐 <B>\r\nMarkdown 和书签";
+    byte[] bytes = text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    WebDocument doc = new WebDocument("EMIMAP-data.json", text.length(), bytes.length);
+    doc.append(text);
+    check(doc.complete());
+    java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+    doc.write(output);
+    check(java.util.Arrays.equals(bytes, output.toByteArray()));
+    expectInvalid(() -> doc.append("x"));
+    expectInvalid(() -> new WebDocument("EMIMAP-a.exe", 20, 20));
+    expectInvalid(() -> new WebDocument("EMIMAP-a.md", 20, 19));
+    expectInvalid(() -> new WebDocument("EMIMAP-a.md", 0, 0));
+    expectInvalid(() -> new WebDocument("EMIMAP-a.md", 42, 8388609));
+    expectInvalid(() -> new WebDocument("EMIMAP-a.md", 2, 2).append("中a"));
+    expectInvalid(() -> new WebDocument("EMIMAP-a.md", 1, 2).append("a"));
+    expectInvalid(() -> new WebDocument("EMIMAP-a.md", 2, 4).append("\ud83d!"));
+    expectInvalid(() -> new WebDocument("EMIMAP-a.md", 300, 300).append(""));
+    expectInvalid(() -> new WebDocument("EMIMAP-a.md", 300, 300).append("x"));
+    String pad = String.join("", java.util.Collections.nCopies(WebDocument.CHUNK - 1, "a"));
+    WebDocument edge = new WebDocument("EMIMAP-route.geojson", pad.length() + 2, pad.length() + 4);
+    edge.append(pad);
+    check(!edge.complete());
+    check(edge.offset() == WebDocument.CHUNK - 1);
+    edge.append("🌐");
+    check(edge.complete());
+    WebDocument max = new WebDocument("EMIMAP-library.json", 8388608, 8388608);
+    while (!max.complete()) max.append(pad + "c");
+    check(max.offset() == 8388608);
+  }
+
+  private static void expectInvalid(Runnable action) {
+    try {
+      action.run();
+      throw new AssertionError("accepted invalid export");
+    } catch (IllegalArgumentException expected) {
+      passed++;
+    }
   }
 }

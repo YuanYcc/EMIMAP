@@ -58,10 +58,14 @@ final class Sites {
     }
   }
 
+  static boolean allowedPath(String path) {
+    return "/".equals(path) || "/map".equals(path) || "/andmore".equals(path) ||
+      "/library".equals(path) || "/hub".equals(path) || "/console".equals(path) ||
+      "/discover".equals(path);
+  }
+
   static String destination(String site, String path) {
-    if (
-      !("/".equals(path) || "/map".equals(path) || "/andmore".equals(path))
-    ) throw new IllegalArgumentException("无效的网页路径");
+    if (!allowedPath(path)) throw new IllegalArgumentException("无效的网页路径");
     return origin(site) + path;
   }
 
