@@ -1,0 +1,256 @@
+.bar {
+  padding: 14px 18px;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.tools,
+.tools strong,
+.picks li,
+.head,
+.head label,
+.footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tools,
+.footer {
+  flex-wrap: wrap;
+}
+.tools strong {
+  font-size: 14px;
+  color: var(--accent-primary);
+}
+.tools button:nth-last-child(2) {
+  margin-left: auto;
+}
+.picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 8px;
+}
+.picks li {
+  border-radius: 9px;
+  background: var(--bg-subtle);
+  min-width: 0;
+  padding: 3px 5px 3px 12px;
+  font-size: 13px;
+}
+.picks b {
+  font-family: var(--mono);
+  color: var(--accent-primary);
+}
+.picks span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+.picks button {
+  flex-shrink: 0;
+}
+dialog.dialog {
+  width: min(1080px, calc(100vw - 24px));
+  border-radius: 16px;
+  padding: 0;
+  margin: auto;
+  overflow: hidden;
+}
+.dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.head,
+.footer {
+  padding: 13px 18px;
+}
+.head h2 {
+  font-size: 18px;
+  font-weight: 650;
+}
+.head label {
+  margin-left: auto;
+  cursor: pointer;
+  font-size: 13px;
+  padding: 6px;
+}
+.head input {
+  accent-color: var(--accent-primary);
+  width: 16px;
+  height: 16px;
+}
+.scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-block: 1px solid var(--border-subtle);
+  scrollbar-width: thin;
+  scroll-padding-top: 100px;
+}
+.scroll table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  line-height: 1.65;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.scroll th,
+.scroll td {
+  text-align: start;
+  vertical-align: top;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  border-right: 1px solid var(--border-subtle);
+}
+.scroll th {
+  background: var(--bg-subtle);
+  color: var(--fg-secondary);
+  font-weight: 550;
+}
+.scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.scroll th:first-child {
+  position: sticky;
+  left: 0;
+  width: 100px;
+  z-index: 1;
+}
+.scroll thead th:first-child {
+  z-index: 3;
+}
+.scroll thead small {
+  display: block;
+  color: var(--fg-secondary);
+  font-weight: 400;
+  font-size: 12px;
+}
+.scroll a {
+  color: var(--accent-primary);
+  font-size: 14px;
+}
+.scroll a:hover {
+  text-decoration: underline;
+}
+.scroll a svg {
+  display: inline;
+}
+.scroll p {
+  padding: 12px;
+}
+.rank {
+  display: none;
+}
+@media (min-width: 661px) {
+  .scroll table[data-columns="3"] {
+    min-width: 685px;
+  }
+  .scroll table[data-columns="4"] {
+    min-width: 880px;
+  }
+}
+.footer p {
+  flex: 1 1 320px;
+}
+.footer button {
+  margin-left: auto;
+}
+@media (max-width: 660px) {
+  .bar,
+  .head,
+  .footer {
+    padding: 11px 12px;
+  }
+  .tools span {
+    order: 2;
+    flex-basis: 100%;
+  }
+  .scroll table,
+  .scroll thead,
+  .scroll tbody,
+  .scroll tr,
+  .scroll th {
+    display: block;
+  }
+  .scroll th,
+  .scroll td {
+    padding: 7px 12px;
+    border-right: 0;
+  }
+  .scroll th:first-child {
+    width: auto;
+    position: static;
+  }
+  .scroll thead {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-strong);
+  }
+  .scroll thead th {
+    padding: 4px 12px;
+    background: var(--bg-surface);
+    position: static;
+    border: 0;
+  }
+  .scroll thead th:first-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    padding: 0;
+    overflow: hidden;
+  }
+  .scroll thead small {
+    display: none;
+  }
+  .scroll a {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    padding: 2px 0;
+  }
+  .scroll td {
+    display: flex;
+    gap: 9px;
+  }
+  .scroll td > span {
+    min-width: 0;
+  }
+  .scroll td .rank {
+    flex: 0 0 20px;
+    height: 20px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    font: 600 12px var(--mono);
+    color: var(--accent-primary);
+    background: var(--accent-soft);
+  }
+}
+@media (max-height: 500px) {
+  .footer p {
+    display: none;
+  }
+  .head,
+  .footer {
+    padding-block: 5px;
+  }
+  .scroll thead th {
+    position: static;
+  }
+  .scroll thead th:first-child {
+    top: auto;
+  }
+  .scroll thead {
+    position: static;
+  }
+}

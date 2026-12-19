@@ -24,11 +24,12 @@ export const SITE_CATEGORY_LABELS: Record<SiteCategory, string> = {
   custom: "用户自定义",
 };
 
-/**
- * 校验外部网址合法性：仅允许 http:// 或 https:// 协议，防止 javascript:/data: 注入
- */
-export const SafeHttpUrlSchema = z
-  .string()
+// PostgreSQL text / JSONB 无法存储空字符，在输入边界统一拒绝。
+const bookmarkText = () =>
+  z.string().regex(/^[^\u0000]*$/, "内容中不能包含空字符");
+
+// 仅接受不含认证凭据的 HTTP 或 HTTPS 网址。
+export const SafeHttpUrlSchema = bookmarkText()
   .trim()
   .min(4, "请输入有效的网址链接")
   .max(512, "网址长度不能超过 512 个字符")
@@ -54,30 +55,28 @@ export const SafeHttpUrlSchema = z
   );
 
 export const CreateCustomSiteSchema = z.object({
-  name: z
-    .string()
+  name: bookmarkText()
     .trim()
     .min(1, "网站名称不能为空")
     .max(60, "网站名称不能超过 60 个字符"),
   url: SafeHttpUrlSchema,
   category: z.enum(SITE_CATEGORIES).default("custom"),
-  description: z
-    .string()
+  description: bookmarkText()
     .trim()
     .min(2, "请填写简短的网站介绍（至少 2 个字符）")
     .max(240, "网站介绍不能超过 240 个字符"),
   tags: z
-    .array(z.string().trim().min(1).max(24))
+    .array(bookmarkText().trim().min(1).max(24))
     .max(6, "最多添加 6 个标签")
     .default([]),
 });
 
 export const UpdateSitePatchSchema = z.object({
-  name: z.string().trim().min(1).max(60).optional(),
+  name: bookmarkText().trim().min(1).max(60).optional(),
   url: SafeHttpUrlSchema.optional(),
   category: z.enum(SITE_CATEGORIES).optional(),
-  description: z.string().trim().min(2).max(240).optional(),
-  tags: z.array(z.string().trim().min(1).max(24)).max(6).optional(),
+  description: bookmarkText().trim().min(2).max(240).optional(),
+  tags: z.array(bookmarkText().trim().min(1).max(24)).max(6).optional(),
   isFavorite: z.boolean().optional(),
 });
 

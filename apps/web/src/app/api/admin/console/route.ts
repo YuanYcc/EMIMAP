@@ -1,4 +1,5 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { z } from "zod";
 import { canInspectService } from "@/lib/admin/session";
 import { getCacheStore } from "@/lib/cache/store";
 import { manualJobSchema, orbitNotes } from "@/lib/console/model";
@@ -36,15 +37,24 @@ export async function GET() {
 export async function POST(req: Request) {
   const start = Date.now();
   try {
-    if (!(await canInspectService()) || req.headers.get("x-emimap-action") !== "reserve")
+    if (
+      !(await canInspectService()) ||
+      req.headers.get("x-emimap-action") !== "reserve"
+    )
       return forbidden();
     const parsed = manualJobSchema.parse(await readJsonBody(req, 2048));
+    const key = z
+      .uuidv4()
+      .parse(req.headers.get("Idempotency-Key") ?? randomUUID())
+      .toLowerCase();
     const cache = getCacheStore();
     const id = createHash("sha256")
       .update(JSON.stringify(parsed))
       .digest("hex");
     if (
       !(await cache.checkRateLimit("admin:queue", 10, 60)).allowed ||
+      !(await cache.checkRateLimit("admin:reservation-key:" + key, 1, 90))
+        .allowed ||
       !(await cache.checkRateLimit("admin:reserve:" + id, 1, 90)).allowed
     ) {
       return apiError(
@@ -53,12 +63,25 @@ export async function POST(req: Request) {
         { status: 429 },
       );
     }
-    const result = await reserve(parsed);
-    if (result.state !== "ready") {
+    const result = await reserve(parsed, undefined, process.env, key);
+    if (!result.receipt) {
+      if (result.state === "invalid")
+        return apiError(
+          "VALIDATION_ERROR",
+          "请检查项目简称与站点配置，避免使用密钥或路径。",
+          { status: 400 },
+        );
       return apiError(
         "UPSTREAM_ERROR",
-        "OrbitRun " + orbitNotes[result.state] + "。请先刷新确认队列状态。",
-        { status: result.state === "disabled" ? 403 : 502 },
+        "OrbitRun · " + orbitNotes[result.state] + "。",
+        {
+          status:
+            result.state === "disabled"
+              ? 403
+              : result.state === "changed" || result.state === "conflict"
+                ? 409
+                : 502,
+        },
       );
     }
     return apiOk(result, { status: 201, startedAt: start });

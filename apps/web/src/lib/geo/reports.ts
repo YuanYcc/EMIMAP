@@ -6,10 +6,17 @@ import {
   type SavedPlaceItem,
   type SourceReceipt,
 } from "@omnikit/shared";
-import { atlasPlace, computeHaversineKm } from "./atlas";
+import { atlasPlace } from "./atlas";
+import { routePointsSchema, routeModeLabels, type RouteMode } from "./route";
+import {
+  distanceText,
+  bearingText,
+  routeLegs,
+  type DistanceUnit,
+} from "./route-metrics";
 import {
   degrees,
-  distanceTraces,
+  greatCircle,
   keyFor,
   type ComparePlace,
   type Point,
@@ -74,11 +81,82 @@ function feature(point: Point, properties: Record<string, unknown>) {
     properties,
   };
 }
+function geoCollection(
+  points: ComparePlace[],
+  mode: RouteMode,
+  unit: DistanceUnit,
+  extra: ReturnType<typeof feature>[] = [],
+) {
+  const edges = routeLegs(points, mode);
+  const features = [
+    ...extra,
+    ...points.map((p, i) =>
+      feature(p, {
+        role: "comparison",
+        index: i + 1,
+        name: p.name,
+        country: p.country,
+      }),
+    ),
+    ...edges.flatMap(({ from, to }, i) => {
+      const parts = greatCircle(points[from]!, points[to]!);
+      return parts.map((coordinates, j) => ({
+        type: "Feature",
+        properties: {
+          role: "great_circle",
+          leg: i + 1,
+          from: from + 1,
+          to: to + 1,
+          part: j + 1,
+          parts: parts.length,
+        },
+        geometry: { type: "LineString", coordinates },
+      }));
+    }),
+  ];
+  // 一段大圆可能拆成多个要素。距离和方位只记录一次，以免按要素重复计数。
+  return JSON.stringify(
+    {
+      type: "FeatureCollection",
+      generator: "EMIMAP",
+      generatedAt: new Date().toISOString(),
+      route: {
+        version: 1,
+        mode,
+        unit,
+        attribution:
+          "用户选点或导入。内置地名来源含 Natural Earth 及适用时 © OpenStreetMap contributors (ODbL)",
+        legs: edges.map(({ from, to, km, bearing, antipodal }) => ({
+          from: from + 1,
+          to: to + 1,
+          distanceKm: km,
+          initialBearingDeg: bearing,
+          antipodal,
+        })),
+      },
+      features,
+    },
+    null,
+    2,
+  );
+}
+
+/** 分享测距数据时不带当前选点、问答、未选收藏或备注。 */
+export function routeGeoReport(
+  points: ComparePlace[],
+  mode: RouteMode,
+  unit: DistanceUnit,
+) {
+  return geoCollection(routePointsSchema.parse(points), mode, unit);
+}
+
 export function geoReport(
   place: ReverseGeocodeResult,
   saved: SavedPlaceItem[],
   compare: ComparePlace[],
   answer: GeoAnalyzeResponse | null,
+  mode: RouteMode = "base",
+  unit: DistanceUnit = "km",
 ) {
   const current =
     answer && keyFor(answer.place) === keyFor(place) ? answer : null;
@@ -108,36 +186,16 @@ export function geoReport(
         createdAt: p.createdAt,
       }),
     ),
-    ...compare.map((p, i) =>
-      feature(p, {
-        role: "comparison",
-        index: i + 1,
-        name: p.name,
-        country: p.country,
-      }),
-    ),
-    ...distanceTraces(compare).map((coords) => ({
-      type: "Feature",
-      properties: { role: "great_circle" },
-      geometry: { type: "LineString", coordinates: coords },
-    })),
   ];
-  return JSON.stringify(
-    {
-      type: "FeatureCollection",
-      generator: "EMIMAP",
-      generatedAt: new Date().toISOString(),
-      features,
-    },
-    null,
-    2,
-  );
+  return geoCollection(compare, mode, unit, features);
 }
 
 export function markdownReport(
   p: ReverseGeocodeResult,
   compare: ComparePlace[],
   answer: GeoAnalyzeResponse | null,
+  mode: RouteMode = "base",
+  unit: DistanceUnit = "km",
 ) {
   const lines = [
     "# EMIMAP 地点报告 · " + markdown(p.name),
@@ -189,28 +247,51 @@ export function markdownReport(
       "",
     );
   }
-  const base = compare[0];
-  if (base && compare.length > 1)
+  if (compare.length > 0) {
+    const legs = routeLegs(compare, mode);
     lines.push(
-      "## 相对 " + markdown(base.name) + " 的大圆距离",
+      "## 测距 · " + routeModeLabels[mode],
       "",
-      ...compare
-        .slice(1)
-        .map(
-          (point) =>
-            "- " +
-            markdown(point.name) +
-            " · " +
-            degrees(point) +
-            " · " +
-            computeHaversineKm(
-              base.latitude,
-              base.longitude,
-              point.latitude,
-              point.longitude,
-            ) +
-            " km",
-        ),
+      ...compare.map(
+        (point, i) =>
+          i + 1 + ". " + markdown(point.name) + " · " + degrees(point),
+      ),
+      "",
     );
+    if (legs.length) {
+      lines.push(
+        "| 起止编号 | 大圆距离（" + unit + "） | 初始方位 |",
+        "| --- | ---: | --- |",
+        ...legs.map(
+          ({ from, to, km, bearing, antipodal }) =>
+            "| " +
+            (from + 1) +
+            " → " +
+            (to + 1) +
+            " | " +
+            distanceText(km, unit) +
+            " | " +
+            bearingText(bearing) +
+            (antipodal ? "（对跖点）" : "") +
+            " |",
+        ),
+        "",
+      );
+      if (mode !== "base")
+        lines.push(
+          "全程 " +
+            distanceText(
+              legs.reduce((sum, l) => sum + l.km, 0),
+              unit,
+            ) +
+            " " +
+            unit,
+          "",
+        );
+      lines.push(
+        "依据平均地球半径 6371.0088 km 计算。方位从真北顺时针起算。大圆距离不代表交通里程。",
+      );
+    }
+  }
   return lines.join("\n");
 }

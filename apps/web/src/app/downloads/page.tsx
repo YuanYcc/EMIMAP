@@ -94,13 +94,13 @@ function Package({
               下载{desktop ? "桌面版" : " Android 版"}
             </a>
             <span>
-              {size} · {desktop ? "未签名" : "预览签名"}
+              {size} · {desktop ? "未签名" : "APK 已签名"}
             </span>
           </div>
           <p>
             {desktop
               ? "完整解压到短路径，运行 EMIMAP.exe。启动前请核对下载摘要。"
-              : "核对来源和签名后安装。预览签名与正式签名可能不同，请在换包前导出本地记录。"}
+              : "核对来源和签名后安装。正式版与预览版数据独立，切换前请导出本地记录。"}
           </p>
           <Checksum name={name} value={release.sha256} />
           {release.certificate && (
@@ -137,7 +137,7 @@ export default async function DownloadsPage() {
           <h1>下载中心</h1>
           <p>在本机使用 EMIMAP，需要同步榜单或简报时再连接服务器。</p>
         </div>
-        <span className="em-tag blue">开发预览版 · {version}</span>
+        <span className="em-tag blue">{version.includes("-") ? "预览版" : "正式版"} · {version}</span>
       </header>
       <div className="client-pair">
         {order.map((type) => (

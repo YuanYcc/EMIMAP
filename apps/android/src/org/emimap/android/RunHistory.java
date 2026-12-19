@@ -32,6 +32,19 @@ final class RunHistory {
     return run != null ? run.optLong("at") : 0;
   }
 
+  int workers(int index) {
+    JSONObject row = list.optJSONObject(index);
+    if (row == null || !BenchEngine.SUITE.equals(row.optString("version"))) return 0;
+    int n = row.optInt("workers", 0);
+    return n >= 1 && n <= 4 ? n : 0;
+  }
+
+  String portable(int index) {
+    double[] rates = new double[BenchEngine.NAMES.length];
+    for (int i = 0; i < rates.length; ++i) rates[i] = value(index, i);
+    return NativeExport.encode(time(index), workers(index), rates);
+  }
+
   double value(int index, int i) {
     JSONObject entry = list.optJSONObject(index);
     if (entry == null || !BenchEngine.SUITE.equals(entry.optString("version"))) return 0;
@@ -46,6 +59,7 @@ final class RunHistory {
       JSONArray recent = new JSONArray();
       JSONObject row = new JSONObject();
       row.put("version", BenchEngine.SUITE);
+      row.put("workers", BenchEngine.WORKERS);
       row.put("at", System.currentTimeMillis());
       JSONArray values = new JSONArray();
       for (double rate : rates) values.put(rate > 0 && Double.isFinite(rate) ? rate : JSONObject.NULL);

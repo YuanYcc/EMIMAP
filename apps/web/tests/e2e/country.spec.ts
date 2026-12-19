@@ -106,7 +106,11 @@ test("地图标注能直接选国家，坐标输入校验带符号经纬度", as
     ),
   ).toBeLessThanOrEqual(1);
 });
-test("离线地图从地名上缩放和平移不会误选，单击只切换一次", async ({ page }) => {
+test("离线地图从地名上缩放和平移不会误选，单击只切换一次", async ({
+  page,
+  browserName,
+  isMobile,
+}) => {
   await page.addInitScript(() =>
     Object.defineProperty(window, "WebGL2RenderingContext", {
       value: undefined,
@@ -117,8 +121,12 @@ test("离线地图从地名上缩放和平移不会误选，单击只切换一�
   const atlas = page.locator("#geo-svg-atlas");
   await expect(label).toBeVisible();
   const before = await atlas.getAttribute("viewBox");
-  await label.hover();
-  await page.mouse.wheel(0, -200);
+  if (isMobile && browserName === "webkit") {
+    await page.getByRole("button", { name: "放大地图", exact: true }).tap();
+  } else {
+    await label.hover();
+    await page.mouse.wheel(0, -200);
+  }
   await expect(atlas).not.toHaveAttribute("viewBox", before!);
   const after = await atlas.getAttribute("viewBox");
   await label.hover();

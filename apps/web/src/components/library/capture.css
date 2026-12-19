@@ -1,0 +1,80 @@
+.library-toast {
+  position: fixed;
+  inset: auto max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) auto;
+  z-index: 105;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 32px);
+  padding: 8px 8px 8px 15px;
+  background: var(--bg-surface);
+  color: var(--fg-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: 0 6px 28px #071e3822;
+  font-size: 13px;
+}
+.library-toast > svg {
+  color: var(--status-measured-fg);
+  flex-shrink: 0;
+}
+.library-toast span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.library-toast a {
+  white-space: nowrap;
+}
+.library-editor-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.library-native-preview {
+  display: grid;
+  gap: 4px;
+  padding: 12px 15px;
+  background: var(--bg-subtle);
+  border-radius: 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+.library-editor-form .em-actions {
+  margin-top: 2px;
+}
+.library-editor-form .em-actions button:first-child {
+  margin-right: auto;
+}
+.library-editor-form textarea {
+  resize: vertical;
+  min-height: 74px;
+  max-height: 34vh;
+}
+.library-suggestions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.library-suggestions button {
+  max-width: 128px;
+  overflow: hidden;
+  display: block;
+  text-overflow: ellipsis;
+  padding: 6px 9px;
+  font-size: 12px;
+}
+.library-suggestions button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-primary);
+}
+@media (max-width: 375px) {
+  .library-editor-form .em-actions button {
+    padding: 7px 9px;
+  }
+}

@@ -1,17 +1,22 @@
 "use client";
 
 import { useState } from "react";
+import { CaptureButton } from "@/components/library/capture";
 import {
   ArrowUp,
   ArrowUpRight,
   ChevronDown,
   ChevronsDownUp,
   ChevronsUpDown,
+  ArrowDownWideNarrow,
   Link2,
+  Search,
   X,
 } from "lucide-react";
 import type { CountryBrief } from "@omnikit/shared";
 import { BriefTranslation } from "./brief-translation";
+import { BriefDates } from "./brief-dates";
+import { periods, visibleArticles, type Period } from "@/lib/news/reading";
 import { regionByCode } from "@/lib/geo/regions";
 import { SourceReceipts } from "@/components/ui/source-receipts";
 
@@ -47,15 +52,26 @@ export function BriefFeed({
   );
   const [topic, setTopic] = useState("");
   const [region, setRegion] = useState("");
+  const [search, setSearch] = useState("");
+  const [latest, sortByDate] = useState(false);
+  const [period, setPeriod] = useState<Period>();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const { articles, situation, ai, regions } = brief;
   const topics = Array.from(new Set(articles.map((a) => a.topic)));
   const receipts = brief.receipts.some((r) => r.state !== "unavailable");
-  const matches = (a: CountryBrief["articles"][number]) =>
-    (!region || a.regions.includes(region)) && (!topic || topic === a.topic);
-  const visible = articles.filter(matches);
+  const visible = visibleArticles(
+    articles,
+    { topic, region, search, latest, period },
+    translations,
+  );
   const allOpen =
-    visible.length > 0 && visible.every((a) => expanded.has(a.id));
+    visible.length > 0 && visible.every(({ a }) => expanded.has(a.id));
+  function clearFilters() {
+    setTopic("");
+    setRegion("");
+    setPeriod(undefined);
+    setSearch("");
+  }
   function toggle(ids: string[], open: boolean) {
     setExpanded((prev) => {
       const next = new Set(prev);
@@ -87,6 +103,14 @@ export function BriefFeed({
           {ai.assessed && <strong>AI 关联判断 · </strong>}
           {situation.summary}
         </p>
+        <BriefDates
+          buckets={periods(articles)}
+          active={period}
+          choose={(p) => {
+            setPeriod(p);
+            read("feed");
+          }}
+        />
         {regions.length > 1 && articles.length > 0 && (
           <div
             className="news-coverage"
@@ -131,8 +155,8 @@ export function BriefFeed({
       <section className="inspector-block news-feed" id="geo-news-feed">
         <div className="news-filter">
           <div className="em-section-title">
-            <h3 tabIndex={-1}>
-              {topic || region
+            <h3 tabIndex={-1} aria-live="polite">
+              {topic || region || search.trim() || period
                 ? "显示 " + visible.length + " / " + articles.length + " 条"
                 : "入选 " + articles.length + " 条"}
             </h3>
@@ -154,7 +178,7 @@ export function BriefFeed({
                   className="em-icon-btn"
                   onClick={() =>
                     toggle(
-                      visible.map((a) => a.id),
+                      visible.map(({ a }) => a.id),
                       !allOpen,
                     )
                   }
@@ -184,7 +208,45 @@ export function BriefFeed({
               <X size={13} />
             </button>
           )}
+          {period && (
+            <button
+              className="em-tag blue"
+              onClick={() => setPeriod(undefined)}
+              aria-label={"取消日期筛选 " + period.caption}
+            >
+              {period.caption}
+              <X size={13} />
+            </button>
+          )}
         </div>
+        {articles.length > 1 && (
+          <div className="brief-find">
+            <label>
+              <Search size={15} />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                maxLength={120}
+                aria-label="在入选报道中搜索"
+                placeholder="搜标题、译文或来源"
+              />
+            </label>
+            <button
+              className="em-btn em-small"
+              aria-pressed={latest}
+              aria-label="按日期从新到旧排列"
+              onClick={() => sortByDate(!latest)}
+              title={latest ? "恢复原始名次" : "按日期从新到旧排列"}
+            >
+              <ArrowDownWideNarrow />
+              {latest ? "最新优先" : "按日期"}
+            </button>
+          </div>
+        )}
+        {latest && (
+          <p className="em-note">按事件或发布时间排列，序号为原始名次。</p>
+        )}
         <BriefTranslation
           articles={articles}
           date={brief.generatedAt}
@@ -205,15 +267,14 @@ export function BriefFeed({
         )}
         {articles.length > 0 && !visible.length && (
           <p className="em-note" role="status">
-            当前国家没有该分类的入选报道。{" "}
-            <button className="em-link" onClick={() => setTopic("")}>
-              查看全部主题
+            没有符合当前条件的入选报道。{" "}
+            <button className="em-link" onClick={clearFilters}>
+              清除全部筛选
             </button>
           </p>
         )}
         <ol>
-          {articles.map((a, i) => {
-            if (!matches(a)) return null;
+          {visible.map(({ a, i }) => {
             const translated = translations.get(a.id);
             const joint = situation.evidenceIds.includes(a.id);
             const open = expanded.has(a.id);
@@ -258,6 +319,14 @@ export function BriefFeed({
                     </p>
                   )}
                   <div className="news-line news-byline">
+                    <CaptureButton
+                      icon
+                      label={"将报道存入资料库 " + a.title}
+                      draft={{
+                        title: a.title,
+                        source: { kind: "article", item: a },
+                      }}
+                    />
                     <a
                       href={a.url}
                       title={a.publisher + " · 阅读原报道"}

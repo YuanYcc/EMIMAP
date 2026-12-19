@@ -13,11 +13,24 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate a local .env with deploy/init-env.sh}
       POSTGRES_DB: omnikit
       EMIMAP_DB_PASSWORD: ${EMIMAP_DB_PASSWORD:?Set EMIMAP_DB_PASSWORD}
+    # A restrictive host umask may make the bind mount unreadable to the
+    # postgres UID. Stage only the public SQL, without changing host modes.
+    command:
+      - sh
+      - -ec
+      - |
+        install -m 0444 /emimap-init.sql /docker-entrypoint-initdb.d/10-emimap.sql
+        exec /usr/local/bin/docker-entrypoint.sh postgres
     volumes:
       - omnikit_pgdata:/var/lib/postgresql/data
-      - ./deploy/postgres-init.sql:/docker-entrypoint-initdb.d/10-emimap.sql:ro
+      - ./deploy/postgres-init.sql:/emimap-init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U omnikit -d omnikit"]
+      # A partially initialized volume can accept connections without the app role.
+      test:
+        - CMD-SHELL
+        - >-
+          PGPASSWORD="$${EMIMAP_DB_PASSWORD}" psql -X -w -h 127.0.0.1
+          -U emimap_app -d omnikit -Atqc 'SELECT 1' | grep -qx 1
       interval: 5s
       timeout: 5s
       retries: 20
@@ -50,7 +63,7 @@ services:
     logging: *bounded-logs
 
   web:
-    image: ${EMIMAP_IMAGE:-emimap-web:0.4.0-dev.1}
+    image: ${EMIMAP_IMAGE:-emimap-web:0.5.0}
     build:
       context: .
       dockerfile: Dockerfile
@@ -75,6 +88,7 @@ services:
       OSM_USER_AGENT: ${OSM_USER_AGENT:-}
       NOMINATIM_BASE_URL: ${NOMINATIM_BASE_URL:-}
       BENCH_LATENCY_ENDPOINTS: ${BENCH_LATENCY_ENDPOINTS:-}
+      DEVICE_PAIRING: ${DEVICE_PAIRING:-1}
       PUBLIC_DATA_OFFLINE: ${PUBLIC_DATA_OFFLINE:-0}
       NEWS_REFRESH_DAYS: ${NEWS_REFRESH_DAYS:-3}
       NEWS_AUTO_REFRESH: ${NEWS_AUTO_REFRESH:-1}

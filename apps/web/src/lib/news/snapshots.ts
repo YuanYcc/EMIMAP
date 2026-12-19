@@ -1,4 +1,6 @@
-import { inArray, notInArray, lt, and } from "drizzle-orm";
+import { inArray, notInArray, lt, and, sql } from "drizzle-orm";
+import { PublicReads, publicRanking } from "./public-cache";
+import { sourceAgent } from "@/lib/version";
 import type { NewsItem, SourceIssue, SourceReceipt } from "@omnikit/shared";
 import { getReadyDb } from "@/lib/db/client";
 import { newsSnapshots } from "@/lib/db/schema";
@@ -20,6 +22,10 @@ interface Feed {
   url: string;
   parse: (data: string) => NewsItem[];
 }
+const monthName = new Intl.DateTimeFormat("en-US", {
+  timeZone: "UTC",
+  month: "long",
+});
 export function feeds(now = new Date()): Feed[] {
   const list: Feed[] = [];
   for (let i = 0; i < 4; i++) {
@@ -29,10 +35,7 @@ export function feeds(now = new Date()): Feed[] {
     const dateKey = month.toISOString().slice(0, 7);
     const year = month.getUTCFullYear(),
       num = month.getUTCMonth() + 1;
-    const name = month.toLocaleString("en-US", {
-      timeZone: "UTC",
-      month: "long",
-    });
+    const name = monthName.format(month);
     const en =
       "https://en.wikipedia.org/wiki/Portal:Current_events/" +
       name +
@@ -70,6 +73,17 @@ export function feeds(now = new Date()): Feed[] {
 }
 
 type Row = typeof newsSnapshots.$inferSelect;
+type Batch = { rows: Row[]; items: NewsItem[] };
+const processScope = globalThis as typeof globalThis & {
+  __emimapNewsBatchesV1?: PublicReads<Batch>;
+};
+const batches = (processScope.__emimapNewsBatchesV1 ??= new PublicReads<Batch>());
+function readBatch(selected: Feed[]) {
+  return batches.get(selected.map((f) => f.id).join(","), async () => {
+    const rows = await readRows(selected);
+    return { rows, items: rows.flatMap((r) => r.entries) };
+  });
+}
 const readRows = async (sources: Feed[]) => {
   const { db } = await getReadyDb();
   return db
@@ -101,7 +115,7 @@ export async function updateFeed(
     const response = await get(
       feed.url,
       {
-        "User-Agent": "EMIMAP/0.4 (+https://github.com/YuanYcc/EMIMAP)",
+        "User-Agent": sourceAgent,
         Accept: "text/html,application/rss+xml,application/xml;q=0.9",
       },
       8000,
@@ -136,6 +150,7 @@ export async function updateFeed(
     .insert(newsSnapshots)
     .values({ id: feed.id, ...values })
     .onConflictDoUpdate({ target: newsSnapshots.id, set: values });
+  batches.clear();
   return !issue;
 }
 
@@ -201,7 +216,7 @@ export async function syncNews(force = false) {
   return job;
 }
 
-function asReceipt(row: Row, live = false): SourceReceipt {
+function asReceipt(row: Omit<Row, "entries">, live = false): SourceReceipt {
   const stale = row.lastIssue || nextUpdate(row) <= Date.now();
   return {
     source: row.source,
@@ -220,7 +235,25 @@ function asReceipt(row: Row, live = false): SourceReceipt {
   };
 }
 export async function newsStatus() {
-  const records = await readRows(feeds());
+  const { db } = await getReadyDb();
+  const { entries, ...columns } = newsSnapshots;
+  const records = await db
+    .select({
+      id: columns.id,
+      source: columns.source,
+      sourceUrl: columns.sourceUrl,
+      fetchedAt: columns.fetchedAt,
+      checkedAt: columns.checkedAt,
+      lastIssue: columns.lastIssue,
+      count: sql<number>`jsonb_array_length(${entries})`,
+    })
+    .from(newsSnapshots)
+    .where(
+      inArray(
+        newsSnapshots.id,
+        feeds().map((f) => f.id),
+      ),
+    );
   return {
     intervalDays: refreshDays(),
     auto: process.env.NEWS_AUTO_REFRESH === "1",
@@ -229,7 +262,7 @@ export async function newsStatus() {
     feeds: records
       .map((row) => ({
         ...asReceipt(row),
-        count: row.entries.length,
+        count: row.count,
         checkedAt: row.checkedAt.toISOString(),
         nextUpdate: new Date(nextUpdate(row)).toISOString(),
         url: row.sourceUrl,
@@ -246,7 +279,7 @@ export async function readArticles(range: number) {
       f.id.slice(-7) >=
         new Date(Date.now() - range * DAY).toISOString().slice(0, 7),
   );
-  let rows = await readRows(selected);
+  let { rows, items } = await readBatch(selected);
   const due =
     rows.length < selected.length ||
     rows.some((r) => Date.now() >= nextUpdate(r));
@@ -266,7 +299,7 @@ export async function readArticles(range: number) {
         }),
       ]).finally(() => clearTimeout(timer));
       completed.forEach((id) => fresh.add(id));
-      rows = await readRows(selected);
+      ({ rows, items } = await readBatch(selected));
     }
   }
   const byId = new Map(rows.map((row) => [row.id, row]));
@@ -283,7 +316,12 @@ export async function readArticles(range: number) {
               : "unavailable",
         };
   });
-  return { items: rows.flatMap((row) => row.entries), receipts };
+  return { items, receipts };
+}
+
+export async function rankedPublicArticles(codes: string[], range: number) {
+  const { items, receipts } = await readArticles(range);
+  return { candidates: publicRanking(items, codes, range), receipts };
 }
 
 export function startNewsUpdates() {

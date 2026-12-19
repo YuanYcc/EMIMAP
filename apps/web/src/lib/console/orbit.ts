@@ -1,22 +1,31 @@
+import { randomUUID } from "node:crypto";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { z } from "zod";
 import {
-  agentStates,
-  forecasts,
-  jobStates,
   manualJobSchema,
   type Integration,
   type ManualJob,
   type OrbitState,
 } from "./model";
+import {
+  emptyQueue,
+  healthState,
+  readAgents,
+  readQueue,
+  readQuota,
+  receiptFor,
+  type Packet,
+} from "./orbit-contract";
+import { confirmedReset, safeLabel } from "./orbit-metrics";
 
 // 只实现 OrbitRun v1 HTTP 协议。没有通用转发、执行命令、读取会话或转移模型凭据的入口。
 type Endpoint = "health" | "agents" | "quota" | "queue";
 type Transport = (
   path: Endpoint,
   job?: ManualJob,
-) => Promise<{ state: OrbitState; body?: unknown }>;
+  key?: string,
+) => Promise<Packet>;
 export function orbitConfig(env: NodeJS.ProcessEnv = process.env) {
   const value = env.ORBITRUN_BASE_URL?.trim();
   if (!value) return { state: "disabled" as const };
@@ -63,14 +72,16 @@ export function manualPayload(input: ManualJob) {
     reserved: input.reserved / 100,
     min_remaining: input.minRemaining / 100,
     task_type: input.type,
+    ...(input.resetsAt ? { resets_at: input.resetsAt } : {}),
   };
 }
-function requester(
-  conf: Extract<ReturnType<typeof orbitConfig>, { state: "ready" }>,
-): Transport {
-  return (path, job) =>
+type Connection = Extract<ReturnType<typeof orbitConfig>, { state: "ready" }>;
+function requester(conf: Connection): Transport {
+  return (path, job, key) =>
     new Promise((resolve) => {
       const url = new URL(path, conf.base);
+      if (path === "agents" || path === "queue") url.search = "?view=summary";
+      if (path === "quota") url.search = "?provider=codex&quota=five_hour";
       const run = url.protocol === "https:" ? httpsRequest : httpRequest;
       const body = job ? JSON.stringify(manualPayload(job)) : undefined;
       const timer = setTimeout(() => {
@@ -93,6 +104,7 @@ function requester(
             ...(body
               ? {
                   "Content-Type": "application/json",
+                  ...(key ? { "Idempotency-Key": key } : {}),
                   "Content-Length": Buffer.byteLength(body),
                 }
               : {}),
@@ -100,13 +112,16 @@ function requester(
         },
         (res) => {
           const status = res.statusCode || 0;
-          if (status !== 200) {
+          if (status !== 200 && !(job && status === 201)) {
             finish(
-              status === 404
-                ? "unsupported"
-                : [401, 403].includes(status) || (status >= 300 && status < 400)
-                  ? "denied"
-                  : "offline",
+              job && status === 409
+                ? "conflict"
+                : status === 404
+                  ? "unsupported"
+                  : [401, 403].includes(status) ||
+                      (status >= 300 && status < 400)
+                    ? "denied"
+                    : "offline",
             );
             res.destroy();
             return;
@@ -114,7 +129,7 @@ function requester(
           if (
             !res.headers["content-type"]
               ?.toLowerCase()
-              .includes("application/json")
+              .match(/^application\/json(?:\s*;|$)/)
           ) {
             finish("bad_data");
             res.destroy();
@@ -136,7 +151,11 @@ function requester(
             try {
               finish(
                 "ready",
-                JSON.parse(Buffer.concat(chunks).toString("utf8")),
+                JSON.parse(
+                  new TextDecoder("utf-8", { fatal: true }).decode(
+                    Buffer.concat(chunks),
+                  ),
+                ),
               );
             } catch {
               finish("bad_data");
@@ -149,161 +168,126 @@ function requester(
     });
 }
 
-const agentRow = z.object({
-  name: z.string().trim().min(1).max(80),
-  status: z.string(),
-  verdict: z.string().optional(),
-  samples: z.number().int().nonnegative().default(0),
-  remaining_percent: z.number().min(0).max(100).nullish(),
-  resets_at: z.string().optional(),
-  last_updated: z.string().optional(),
-});
-const queueRow = z.object({
-  project: z.string().max(2048),
-  status: z.string(),
-  mode: z.string(),
-  priority: z.number().finite(),
-  reserved: z.number().min(0).max(1),
-});
-const safeLabels = /^[\p{L}\p{M}\d ._()-]{1,60}$/u;
-const display = (s: string) =>
-  safeLabels.test(s) &&
-  !/(?:^|\s)(?:sk-|ghp_|AKIA|Bearer |token\b)|[\w-]{36,}/i.test(s)
-    ? s
-    : "名称已隐藏";
-function choose<T extends Record<string, string>>(
-  allowed: T,
-  value?: string,
-): keyof T & string {
-  return value && Object.hasOwn(allowed, value) ? value : "unknown";
-}
-function time(date?: string) {
-  return date && Number.isFinite(Date.parse(date)) && Date.parse(date) > 0
-    ? new Date(date).toISOString()
-    : undefined;
-}
-function readQueue(
-  packet: Awaited<ReturnType<Transport>>,
-  writable: boolean,
-): Integration["queue"] {
-  const unloaded = { state: packet.state, writable: false, total: 0, jobs: [] };
-  if (packet.state !== "ready") return unloaded;
-  const data = z
-    .object({
-      jobs: z.array(z.unknown()).max(3000).nullable(),
-      reason: z.string().optional(),
-    })
-    .safeParse(packet.body);
-  if (!data.success) return { ...unloaded, state: "bad_data" };
-  if (
-    data.data.reason?.includes("database") ||
-    data.data.reason?.includes("queue file")
-  )
-    return { ...unloaded, state: "unsupported" };
-  const all = data.data.jobs ?? [];
-  const jobs = all
-    .slice(-40)
-    .reverse()
-    .flatMap((row) => {
-      const parsed = queueRow.safeParse(row);
-      if (!parsed.success) return [];
-      const j = parsed.data;
-      return [
-        {
-          project: display(j.project),
-          mode: ["manual", "recommended", "auto"].includes(j.mode)
-            ? j.mode
-            : "unknown",
-          priority: j.priority,
-          reserved: j.reserved,
-          status: choose(jobStates, j.status),
-        },
-      ];
-    });
+function blank(state: OrbitState): Integration {
   return {
-    state: jobs.length === Math.min(all.length, 40) ? "ready" : "partial",
-    writable,
-    total: all.length,
-    jobs,
-  };
-}
-export async function readOrbit(
-  transport?: Transport,
-  env: NodeJS.ProcessEnv = process.env,
-): Promise<Integration> {
-  const start = Date.now();
-  const config = orbitConfig(env);
-  const blank = (state: OrbitState): Integration => ({
     checkedAt: new Date().toISOString(),
     state,
     agents: [],
-    queue: { state, writable: false, total: 0, jobs: [] },
-  });
-  if (config.state !== "ready") return blank(config.state);
-  const send = transport ?? requester(config);
-  const [head, agents, quota, board] = await Promise.all([
+    agentState: state,
+    quotaState: state,
+    queue: emptyQueue(state),
+  };
+}
+
+async function snapshot(
+  send: Transport,
+  writable: boolean,
+): Promise<Integration> {
+  const start = performance.now();
+  const [head, tools, quota, board] = await Promise.all([
     send("health"),
     send("agents"),
     send("quota"),
     send("queue"),
   ]);
-  if (head.state !== "ready") return blank(head.state);
+  const health = healthState(head);
+  if (health !== "ready") return blank(health);
+  const now = Date.now();
+  const agents = readAgents(tools, now);
+  const summary = readQuota(quota);
+  const queue = readQueue(board, writable);
   if (
-    !z.object({ ok: z.literal(true), service: z.string() }).safeParse(head.body)
-      .success
+    agents.agentState === "denied" &&
+    summary.quotaState === "denied" &&
+    (queue.state === "denied" || queue.state === "unsupported")
   )
-    return blank("bad_data");
-  const list = z
-    .object({ agents: z.array(z.unknown()).max(100) })
-    .safeParse(agents.body);
-  const forecast = z.object({ verdict: z.string() }).safeParse(quota.body);
-  const data = list.success ? list.data.agents : [];
-  const clean = data.flatMap((row) => {
-    const parsed = agentRow.safeParse(row);
-    if (!parsed.success) return [];
-    const a = parsed.data;
-    return [
-      {
-        name: display(a.name),
-        status: choose(agentStates, a.status),
-        verdict: choose(forecasts, a.verdict),
-        samples: a.samples,
-        remaining: a.remaining_percent ?? undefined,
-        updated: time(a.last_updated),
-        reset: time(a.resets_at),
-      },
-    ];
-  });
-  const queue = readQueue(board, config.writable);
-  const ok =
-    list.success &&
-    forecast.success &&
-    clean.length === data.length &&
-    ["ready", "unsupported"].includes(queue.state);
+    return blank("denied");
   return {
-    state: ok ? "ready" : "partial",
-    latencyMs: Date.now() - start,
-    checkedAt: new Date().toISOString(),
-    agents: clean,
-    quota: forecast.success
-      ? choose(forecasts, forecast.data.verdict)
-      : undefined,
+    state:
+      agents.agentState === "ready" &&
+      summary.quotaState === "ready" &&
+      ["ready", "unsupported"].includes(queue.state)
+        ? "ready"
+        : "partial",
+    checkedAt: new Date(now).toISOString(),
+    latencyMs: Math.round(performance.now() - start),
+    ...agents,
+    ...summary,
     queue,
   };
 }
+
+// Concurrent admin tabs share the same in-flight service request. Never cache
+// the result, including across a queue write or an environment change.
+let pending: { config: Connection; value: Promise<Integration> } | undefined;
+export async function readOrbit(
+  transport?: Transport,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<Integration> {
+  const config = orbitConfig(env);
+  if (config.state !== "ready") return blank(config.state);
+  if (transport || env !== process.env)
+    return snapshot(transport ?? requester(config), config.writable);
+  if (
+    pending?.config.base.href === config.base.href &&
+    pending.config.auth === config.auth &&
+    pending.config.writable === config.writable
+  )
+    return pending.value;
+  const current = snapshot(requester(config), config.writable);
+  pending = { config, value: current };
+  try {
+    return await current;
+  } finally {
+    if (pending?.value === current) pending = undefined;
+  }
+}
+
 export async function reserve(
   input: unknown,
   transport?: Transport,
   env: NodeJS.ProcessEnv = process.env,
-) {
+  key: string = randomUUID(),
+): Promise<Integration["queue"]> {
   const config = orbitConfig(env);
   if (config.state !== "ready" || !config.writable)
-    return { state: "disabled" as const };
+    return emptyQueue("disabled");
   const validated = manualJobSchema.parse(input);
-  if (display(validated.project) !== validated.project)
-    return { state: "invalid" as const };
-  return readQueue(
-    await (transport ?? requester(config))("queue", validated),
-    true,
+  if (
+    safeLabel(validated.project) !== validated.project ||
+    !z.uuidv4().safeParse(key).success
+  )
+    return emptyQueue("invalid");
+  const send = transport ?? requester(config);
+  const [head, pre, quota] = await Promise.all([
+    send("health"),
+    send("queue"),
+    validated.resetsAt ? send("quota") : undefined,
+  ]);
+  const health = healthState(head);
+  if (health !== "ready") return emptyQueue(health);
+  const queue = readQueue(pre, true);
+  if (!queue.writable) return queue;
+  if (
+    quota &&
+    confirmedReset(readQuota(quota).codexWindow, Date.now()) !==
+      validated.resetsAt
+  )
+    return emptyQueue("changed");
+  pending = undefined;
+  const after = await send(
+    "queue",
+    validated,
+    queue.idempotent ? key : undefined,
   );
+  pending = undefined;
+  if (["conflict", "denied", "unsupported"].includes(after.state))
+    return emptyQueue(after.state);
+  const receipt =
+    after.state === "ready" && receiptFor(pre, after, validated, key);
+  if (!receipt) return emptyQueue("unconfirmed");
+  const result = readQueue(after, true);
+  if (!["ready", "partial"].includes(result.state))
+    return emptyQueue("unconfirmed");
+  return { ...result, receipt };
 }

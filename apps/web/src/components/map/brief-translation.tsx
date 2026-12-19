@@ -83,7 +83,7 @@ export function BriefTranslation({
   return (
     <>
       <div className="news-metadata muted">
-        <time dateTime={date} title="按重要性排序">
+        <time dateTime={date} title="简报生成时间">
           {total} 条候选 · {dateUTC(date, true)}
         </time>
         {targets.length > 0 && (

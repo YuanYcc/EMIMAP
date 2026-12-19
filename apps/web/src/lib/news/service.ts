@@ -13,6 +13,7 @@ import { personalSearch } from "@/lib/sources/personal-search";
 import { hostedModel, takeNewsBudget } from "./access";
 import { makeItem } from "./articles";
 import { readArticles } from "./snapshots";
+import { publicRanking } from "./public-cache";
 import { rankCandidates, selectArticles, type TextModel } from "./rank";
 
 interface Plan {
@@ -95,9 +96,10 @@ export async function countryBrief(
   index?: CountryIndex & { host: string },
 ): Promise<CountryBrief> {
   const codes = input.regions;
-  const { items, receipts } = index
-    ? { items: [...index.items], receipts: [...index.receipts] }
-    : await readArticles(input.range);
+  const batch = index ?? (await readArticles(input.range));
+  // 只有公开快照可以跨请求共用。扩展搜索会追加个人材料，始终在独立数组上处理。
+  const items = input.search ? [...batch.items] : batch.items;
+  const receipts = [...batch.receipts];
   signal?.throwIfAborted();
   if (input.search) {
     // 每个国家独立检索，避免只召回同一条国际事件。私有搜索仅参与本次排序。
@@ -138,7 +140,10 @@ export async function countryBrief(
       receipts.push(row.receipt);
     });
   }
-  const candidates = rankCandidates(items, codes, input.range);
+  const candidates =
+    input.search || index
+      ? rankCandidates(items, codes, input.range)
+      : publicRanking(items, codes, input.range);
   signal?.throwIfAborted();
   const plan = await modelPlan(input, principal, candidates.length > 0, signal);
   const result = await selectArticles(candidates, codes, plan.run);

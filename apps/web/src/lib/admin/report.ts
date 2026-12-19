@@ -1,4 +1,5 @@
 import { version } from "../../../package.json";
+import { releaseLine } from "@/lib/version";
 import { count, eq } from "drizzle-orm";
 import type { HealthReport } from "@omnikit/shared";
 import { getReadyDb } from "@/lib/db/client";
@@ -43,7 +44,7 @@ export async function readAdminReport(): Promise<HealthReport | null> {
     status: database.ok && cacheOk ? "healthy" : "degraded",
     service: "emimap",
     version,
-    phase: "0.4 development",
+    phase: releaseLine + (version.includes("-") ? " development" : " stable"),
     timestamp: new Date().toISOString(),
     uptimeSeconds: Math.floor(process.uptime()),
     database,

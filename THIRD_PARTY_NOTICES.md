@@ -1,9 +1,10 @@
-# EMIMAP 0.4 开发版 · 许可与来源
+# EMIMAP 0.5 开发版 · 许可与来源
 
 本仓库的原创程序采用 [MIT](./LICENSE)。开源代码、数据、商标及联网服务各有适用条件。分发时请保留本页和相应许可文件。开发包没有捆绑任何个人密钥、新闻库或模型权重。
 
 ## 项目参考
 
+- 设备直传在浏览器本地使用 [qrcode.react](https://github.com/zpao/qrcode.react) 4.2.0（ISC 许可）绘制一次性邀请二维码，许可文本包含在运行依赖告知文件中。
 - [Local Ops](https://github.com/laogou717/local-ops/tree/3eb85f9eb519284c6eb56799ae63e6d1f86cb08c) 由 laogou717 提供。参考其服务健康状态、诊断建议、任务分区与操作确认方式，在现有 Next.js 项目中实现。保留[原 MIT 许可及版权声明](./licenses/local-ops.MIT.txt)，下载中心也可获取原文。
 - [OrbitRun](https://github.com/YuanYcc/OrbitRun) 以独立进程运行，由管理员另行安装。EMIMAP 仅调用其 HTTP API。分发包没有合入 OrbitRun 或 onWatch 的源代码、二进制或网页资产。上游继续适用各自许可证。自行部署或修改该服务前请核对上游 AGPL-3.0 等义务，包括适用时向远程用户提供对应源码。
 - 网页运行依赖、Next.js 内附的许可文件和 [PostgreSQL 许可](./licenses/postgresql.txt) 在安装固定依赖后，由 `apps/web/scripts/prepare-notices.mjs` 汇总至 `public/third-party-licenses.txt`。站点可从下载中心获取。MapLibre GL JS 的主要线程与 Worker 来自相同的锁定版本。
@@ -13,6 +14,7 @@
 ## 地理数据
 
 - 制图基础数据 Made with [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/)（公有领域）。国家与地区、湖泊和地名经裁剪、投影和简化。版本及上游文件 SHA-256 见 `apps/web/public/atlas/manifest.json`。仅供参考，边界显示不代表法律意见。
+- 离线时区推断使用 [PhotoStructure/tz-lookup](https://github.com/photostructure/tz-lookup) 11.8.0（[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)）。时区边界来自 [timezone-boundary-builder](https://github.com/evansiroky/timezone-boundary-builder)，含 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) 的数据（[ODbL](https://opendatacommons.org/licenses/odbl/)）。压缩边界只用于推断时区名，实际换算依赖用户设备的时区规则。
 - 街道底图与在线地名查询 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，数据按 [ODbL](https://opendatacommons.org/licenses/odbl/) 开放。运营者需遵守 [瓦片](https://operations.osmfoundation.org/policies/tiles/)及 [Nominatim](https://operations.osmfoundation.org/policies/nominatim/) 使用政策，保留界面署名，避免批量抓取，流量较大时请更换服务或自托管。
 
 ## 联网内容

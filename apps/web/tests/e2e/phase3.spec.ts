@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
 test("浏览器跑分、历史对比、延迟及一次性挑战", async ({ page }) => {
-  const mobile = test.info().project.name === "mobile-chromium";
+  const mobile = test.info().project.name.startsWith("mobile");
   await page.goto("/windows-bench");
   await expect(page).toHaveURL(mobile ? /\/andmore$/ : /\/windows-bench$/);
   await expect(
@@ -48,14 +48,8 @@ test("浏览器跑分、历史对比、延迟及一次性挑战", async ({ page 
   });
   expect(replay.status()).toBe(409);
 
-  await page
-    .locator('section[aria-labelledby="history-title"] input')
-    .nth(0)
-    .check();
-  await page
-    .locator('section[aria-labelledby="history-title"] input')
-    .nth(1)
-    .check();
+  await page.locator(".bench-history input[type=checkbox]").nth(0).check();
+  await page.locator(".bench-history input[type=checkbox]").nth(1).check();
   await expect(
     page.locator('section[aria-labelledby="history-title"] [role="status"]'),
   ).toContainText("%");
@@ -63,7 +57,7 @@ test("浏览器跑分、历史对比、延迟及一次性挑战", async ({ page 
 
 test("电脑端基米大师下载校验，手机端只显示手机检测", async ({ page }) => {
   await page.goto("/jimi-master");
-  if (test.info().project.name === "mobile-chromium") {
+  if (test.info().project.name.startsWith("mobile")) {
     await expect(page).toHaveURL(/\/andmore$/);
     await expect(
       page.getByRole("heading", { name: "手机检测与跑分" }),

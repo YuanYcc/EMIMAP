@@ -22,6 +22,45 @@ export interface HubQueryFilter {
   favoritesOnly?: boolean;
 }
 
+// 首页只取十个入口所需的字段。收藏及计数都限于同一工作区可见的站点。
+export async function listHomeSites(clientId: string) {
+  const { db } = await getReadyDb();
+  const starred = sql<boolean>`${siteFavorites.siteId} is not null`;
+  const rows = await db
+    .select({
+      name: siteBookmarks.name,
+      slug: siteBookmarks.slug,
+      url: siteBookmarks.url,
+      isFavorite: starred,
+      total: sql<number>`count(*) over ()`.mapWith(Number),
+    })
+    .from(siteBookmarks)
+    .leftJoin(
+      siteFavorites,
+      and(
+        eq(siteFavorites.siteId, siteBookmarks.id),
+        eq(siteFavorites.clientId, clientId),
+      ),
+    )
+    .where(
+      or(
+        eq(siteBookmarks.ownerClientId, "system"),
+        eq(siteBookmarks.ownerClientId, clientId),
+      ),
+    )
+    .orderBy(
+      desc(starred),
+      desc(siteFavorites.createdAt),
+      asc(siteBookmarks.sortOrder),
+      asc(siteBookmarks.id),
+    )
+    .limit(10);
+  return {
+    count: rows[0]?.total ?? 0,
+    favorites: rows.filter((row) => row.isFavorite),
+  };
+}
+
 /**
  * 查询当前工作区可见的网址导航列表（合并系统预置网站与当前用户自定义网站）
  * 收藏项自动置顶排列，其次按 sortOrder 与创建时间排序。

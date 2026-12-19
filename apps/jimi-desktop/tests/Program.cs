@@ -1,4 +1,5 @@
 using JimiMaster;
+using System.Text.Json;
 
 static void Check(bool ok, string test)
 {
@@ -12,6 +13,26 @@ static bool Rejects(Action run)
 }
 
 if (args is ["--script"]) { Console.WriteLine(HardwareReport.Script); return; }
+var sample = new NativeRates(120.25, 320.5, 8, 2200, 498.75, 2010);
+var at = DateTimeOffset.FromUnixTimeMilliseconds(1782921600000);
+if (args is ["--sample"]) { Console.WriteLine(sample.ToPortableJson(at, false)); return; }
+using (var doc = JsonDocument.Parse(sample.ToPortableJson(at, true)))
+{
+    var root = doc.RootElement;
+    Check(root.EnumerateObject().Count() == 7 && root.GetProperty("format").GetString() == "emimap.native-bench" &&
+          root.GetProperty("version").GetInt32() == 1 && root.GetProperty("suite").GetString() == "Jimi-1" &&
+          root.GetProperty("compatibility").GetBoolean() && root.GetProperty("workers").GetInt32() == 8 &&
+          root.GetProperty("at").GetInt64() == at.ToUnixTimeMilliseconds(), "performance-only export preserves workload, environment class and time");
+    var rates = root.GetProperty("rates");
+    Check(rates.EnumerateObject().Count() == 6 && rates.GetProperty("cpu").GetDouble() == 120.25 &&
+          rates.GetProperty("parallel").GetDouble() == 320.5 && rates.GetProperty("memory").GetDouble() == 2200 &&
+          rates.GetProperty("graphics").ValueKind == JsonValueKind.Null &&
+          rates.GetProperty("read").GetDouble() == 2010 && rates.GetProperty("write").GetDouble() == 498.75, "portable measurements match displayed units");
+}
+foreach (var bad in new[] {sample with { Read = null }, sample with { Cpu = double.NaN }, sample with { ParallelCpu = -1 },
+         sample with { Write = double.PositiveInfinity }, sample with { Memory = 1e15 }, sample with { Workers = 9 }})
+    Check(Rejects(() => bad.ToPortableJson(at, false)), "refuse inconsistent measurement");
+Check((sample with { Read = null, Write = null }).ToPortableJson(at, false).Contains("\"read\":null"), "skipped volume remains missing");
 if (args is ["--local", var model])
 {
     string text = await PersonalAssistant.Interpret(PersonalAssistant.Endpoint(PersonalAssistant.Local, "", model),

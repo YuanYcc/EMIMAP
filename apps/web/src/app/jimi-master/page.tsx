@@ -118,7 +118,7 @@ export default async function JimiMasterPage() {
         )}
       </section>
       <p className="em-note jimi-foot">
-        开发预览版。驱动、WinSAT、系统授权仍需在 Windows
+        驱动、WinSAT、系统授权仍需在 Windows
         真机核验。修改网络配置前请检查恢复快照。
       </p>
     </div>

@@ -1,12 +1,18 @@
 "use client";
+import { CaptureButton } from "@/components/library/capture";
+import { useAppUI } from "@/components/providers/app-providers";
 
 import { Dialog } from "@/components/ui/dialog";
 import { requestData, describeFailure, downloadText } from "@/lib/client/api";
 import "./hub.css";
+import "./bookmarks.css";
+import dynamic from "next/dynamic";
+import type { Preview } from "@/lib/hub/bookmarks";
 import React, { useMemo, useRef, useState } from "react";
 import {
   ArrowUpRight,
   CheckCircle2,
+  BookMarked,
   List,
   LayoutGrid,
   Globe2,
@@ -22,8 +28,6 @@ import {
   Upload,
 } from "lucide-react";
 import {
-  ImportCustomSitesSchema,
-  type CreateCustomSiteInput,
   SITE_CATEGORIES,
   SITE_CATEGORY_LABELS,
   type HubListResponse,
@@ -36,6 +40,11 @@ import {
   DirectoryBrandArt,
 } from "@/components/ui/site-brand-mark";
 
+const BookmarkReview = dynamic(() =>
+  import("./bookmark-review").then((m) => m.BookmarkReview),
+);
+const pageSize = 24;
+
 export function HubWorkspace({
   initialData,
   offline = false,
@@ -43,6 +52,7 @@ export function HubWorkspace({
   offline?: boolean;
   initialData: HubListResponse;
 }) {
+  const { ready } = useAppUI();
   const [sites, setSites] = useState<HubSiteItem[]>(initialData.items);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState<SiteCategory | "all">(
@@ -75,7 +85,11 @@ export function HubWorkspace({
 
   // 客户端即时过滤 + 收藏优先排序
   const filteredSites = useMemo(() => {
-    const kw = searchQuery.trim().toLowerCase();
+    const keywords = searchQuery
+      .toLowerCase()
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
     return sites
       .filter((item) => {
         if (activeCategory !== "all" && item.category !== activeCategory) {
@@ -83,11 +97,17 @@ export function HubWorkspace({
         }
         if (favoritesOnly && !item.isFavorite) return false;
         if (officialOnly && !item.isOfficial) return false;
-        if (kw) {
-          const hay = [item.name, item.domain, item.description, ...item.tags]
+        if (keywords.length) {
+          const hay = [
+            item.name,
+            item.domain,
+            item.url,
+            item.description,
+            ...item.tags,
+          ]
             .join(" ")
             .toLowerCase();
-          if (!hay.includes(kw)) return false;
+          if (!keywords.every((word) => hay.includes(word))) return false;
         }
         return true;
       })
@@ -102,10 +122,45 @@ export function HubWorkspace({
   const [mode, setMode] = useState<"list" | "grid">("grid");
   const [removing, setRemoving] = useState<HubSiteItem>();
   const [pending, setPending] = useState(new Set<string>());
-  const [importing, setImporting] = useState<{
-    sites: CreateCustomSiteInput[];
-    favoriteUrls?: string[];
-  }>();
+  const [importing, setImporting] = useState<Preview>();
+  const [current, go] = useState(0);
+  const pages = Math.ceil(filteredSites.length / pageSize);
+  const index = Math.max(0, Math.min(current, pages - 1));
+  const shown = filteredSites.slice(index * pageSize, (index + 1) * pageSize);
+  function pageButtons(position: "top" | "bottom") {
+    if (pages <= 1) return null;
+    function jump(n: number) {
+      go(n);
+      if (position === "bottom")
+        document.getElementById("hub-page-top")?.focus();
+    }
+    return (
+      <nav
+        className="hub-pages"
+        id={"hub-page-" + position}
+        aria-label={"网址翻页 · " + (position === "top" ? "上方" : "下方")}
+        tabIndex={-1}
+      >
+        <span role="status">
+          {index + 1} / {pages} 页 · 共 {filteredSites.length} 项
+        </span>
+        <button
+          className="em-btn em-small"
+          disabled={!index}
+          onClick={() => jump(index - 1)}
+        >
+          上一页
+        </button>
+        <button
+          className="em-btn em-small"
+          disabled={index + 1 >= pages}
+          onClick={() => jump(index + 1)}
+        >
+          下一页
+        </button>
+      </nav>
+    );
+  }
   const [busy, setBusy] = useState(false);
   React.useEffect(() => {
     try {
@@ -119,6 +174,7 @@ export function HubWorkspace({
     } catch {}
   }
   function clearFilters() {
+    go(0);
     setSearchQuery("");
     setOfficialOnly(false);
     setFavoritesOnly(false);
@@ -205,63 +261,64 @@ export function HubWorkspace({
       setBusy(false);
     }
   }
+  async function handleExportHtml() {
+    setBusy(true);
+    message();
+    try {
+      const { browserBookmarks } = await import("@/lib/hub/bookmarks");
+      const { items } = await requestData<HubListResponse>("/api/hub/sites");
+      downloadText(
+        "EMIMAP-bookmarks-" + new Date().toISOString().slice(0, 10) + ".html",
+        browserBookmarks(items),
+        "text/html",
+      );
+      message(
+        "已生成浏览器书签，包含自定义网址与收藏的名称和链接。完整恢复请用 JSON 备份。",
+      );
+    } catch (e) {
+      setError("未能导出浏览器书签。" + describeFailure(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+    setBusy(true);
     message();
-    if (file.size > 512 * 1024) {
-      setError("请使用小于 512 KiB 的 JSON 书签备份。");
-      return;
-    }
     try {
-      const raw = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
-      const bundle = ImportCustomSitesSchema.safeParse(
-        Array.isArray(raw) ? { sites: raw } : raw,
-      );
-      if (!bundle.success) {
-        const issue = bundle.error.issues[0];
-        const line = issue?.path[1];
-        setError(
-          (typeof line === "number"
-            ? "第 " + (line + 1) + " 项格式有误。"
-            : "无法导入该备份。") + (issue?.message ?? ""),
-        );
+      const { FILE_LIMIT, parseBookmarks, BookmarkError } =
+        await import("@/lib/hub/bookmarks");
+      if (file.size > FILE_LIMIT) {
+        setError("书签文件不能超过 4 MiB。");
         return;
       }
-      setImporting(bundle.data);
-    } catch {
-      setError("未读取到有效 JSON，请检查文件格式。");
-    }
-  }
-  async function confirmImport() {
-    setBusy(true);
-    try {
-      const res = await requestData<{
-        importedCount: number;
-        skippedCount: number;
-        restoredFavorites?: number;
-      }>("/api/hub/export", { body: importing });
-      message(
-        "新增 " +
-          res.importedCount +
-          " 个网址，跳过 " +
-          res.skippedCount +
-          " 个重复链接，恢复 " +
-          (res.restoredFavorites || 0) +
-          " 个收藏。",
-      );
-      clearFilters();
       try {
-        setSites((await requestData<HubListResponse>("/api/hub/sites")).items);
-      } catch {
-        setError("备份已导入，暂未取得新列表。请稍后刷新。");
+        const raw = new TextDecoder("utf-8", { fatal: true }).decode(
+          await file.arrayBuffer(),
+        );
+        setImporting(parseBookmarks(raw));
+      } catch (err) {
+        setError(
+          err instanceof BookmarkError
+            ? err.message
+            : "无法读取书签。请使用 UTF-8 编码的 JSON 备份或浏览器 HTML 书签。",
+        );
       }
-    } catch (e) {
-      setError(describeFailure(e));
+    } catch {
+      setError("无法加载书签解析器，请稍后重试。");
     } finally {
       setBusy(false);
-      setImporting(undefined);
+    }
+  }
+  async function refresh(saved: string) {
+    try {
+      setSites((await requestData<HubListResponse>("/api/hub/sites")).items);
+      clearFilters();
+      message(saved);
+    } catch {
+      setError("备份已导入，暂未取得新列表。请稍后刷新。");
     }
   }
 
@@ -280,13 +337,14 @@ export function HubWorkspace({
             type="file"
             ref={fileInputRef}
             hidden
-            accept="application/json,.json"
+            accept="application/json,.json,text/html,.html,.htm"
             onChange={handleImportFile}
           />
           <button
             id="hub-import-btn"
+            title="选择 JSON 备份或浏览器 HTML 书签，最大 4 MiB"
             className="em-btn"
-            disabled={offline || busy || !!pending.size}
+            disabled={!ready || offline || busy || !!pending.size}
             onClick={() => fileInputRef.current?.click()}
           >
             <Upload />
@@ -305,7 +363,22 @@ export function HubWorkspace({
             onClick={handleExportJson}
           >
             <Download />
-            备份
+            备份 JSON
+          </button>
+          <button
+            className="em-btn"
+            id="hub-export-html"
+            title="导出自定义网址与收藏的名称和链接，供浏览器导入"
+            disabled={
+              offline ||
+              busy ||
+              !!pending.size ||
+              !(stats.favCount || stats.customCount)
+            }
+            onClick={handleExportHtml}
+          >
+            <BookMarked />
+            导出 HTML
           </button>
           <button
             className="em-btn em-primary"
@@ -347,10 +420,15 @@ export function HubWorkspace({
               type="search"
               autoComplete="off"
               id="hub-search-input"
+              disabled={!ready}
+              aria-busy={!ready}
               aria-label="搜索网址"
               placeholder="搜索网站、域名或标签"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                go(0);
+                setSearchQuery(e.target.value);
+              }}
             />
           </label>
           <div className="em-actions">
@@ -358,7 +436,10 @@ export function HubWorkspace({
               className="em-btn"
               id="hub-filter-favorites"
               aria-pressed={favoritesOnly}
-              onClick={() => setFavoritesOnly((v) => !v)}
+              onClick={() => {
+                go(0);
+                setFavoritesOnly((v) => !v);
+              }}
             >
               <Star />
               收藏
@@ -367,7 +448,10 @@ export function HubWorkspace({
               className="em-btn"
               id="hub-filter-official"
               aria-pressed={officialOnly}
-              onClick={() => setOfficialOnly((v) => !v)}
+              onClick={() => {
+                go(0);
+                setOfficialOnly((v) => !v);
+              }}
             >
               <ShieldCheck />
               官方
@@ -398,7 +482,10 @@ export function HubWorkspace({
               key={cat}
               title={cat === "all" ? "全部站点" : SITE_CATEGORY_LABELS[cat]}
               aria-pressed={activeCategory === cat}
-              onClick={() => setActiveCategory(cat)}
+              onClick={() => {
+                go(0);
+                setActiveCategory(cat);
+              }}
             >
               {shortCategories[cat]} <span>{stats.countsByCat[cat] ?? 0}</span>
             </button>
@@ -428,8 +515,9 @@ export function HubWorkspace({
           </button>
         </div>
       )}
+      {pageButtons("top")}
       <div id="hub-sites-grid" data-view={mode}>
-        {filteredSites.map((site) => {
+        {shown.map((site) => {
           const brand = resolveSiteBrandAppearance({
             slug: site.slug,
             domain: site.domain,
@@ -440,6 +528,7 @@ export function HubWorkspace({
             <article
               className="directory-card"
               data-site-slug={site.slug}
+              data-custom={!site.isBuiltin}
               key={site.id}
               style={
                 { "--directory-accent": brand.accentHex } as React.CSSProperties
@@ -465,6 +554,23 @@ export function HubWorkspace({
                 </div>
               </div>
               <div className="hub-card-actions">
+                <CaptureButton
+                  icon
+                  label={"将网址存入资料库 " + site.name}
+                  draft={{
+                    title: site.name,
+                    source: {
+                      kind: "resource",
+                      name: site.name,
+                      url: site.url,
+                      publisher: site.domain,
+                      summary: site.description,
+                      basis:
+                        site.verifiedNote ??
+                        (site.isBuiltin ? "内置网址" : "自定义网址"),
+                    },
+                  }}
+                />
                 {!site.isBuiltin && (
                   <>
                     <button
@@ -508,7 +614,10 @@ export function HubWorkspace({
                 <button
                   className="em-tag"
                   title={SITE_CATEGORY_LABELS[site.category]}
-                  onClick={() => setActiveCategory(site.category)}
+                  onClick={() => {
+                    go(0);
+                    setActiveCategory(site.category);
+                  }}
                 >
                   {shortCategories[site.category]}
                 </button>
@@ -530,7 +639,10 @@ export function HubWorkspace({
                   <button
                     className="hub-tag"
                     key={i}
-                    onClick={() => setSearchQuery(tag)}
+                    onClick={() => {
+                      go(0);
+                      setSearchQuery(tag);
+                    }}
                   >
                     #{tag}
                   </button>
@@ -550,64 +662,50 @@ export function HubWorkspace({
           );
         })}
       </div>
+      {pageButtons("bottom")}
       <CustomSiteModal
         open={modalOpen}
         editingSite={editingSite}
         onClose={() => setModalOpen(false)}
         onSaved={handleSavedSite}
       />
-      {(removing || importing) && (
+      {importing && (
+        <BookmarkReview
+          preview={importing}
+          existing={sites.map((s) => s.url)}
+          close={() => setImporting(undefined)}
+          refresh={refresh}
+        />
+      )}
+      {removing && (
         <Dialog
           titleId="hub-confirm-title"
           id="hub-confirm"
           className="em-form-dialog"
           onClose={() => {
-            if (!busy) {
-              setImporting(undefined);
-              setRemoving(undefined);
-            }
+            if (!busy) setRemoving(undefined);
           }}
         >
-          <h2 id="hub-confirm-title">
-            {removing ? "删除自定义网址" : "导入备份"}
-          </h2>
-          {removing ? (
-            <p className="em-note">
-              将从工作区删除「{removing.name}」及其收藏记录。
-            </p>
-          ) : (
-            <div className="em-note">
-              <p>
-                备份包含 {importing!.sites.length} 个网址和{" "}
-                {importing!.favoriteUrls?.length || 0}{" "}
-                个收藏。重复网址将跳过，已有收藏会保留。
-              </p>
-              {importing!.sites.slice(0, 5).map((row, i) => (
-                <p key={i}>
-                  {row.name} · {new URL(row.url).hostname}
-                </p>
-              ))}
-            </div>
-          )}
+          <h2 id="hub-confirm-title">删除自定义网址</h2>
+          <p className="em-note">
+            将从工作区删除「{removing.name}」及其收藏记录。
+          </p>
           <div className="em-actions">
             <button
               className="em-btn"
               disabled={busy}
               data-initial-focus
-              onClick={() => {
-                setRemoving(undefined);
-                setImporting(undefined);
-              }}
+              onClick={() => setRemoving(undefined)}
             >
               取消
             </button>
             <button
-              className={"em-btn " + (removing ? "em-danger" : "em-primary")}
+              className="em-btn em-danger"
               disabled={busy}
-              onClick={removing ? remove : confirmImport}
+              onClick={remove}
             >
               {busy && <Loader2 className="animate-spin" />}
-              {removing ? "确认删除" : "确认导入"}
+              确认删除
             </button>
           </div>
         </Dialog>

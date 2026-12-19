@@ -30,6 +30,7 @@ import { matchingHub } from "@/lib/geo/atlas";
 import { degrees, type Point } from "@/lib/geo/drawing";
 import { regionByCode } from "@/lib/geo/regions";
 import { dateUTC } from "@/lib/client/api";
+import { CaptureButton } from "@/components/library/capture";
 
 interface InspectorProps {
   place: ReverseGeocodeResult;
@@ -72,7 +73,7 @@ export function PlaceInspector({
   answer,
   historical,
 }: InspectorProps) {
-  const { setAiDrawerOpen } = useAppUI();
+  const { ready, setAiDrawerOpen } = useAppUI();
   const [note, setNote] = useState("");
   const [copied, setCopied] = useState("");
   const receipt = place.receipt;
@@ -154,6 +155,15 @@ export function PlaceInspector({
           >
             {copied === "done" ? <Check /> : <Copy />}
           </button>
+          <CaptureButton
+            icon
+            label="将地点存入资料库"
+            draft={{
+              title: place.name,
+              note,
+              source: { kind: "place", point: place },
+            }}
+          />
         </div>
         {copied && (
           <p className="muted" role="status">
@@ -237,13 +247,15 @@ export function PlaceInspector({
             className="em-control"
             maxLength={600}
             id="geo-save-note-input"
+            disabled={!ready}
+            aria-busy={!ready}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             aria-label="地点备注"
             placeholder="添加地点备注（可选）"
           />
           <button
-            disabled={saving}
+            disabled={!ready || saving}
             id="geo-save-place-btn"
             className="em-btn em-primary"
           >
@@ -253,6 +265,7 @@ export function PlaceInspector({
           <button
             type="button"
             id="geo-add-compare-btn"
+            disabled={!ready}
             className="em-btn"
             onClick={add}
           >
@@ -280,6 +293,8 @@ export function PlaceInspector({
           <textarea
             className="em-control"
             id="geo-ai-question-input"
+            disabled={!ready}
+            aria-busy={!ready}
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             aria-label="地点分析问题"
@@ -294,6 +309,7 @@ export function PlaceInspector({
                 type="button"
                 className="em-tag"
                 aria-pressed={question === text}
+                disabled={!ready}
                 onClick={() => setQuestion(text)}
               >
                 {title}
@@ -302,7 +318,7 @@ export function PlaceInspector({
             <button
               className="em-btn em-primary em-small"
               id="geo-ai-ask-btn"
-              disabled={busy || question.trim().length < 2}
+              disabled={!ready || busy || question.trim().length < 2}
             >
               {busy ? <Loader2 className="animate-spin" /> : <Sparkles />}
               {busy ? "分析中" : "分析地点"}

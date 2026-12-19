@@ -137,12 +137,12 @@ internal sealed class PersonalDialog : Form
                 if (selected.Count == 0) throw new ArgumentException("请至少选择一个字段。");
                 report = (snapshot.Compatibility ? "以下读数来自兼容环境，不代表真机。\n" : "") + HardwareReport.Text(selected, false);
                 Approved = PersonalAssistant.Endpoint(root.Text, key.Text.Trim(), model.Text.Trim());
-                if (!Local && MessageBox.Show(this,
+                if (!Local && !ActionDialog.Confirm(this, "确认远程解读",
                     $"将向 {Approved.GetLeftPart(UriPartial.Authority)} 发送以下内容。\n\n{report}\n确认直连并使用你的个人额度？",
-                    "确认远程解读", MessageBoxButtons.OKCancel, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+                    "确认发送")) return;
                 DialogResult = DialogResult.OK;
             }
-            catch (ArgumentException e) { MessageBox.Show(this, e.Message, "请检查设置"); }
+            catch (ArgumentException e) { ActionDialog.Inform(this, "请检查设置", e.Message); }
         };
         CancelButton = cancel;
         Controls.Add(page);

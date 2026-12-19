@@ -85,7 +85,7 @@ function rankingRequest(origin, identity, action, payload) {
         headers: {
           Accept: "application/json",
           "x-omnikit-client-id": identity,
-          "User-Agent": "EMIMAP/0.4 (" + agent + ")",
+          "User-Agent": "EMIMAP/0.5 (" + agent + ")",
           ...(body
             ? {
                 "Content-Type": "application/json",

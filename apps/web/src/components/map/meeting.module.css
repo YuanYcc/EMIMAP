@@ -1,0 +1,266 @@
+dialog.panel {
+  margin: auto;
+  padding: 0;
+  width: min(800px, calc(100vw - 24px));
+  overflow: auto;
+  border-radius: 17px;
+  font-variant-numeric: tabular-nums;
+  scroll-padding-block: 72px 16px;
+}
+.head,
+.head h2,
+.controls,
+.bar,
+.hours,
+.hours label,
+.choices,
+.overlap,
+.station,
+.edit,
+.override,
+.actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.head {
+  padding: 12px 18px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.head h2 {
+  font-size: 18px;
+  font-weight: 650;
+}
+.head h2 svg {
+  color: var(--accent-primary);
+}
+.body,
+.setup,
+.summary,
+.local,
+.station > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.body {
+  gap: 12px;
+  padding: 16px 20px 18px;
+  line-height: 1.55;
+}
+.setup {
+  grid-template-columns: minmax(0, 1fr) 165px 139px 120px;
+  gap: 10px;
+}
+.setup input,
+.setup select,
+.hours select,
+.override select {
+  max-width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding-inline: 8px;
+}
+.setup label,
+.override label {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.head,
+.bar,
+.controls,
+.edit {
+  justify-content: space-between;
+}
+.bar,
+.hours,
+.choices,
+.actions,
+.overlap,
+.override {
+  flex-wrap: wrap;
+}
+.bar,
+.hours {
+  font-size: 13px;
+  color: var(--fg-secondary);
+}
+.bar h3 {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--fg-primary);
+}
+.bar > span[role="status"] {
+  font: 550 13px/1.6 var(--mono);
+}
+.summary {
+  gap: 11px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  border-radius: 12px;
+  padding: 14px;
+}
+.hours select {
+  width: auto;
+  min-width: 88px;
+}
+.hours label {
+  cursor: pointer;
+  min-height: 36px;
+  padding-inline: 5px;
+}
+.hours input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent-primary);
+}
+.choices:empty {
+  display: none;
+}
+.overlap {
+  border-inline-start: 3px solid var(--accent-primary);
+  padding: 11px 14px;
+  background: var(--accent-soft);
+  border-radius: 4px;
+  font-size: 13px;
+}
+.overlap strong {
+  flex-basis: 100%;
+}
+.overlap button {
+  white-space: normal;
+}
+:global(#geo-compare-matrix) .places li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 0.8fr) 125px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+}
+.station,
+.local {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.station b {
+  display: grid;
+  place-items: center;
+  min-width: 25px;
+  height: 25px;
+  background: var(--accent-soft);
+  color: var(--accent-primary);
+  border-radius: 50%;
+  font: 600 13px var(--mono);
+}
+.station small,
+.local small {
+  font-size: 12px;
+  color: var(--fg-secondary);
+}
+.station small span {
+  white-space: nowrap;
+}
+.station > div,
+.local {
+  gap: 2px;
+  min-width: 0;
+}
+.local strong {
+  font-family: var(--mono);
+}
+.edit {
+  grid-column: 3;
+}
+.edit button {
+  margin-left: auto;
+}
+.override {
+  grid-column: 1 / -1;
+  align-items: flex-end;
+  background: var(--bg-subtle);
+  border-radius: 9px;
+  padding: 12px;
+}
+.override label {
+  flex: 1 1 180px;
+}
+.override button {
+  min-height: 40px;
+}
+.actions {
+  justify-content: flex-end;
+}
+@media (max-width: 720px) {
+  .setup {
+    grid-template-columns: 1.35fr 1.1fr 1fr;
+  }
+  .setup label:first-child {
+    grid-column: 1 / -1;
+  }
+  .body {
+    padding: 14px;
+  }
+  :global(#geo-compare-matrix) .places li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px;
+  }
+  .edit {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .local {
+    grid-column: 1/-1;
+    padding-inline-start: 33px;
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: baseline;
+  }
+  .panel input,
+  .panel select {
+    font-size: 16px;
+  }
+}
+@media (max-width: 495px) {
+  .setup {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .setup label:nth-child(2) {
+    grid-column: 1 / -1;
+  }
+  .head {
+    padding: 10px 13px;
+  }
+  .body {
+    gap: 12px;
+  }
+  .summary {
+    padding: 11px;
+  }
+  .actions > button,
+  .choices > button {
+    flex: auto;
+  }
+  .local {
+    display: grid;
+    gap: 1px;
+  }
+  .edit {
+    gap: 3px;
+  }
+  .station {
+    gap: 6px;
+  }
+  .controls {
+    width: 100%;
+  }
+  .controls > button:nth-child(2) {
+    flex: auto;
+  }
+  .hours select {
+    flex: auto;
+  }
+}

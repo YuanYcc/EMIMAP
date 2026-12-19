@@ -1,6 +1,6 @@
-# EMIMAP 0.4 · 自托管与回退
+# EMIMAP 0.5 · 自托管与回退
 
-适用于一台 Linux 主机上的开发预览。推荐先在本机回环地址验收，再接入自己的域名。此交付未创建 AWS 资源，未更改域名，也没有自动发布工作流。
+适用于一台 Linux 主机上的自托管部署。推荐先在本机回环地址验收，再接入自己的域名。
 
 ## 1　先辨认交付物
 
@@ -38,12 +38,14 @@ docker compose ps
 curl -fsS http://127.0.0.1:3000/api/health
 ```
 
+PostgreSQL 容器先把只读挂载的初始化 SQL 复制到容器内部，再由官方入口初始化新卷。即使本机以 `umask 077` 解压，也不需要放宽 .env 权限。探针实际使用 `emimap_app` 登录并执行查询。若数据库进程存在但探针失败，先核对应用凭据与初始化日志。已有卷不会重新执行初始化 SQL。保留原卷，按第 5 节在另一个项目恢复副本，不要直接删除卷重试。
+
 每个新终端重复设置相同的 `COMPOSE_PROJECT_NAME` 和 `COMPOSE_FILE`。正常时返回 HTTP 200 与 healthy。数据库或缓存不可用时返回 503 与 degraded。网页进程以非 root 用户运行，根文件系统只读。数据库与 Redis 在独立内部网络，PostgreSQL 应用角色为 `emimap_app`，超级用户只用于初始化与建恢复库。未设置 Redis 时用进程内缓存，已配置但宕机时会保护限额和权限，并报告故障。
 
-若构建网络有专用 CA，源码构建可用 `docker build --secret id=registry_ca,src=/受信路径/ca.crt -t emimap-web:0.4.0-dev.1 .`，不会将 CA 写入发布包。禁止关闭 TLS 校验。预编译包还可用下列路径直接构建，再通过 `docker compose up -d --no-build` 运行。
+若构建网络有专用 CA，源码构建可用 `docker build --secret id=registry_ca,src=/受信路径/ca.crt -t emimap-web:0.5.0 .`，不会将 CA 写入发布包。禁止关闭 TLS 校验。预编译包还可用下列路径直接构建，再通过 `docker compose up -d --no-build` 运行。
 
 ```sh
-docker build -f deploy/Dockerfile.runtime -t emimap-web:0.4.0-dev.1 ./runtime
+docker build -f deploy/Dockerfile.runtime -t emimap-web:0.5.0 ./runtime
 ```
 
 ## 3　域名、TLS 与私测
@@ -66,6 +68,9 @@ Caddy 自动申领并续签证书，目录挂在命名卷。提供自己的 Ngin
 
 ## 4　运行与费用边界
 
+- `GET /api/health` 实际查询数据库并检查缓存。健康返回 200，失败返回 503。并发探针共享同一轮检查，数据库使用 PostgreSQL 时等待上限为 3.5 秒，PGlite 为 6.5 秒。为冷启动和网络往返留出时间，不要在一次失败后立即循环重启。依赖恢复后再次探测。
+- `DEVICE_PAIRING=0` 可关闭[设备直传](../docs/transfer.md)。启用时只交换最长 120 秒的配对信息，不在站点落盘传输文件。多实例请使用同一个 Redis 6 以上数据库，并保留请求的 Origin 与原始主机信息。两端浏览器需要可信 HTTPS 和可互通的网络。
+
 - 浏览器访问 `/login`，用户名 `Admin`，密码在 .env 的 ADMIN_PASSWORD。少于 16 个字符会禁用登录。会话为 8 小时。管理员可查看 `/admin` 的进程资源、服务状态、新闻来源及 OrbitRun。日志只用于诊断，导出前检查敏感信息。
 - 默认 `NEWS_AUTO_REFRESH=1`，进程启动后每 15 分钟检查一次。成功来源通常每 3 天更新一次，可将 `NEWS_REFRESH_DAYS` 改为 1 至 14。解析失败、超时或空响应保留上次有效快照，30 分钟后再具备重试条件。关掉后台刷新后，用户访问仍可触发到期更新。管理员可手动刷新，限制每分钟一次。调整 .env 后使用 `docker compose up -d --no-deps --no-build web` 重建 Web 容器。这里的新闻同步、数据库迁移和数据库备份是三项不同操作。
 - `PUBLIC_DATA_OFFLINE=1` 关闭服务器内置公开数据请求，仍能读取本机资料和已有快照。用户主动加载的街道图、外链、个人搜索与模型，以及单独配置的 OrbitRun 或测速站点有各自的网络行为。公共 Nominatim 限速每秒一次，流量大时请改用自托管或合约服务，遵守 [数据与服务使用说明](../THIRD_PARTY_NOTICES.md)。
@@ -75,6 +80,10 @@ Caddy 自动申领并续签证书，目录挂在命名卷。提供自己的 Ngin
 - 公共榜单接受匿名浏览器单线程挑战。校验计算证明可以发现错误结果，用时、操作系统和线程数仍由客户端提供。正式开放前建议做入口限流、滥用监控、数据保留策略和真实流量压测。部署开发包前先决定访问范围，避免误将预览包当作稳定版分发。
 
 ## 5　备份、升级、恢复
+
+**单机 Node.js 运行**　先关闭使用同一个目录的服务。无 `DATABASE_URL` 时完整复制 `~/.cache/omnikit-ai/pgdata` 到新位置。自定义 `pglite://` 时复制实际目录。保留原目录和旧程序，在副本验证后再切换。不要让两份程序同时写入同一 PGlite 库。浏览器里的项目资料库、任务和书签在各自页面另行导出。浏览器按协议、主机及端口区分存储，换域名或端口前请先备份。
+
+**Compose 与 PostgreSQL**
 
 以下命令沿用第 2、3 节的 Compose 环境。备份依赖 Linux 的 `sha256sum`。保存数据库、.env、当前镜像标识与域名配置，并将可信备份加密复制到异机。应用不会代管云端备份或自动创建计划任务。可按运营需求把备份命令接入自己的运维系统，定期做还原演习。Redis 中的授权、限额与缓存，浏览器端看板、会话密钥和本机记录均不在数据库备份中。
 

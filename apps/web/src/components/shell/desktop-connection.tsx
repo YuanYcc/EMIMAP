@@ -1,4 +1,5 @@
 "use client";
+import { suggestedSite } from "@/lib/client/site-address";
 import { useEffect, useState } from "react";
 import { Server } from "lucide-react";
 
@@ -14,7 +15,7 @@ export function DesktopConnection({ changed }: { changed: () => void }) {
       ?.connection()
       .then((site) => {
         if (active) {
-          setOrigin(site.url);
+          setOrigin(suggestedSite(site.url));
           setCurrent(site.url);
           allow(site.news);
         }
@@ -35,7 +36,7 @@ export function DesktopConnection({ changed }: { changed: () => void }) {
       report(result.message);
       if (!result.ok) return;
       const saved = await window.emimapDesktop.connection();
-      setOrigin(saved.url);
+      setOrigin(suggestedSite(saved.url));
       setCurrent(saved.url);
       allow(saved.news);
       window.dispatchEvent(new Event("emimapsitechange"));
@@ -54,7 +55,7 @@ export function DesktopConnection({ changed }: { changed: () => void }) {
       </h3>
       <p className="em-note">
         {current ? "当前站点 · " + current : "当前仅使用本机数据。"}
-        可选连接自己的 EMIMAP 站点获取实时榜单。手动发布前不会发送测试成绩。
+        地址可修改，验证后才连接。手动发布前不会发送测试成绩。
       </p>
       <label className="em-label">
         站点根地址

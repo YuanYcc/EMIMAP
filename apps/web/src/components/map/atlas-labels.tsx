@@ -5,9 +5,10 @@ import type { Map as GeoMap } from "maplibre-gl";
 import type { SavedPlaceItem, ReverseGeocodeResult } from "@omnikit/shared";
 import { WORLD_ATLAS_GAZETTEER } from "@/lib/geo/world-atlas-data";
 import { REGIONS } from "@/lib/geo/regions";
+import { routePointKey } from "@/lib/geo/route";
+import { nearestLongitude } from "@/lib/geo/route-view";
 import { atlasMajorCities, streetZoom } from "@/lib/geo/map-style";
 import {
-  keyFor,
   type Point,
   type ComparePlace,
   type viewRect,
@@ -97,6 +98,8 @@ interface Props {
   news: boolean;
   saved: SavedPlaceItem[];
   compare: ComparePlace[];
+  numbered: boolean;
+  drawing: boolean;
   labels: boolean;
   showStreets: boolean;
   hubs: boolean;
@@ -112,6 +115,8 @@ export function AtlasLabels({
   news,
   saved,
   compare,
+  numbered,
+  drawing,
   labels,
   showStreets,
   hubs,
@@ -137,20 +142,22 @@ export function AtlasLabels({
     }
     if (!news) {
       // 同一个坐标只保留一个可点击标记。当前选点、测距编号、收藏、工程节点依次优先。
-      const current = keyFor(place);
+      const current = routePointKey(place);
       const marked = new Set([current]);
-      const ix = compare.findIndex((c) => keyFor(c) === current);
+      const ix = compare.findIndex((c) => routePointKey(c) === current);
+      const showNumbers = compare.length > 1 || numbered;
+      const compared = showNumbers ? compare[ix] : undefined;
       result.push({
         key: "current",
-        title: place.name,
+        title: compared?.name ?? place.name,
         kind: "selected",
-        point: place,
+        point: compared ?? place,
         priority: -1,
-        index: ix >= 0 && compare.length > 1 ? ix + 1 : undefined,
+        index: ix >= 0 && showNumbers ? ix + 1 : undefined,
       });
-      if (compare.length > 1)
+      if (showNumbers)
         compare.forEach((point, i) => {
-          const key = keyFor(point);
+          const key = routePointKey(point);
           if (marked.has(key)) return;
           marked.add(key);
           result.push({
@@ -163,7 +170,7 @@ export function AtlasLabels({
           });
         });
       for (const point of saved.slice(0, 80)) {
-        const key = keyFor(point);
+        const key = routePointKey(point);
         if (marked.has(key)) continue;
         marked.add(key);
         result.push({
@@ -176,7 +183,7 @@ export function AtlasLabels({
       }
       if (hubs) {
         for (const city of cities) {
-          const key = keyFor(city.point);
+          const key = routePointKey(city.point);
           if (marked.has(key)) continue;
           marked.add(key);
           result.push(city);
@@ -184,7 +191,7 @@ export function AtlasLabels({
       }
     }
     return result.sort((a, b) => a.priority - b.priority);
-  }, [place, countries, saved, compare, news, labels, hubs]);
+  }, [place, countries, saved, compare, news, labels, hubs, numbered]);
 
   const viewport = useRef(rect);
   const redraw = useRef<(() => void) | null>(null);
@@ -241,6 +248,35 @@ export function AtlasLabels({
         h = root.clientHeight,
         zoom = map?.getZoom() ?? Math.log2(360 / rect.w) + (w < 640 ? 0 : 1);
       const occupied = [...reserved.current];
+      // 地图跨越反经线时，只绘制距视口中心最近的标签副本。
+      const wrapCenter = map
+        ? map.getRenderWorldCopies()
+          ? map.getCenter().lng
+          : null
+        : rect.wrap
+          ? rect.x + rect.w / 2 - 180
+          : null;
+      function project(point: Point) {
+        const lat = point.latitude;
+        const lon =
+          wrapCenter === null
+            ? point.longitude
+            : nearestLongitude(point.longitude, wrapCenter);
+        return map
+          ? map.project([lon, Math.max(-85.05, Math.min(85.05, lat))])
+          : {
+              x: ((180 + lon - rect.x) * w) / rect.w,
+              y: ((90 - lat - rect.y) * h) / rect.h,
+            };
+      }
+      // 先为全部编号预留空间，避免前面地点的文字盖住后面的编号。
+      const anchors = new Map<MapLabel, { x: number; y: number }>();
+      for (const row of rows) {
+        if (!row.index) continue;
+        const pos = project(row.point);
+        anchors.set(row, pos);
+        occupied.push({ x: pos.x, y: pos.y, w: 18, h: 18 });
+      }
       rows.forEach((row, i) => {
         const el = elements[i]!;
         const sea = row.kind === "sea";
@@ -260,13 +296,7 @@ export function AtlasLabels({
           (row.kind === "country" || (news && row.kind === "selected"))
             ? (worldLabelCenters[row.code] ?? row.point)
             : row.point;
-        const { latitude: lat, longitude: lon } = labelPoint;
-        const { x, y } = map
-          ? map.project([lon, Math.max(-85.05, Math.min(85.05, lat))])
-          : {
-              x: ((180 + lon - rect.x) * w) / rect.w,
-              y: ((90 - lat - rect.y) * h) / rect.h,
-            };
+        const { x, y } = anchors.get(row) ?? project(labelPoint);
         const offset =
           row.kind === "country" || sea
             ? 0
@@ -305,11 +335,12 @@ export function AtlasLabels({
           labelY = y + offset;
           overlap = false;
         }
-        if (overlap && row.kind === "city") {
+        if (overlap && (row.kind === "city" || row.index)) {
+          const gap = row.index ? 14 : 6;
           const options = [
-            [0, y + 16],
-            [-width / 2 - 6, y],
-            [width / 2 + 6, y],
+            [0, y + offset],
+            [-width / 2 - gap, y],
+            [width / 2 + gap, y],
           ] as const;
           for (const [dx, cy] of options) {
             if (!collides(dx, cy)) {
@@ -324,7 +355,9 @@ export function AtlasLabels({
           if (!el.hidden) el.hidden = true;
           return;
         }
-        const compact = overlap && (row.kind !== "selected" || news);
+        const compact =
+          (row.kind === "compare" && row.title.includes("°,")) ||
+          (overlap && (row.kind !== "selected" || news));
         if (compact !== el.classList.contains("compact"))
           el.classList.toggle("compact", compact);
         if (!compact)
@@ -393,14 +426,16 @@ export function AtlasLabels({
               ? "移除选区 · "
               : "添加选区 · "
             : "查看国家简报 · "
-          : "定位";
+          : drawing
+            ? "添加测距点 "
+            : "定位";
         return (
           <button
             key={row.key}
             className={"atlas-dot atlas-" + row.kind}
             type="button"
             title={action + row.title}
-            aria-label={action + row.title}
+            aria-label={action + row.title + (row.index ? " " + row.index : "")}
             data-country={isRegion ? row.code : undefined}
             aria-pressed={
               isRegion && news ? countries.includes(row.code!) : undefined

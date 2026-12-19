@@ -1,0 +1,80 @@
+.recorder {
+  position: absolute;
+  z-index: 4;
+  inset: var(--geo-edge) auto auto var(--geo-edge);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 13px;
+  max-width: calc(100% - 80px);
+  padding: 6px 8px 6px 14px;
+  font-size: 13px;
+}
+.recorder > div {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.recorder span {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-secondary);
+}
+.recorder :global(.em-btn) {
+  flex-shrink: 0;
+}
+.recorder :global(.em-icon-btn) {
+  margin-left: auto;
+}
+.engaged :global(.map-search) {
+  display: none;
+}
+.engaged:has(
+    canvas:focus-visible,
+    svg[role="application"]:focus-visible
+  )::after {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  border: 2px solid var(--accent-primary);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px var(--bg-surface),
+    inset 0 0 0 1px var(--bg-surface);
+  background: radial-gradient(
+    var(--accent-primary) 2px,
+    var(--bg-surface) 2px 3px,
+    transparent 3px
+  );
+}
+.engaged :global(.geo-map-ops) button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-primary);
+}
+@media (max-width: 380px) {
+  .recorder {
+    gap: 0;
+    padding: 5px 7px;
+  }
+  .recorder :global(.em-btn) {
+    padding: 6px 8px;
+  }
+  .recorder :global(.em-btn) svg {
+    display: none;
+  }
+}
+
+/* 连点时保留编号，把地名占据的精确选点区域还给地图。 */
+.engaged
+  :global(.atlas-labels)
+  :is(:global(.atlas-compare), :global(.atlas-selected)):not(:focus-visible)
+  span {
+  visibility: hidden;
+  pointer-events: none;
+}

@@ -46,7 +46,7 @@ internal sealed partial class MainForm : Form
 
     internal MainForm()
     {
-        Text = "基米大师 · EMIMAP 0.4";
+        Text = "基米大师 · EMIMAP 0.5";
         StartPosition = FormStartPosition.CenterScreen;
         SuspendLayout();
         BuildWorkspace();
@@ -75,7 +75,7 @@ internal sealed partial class MainForm : Form
     {
         if (snapshot is null)
         {
-            MessageBox.Show(this, "请先读取硬件，确认配置后再使用个人模型。", "个人 AI");
+            ActionDialog.Inform(this, "个人 AI", "请先读取硬件，确认配置后再使用个人模型。");
             return;
         }
         using var dialog = new PersonalDialog(snapshot);
@@ -134,7 +134,7 @@ internal sealed partial class MainForm : Form
         catch (Exception error)
         {
             if (output != null) output.Text = error.Message;
-            else MessageBox.Show(this, error.Message, action, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            else ActionDialog.Inform(this, action, error.Message);
             status.Text = $"{action}失败";
             TryLog(action, "失败");
         }
@@ -163,7 +163,7 @@ internal sealed partial class MainForm : Form
         adapters.SelectedItem ?? throw new InvalidOperationException("请先读取并选择网卡。");
 
     private bool Confirm(string action, string message) =>
-        MessageBox.Show(this, message, action, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.OK;
+        ActionDialog.Confirm(this, action, message);
 
     private async Task<string?> ApplyDns()
     {
@@ -251,9 +251,9 @@ internal sealed partial class MainForm : Form
         }
         if (!Confirm("保存完整报告", "报告包含下列项目的最近成功结果\n" + string.Join("、", sections.Keys) +
             "\n\n请在分享前检查设备信息和个人模型输出。网络配置和密钥不会加入报告。")) return;
-        using var dlg = new SaveFileDialog { Filter = "文本报告|*.txt", FileName = $"jimi-report-{DateTime.Now:yyyyMMdd-HHmm}.txt" };
+        using var dlg = new SaveFileDialog { Filter = "EMIMAP TXT|*.txt", FileName = $"jimi-report-{DateTime.Now:yyyyMMdd-HHmm}.txt" };
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
-        string report = "EMIMAP · 基米大师 0.4\n\n" + string.Join("\n\n", sections.Select(pair => $"【{pair.Key}】\n{pair.Value}"));
+        string report = "EMIMAP · 基米大师 0.5\n\n" + string.Join("\n\n", sections.Select(pair => $"【{pair.Key}】\n{pair.Value}"));
         File.WriteAllText(dlg.FileName, report, new System.Text.UTF8Encoding(true));
         status.Text = "已导出完整报告";
     }

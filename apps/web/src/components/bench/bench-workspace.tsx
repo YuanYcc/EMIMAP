@@ -26,9 +26,22 @@ import { HistoryPanel } from "./history-panel";
 import { RankingPanel } from "./ranking-panel";
 import { NetworkPanel } from "./network-panel";
 import { suites, measuredFields } from "./suites";
+import { RepeatPanel, type SeriesRun } from "./series";
 import "./bench.css";
 
 const historyKey = "omnikit:browser-bench-1";
+function rest(signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    const finish = () => {
+      window.clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = window.setTimeout(finish, 500);
+    if (signal.aborted) finish();
+    else signal.addEventListener("abort", finish, { once: true });
+  });
+}
 function recent(): BenchmarkResult[] {
   const raw = localStorage.getItem(historyKey);
   if (!raw) return [];
@@ -80,7 +93,8 @@ export function BenchWorkspace({ nodes }: { nodes: LatencyNode[] }) {
   const [history, setHistory] = useState<BenchmarkResult[]>([]);
   const [session, updateSession] = useState<BenchmarkResult[]>([]);
   const [active, setActive] = useState<Metric>();
-  const [batch, setBatch] = useState(false);
+  const [progress, setProgress] = useState("");
+  const [series, updateSeries] = useState<SeriesRun>();
   const [block, setBlock] = useState(false);
   const [rank, setRank] = useState(false);
   const [problem, setProblem] = useState<Partial<Record<Metric, string>>>({});
@@ -147,6 +161,7 @@ export function BenchWorkspace({ nodes }: { nodes: LatencyNode[] }) {
       setHistory([]);
       latest.current = [];
       updateSession([]);
+      updateSeries(undefined);
       info("");
       setProblem({});
     } catch {
@@ -157,30 +172,49 @@ export function BenchWorkspace({ nodes }: { nodes: LatencyNode[] }) {
     if (job.current || !env || document.hidden) return;
     const ctrl = new AbortController();
     job.current = ctrl;
-    setBatch(metrics.length > 1);
+    const planned = metrics.length;
+    const repeat = planned > 1 && new Set(metrics).size === 1;
+    const seed = repeat ? Math.floor(Math.random() * 0x7fffffff) : undefined;
+    const rows: BenchmarkResult[] = [];
+    const report = (status: SeriesRun["status"]) => {
+      if (repeat && mounted.current)
+        updateSeries({ planned, rows: [...rows], status });
+    };
+    report("running");
     info("");
     let completed = 0,
       output;
     try {
-      for (const metric of metrics) {
+      for (const [i, metric] of metrics.entries()) {
+        if (repeat && i) await rest(ctrl.signal);
         if (ctrl.signal.aborted) break;
+        setProgress(
+          planned > 1
+            ? (repeat ? "复测中 " : "测试中 ") + (i + 1) + " / " + planned
+            : "",
+        );
         setActive(metric);
         setProblem((prev) => ({ ...prev, [metric]: undefined }));
         try {
           const value = await measure(
             metric,
-            challengeSeed ?? Math.floor(Math.random() * 0x7fffffff),
+            challengeSeed ?? seed ?? Math.floor(Math.random() * 0x7fffffff),
             ctrl.signal,
           );
           if (ctrl.signal.aborted || !mounted.current) break;
-          add({
+          const result = {
             metric,
             id: newId(),
             value: value.value,
             durationMs: value.durationMs,
             at: new Date().toISOString(),
             environment: env,
-          });
+          };
+          add(result);
+          if (repeat) {
+            rows.unshift(result);
+            report("running");
+          }
           completed++;
           output = value;
         } catch (e) {
@@ -189,13 +223,16 @@ export function BenchWorkspace({ nodes }: { nodes: LatencyNode[] }) {
               ...prev,
               [metric]: e instanceof Error ? e.message : "测试未完成",
             }));
+          if (repeat) break;
         }
       }
       if (ctrl.signal.aborted) {
+        report("stopped");
         info("测试已停止。请保持页面在前台，已完成的结果仍会保留。");
         return;
       }
-      if (metrics.length > 1)
+      if (repeat) report(completed === planned ? "done" : "failed");
+      else if (metrics.length > 1)
         info(
           "已完成 " +
             completed +
@@ -211,7 +248,7 @@ export function BenchWorkspace({ nodes }: { nodes: LatencyNode[] }) {
       job.current = null;
       if (mounted.current) {
         setActive(undefined);
-        setBatch(false);
+        setProgress("");
       }
     }
   }
@@ -264,11 +301,7 @@ export function BenchWorkspace({ nodes }: { nodes: LatencyNode[] }) {
         <div className="em-section-title">
           <h2>性能测试</h2>
           <span className="em-note">
-            {batch && active
-              ? "测试中 " +
-                (suites.findIndex((s) => s.id === active) + 1) +
-                " / 5"
-              : "本机运行 · 成绩越高越好"}
+            {progress || "本机运行 · 成绩越高越好"}
           </span>
         </div>
         {notice && (
@@ -321,7 +354,7 @@ export function BenchWorkspace({ nodes }: { nodes: LatencyNode[] }) {
                   <button
                     type="button"
                     className="em-link"
-                    aria-label={"测试" + s.label}
+                    aria-label={(result ? "再次测试" : "单项测试") + s.label}
                     disabled={busy}
                     onClick={() => void run([s.id])}
                   >
@@ -344,6 +377,14 @@ export function BenchWorkspace({ nodes }: { nodes: LatencyNode[] }) {
             );
           })}
         </div>
+        <RepeatPanel
+          busy={busy}
+          series={series}
+          stop={() => job.current?.abort()}
+          start={(metric, count) =>
+            void run(Array.from({ length: count }, () => metric))
+          }
+        />
         <details className="bench-method">
           <summary>查看测试方法与限制</summary>
           <p>

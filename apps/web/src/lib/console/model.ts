@@ -16,6 +16,10 @@ export const manualJobSchema = z
     priority: z.number().int().min(1).max(5),
     reserved: z.number().int().min(0).max(100),
     minRemaining: z.number().int().min(1).max(100),
+    resetsAt: z.iso
+      .datetime()
+      .transform((s) => new Date(s).toISOString())
+      .optional(),
   })
   .strict();
 export type ManualJob = z.infer<typeof manualJobSchema>;
@@ -36,10 +40,13 @@ export const orbitNotes = {
   offline: "无法连接",
   bad_data: "响应格式异常",
   partial: "部分接口可用",
+  changed: "配额窗口已变化或读数过期，请刷新核对后重新预约",
+  conflict: "预约标识已用于其他内容，请核对队列",
+  unconfirmed: "未能确认写入结果，请先查看队列，避免重复预约",
 } as const;
 export type OrbitState = keyof typeof orbitNotes;
 export const agentStates = {
-  live: "实时",
+  live: "近期读数",
   history: "历史样本",
   unavailable: "暂不可用",
   no_sample: "暂无样本",
@@ -64,10 +71,46 @@ export const jobStates = {
   refused: "已拒绝",
   unknown: "未知",
 };
+export const orbitWindows = { five_hour: "5 小时", seven_day: "7 天" };
+export type OrbitWindow = keyof typeof orbitWindows;
+export interface OrbitReading {
+  state: "known" | "not_applicable" | "unknown";
+  fresh: boolean;
+  remaining?: number;
+  updated?: string;
+  reset?: string;
+}
+
+export const blockReasons = {
+  missing_reset: "未登记重置时间",
+  insufficient_data: "同一周期内的有效样本不足",
+  stale: "配额样本已过期或无效",
+  unknown_reset: "当前额度重置时间未知",
+  unknown_limit: "额度上限未知",
+  unknown_scale: "计量单位不明",
+  exceeds: "预计用量超出额度",
+  threshold: "未达到最低剩余要求",
+  budget: "超出项目预留预算",
+  capacity: "可分配额度不足",
+  unknown: "请在 OrbitRun 核对原因",
+};
+
+export interface OrbitJob {
+  project: string;
+  priority: number;
+  reserved: number;
+  minRemaining?: number;
+  status: keyof typeof jobStates;
+  mode: "manual" | "recommended" | "auto" | "unknown";
+  type?: ManualJob["type"];
+  reset?: string;
+  reason?: keyof typeof blockReasons;
+}
 export interface Integration {
   state: OrbitState;
   checkedAt: string;
   latencyMs?: number;
+  agentState: OrbitState;
   agents: Array<{
     name: string;
     status: keyof typeof agentStates;
@@ -76,19 +119,19 @@ export interface Integration {
     updated?: string;
     reset?: string;
     samples: number;
+    primary?: OrbitWindow;
+    windows?: Partial<Record<OrbitWindow, OrbitReading>>;
   }>;
+  quotaState: OrbitState;
   quota?: keyof typeof forecasts;
+  codexWindow?: Pick<OrbitReading, "reset" | "updated">;
   queue: {
     state: OrbitState;
     writable: boolean;
+    idempotent: boolean;
     total: number;
-    jobs: Array<{
-      project: string;
-      priority: number;
-      reserved: number;
-      status: keyof typeof jobStates;
-      mode: string;
-    }>;
+    jobs: OrbitJob[];
+    receipt?: OrbitJob;
   };
 }
 export interface IndexStatus {
@@ -115,6 +158,8 @@ export interface ConsoleSnapshot {
 
 export const taskSchema = z.object({
   id: z.string().min(1).max(80),
+  sourceId: z.string().regex(/^[a-f0-9]{32}$/).optional(),
+  due: z.iso.date().optional(),
   project: manualJobSchema.shape.project,
   title: z.string().trim().min(1).max(140),
   note: z.string().max(1800),

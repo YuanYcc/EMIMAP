@@ -7,8 +7,6 @@ import {
   FileText,
   GitCompare,
   History,
-  MapPin,
-  MoveUp,
   Trash2,
   X,
 } from "lucide-react";
@@ -18,14 +16,11 @@ import type {
   SavedPlaceItem,
   ReverseGeocodeResult,
 } from "@omnikit/shared";
-import { computeHaversineKm } from "@/lib/geo/atlas";
-import {
-  degrees,
-  keyFor,
-  type ComparePlace,
-  type Point,
-} from "@/lib/geo/drawing";
-import { geoReport, markdownReport } from "@/lib/geo/reports";
+import { RoutePlanner } from "./route-planner";
+import type { RouteMode } from "@/lib/geo/route";
+import type { DistanceUnit } from "@/lib/geo/route-metrics";
+import { degrees, type ComparePlace, type Point } from "@/lib/geo/drawing";
+import { geoReport, markdownReport, routeGeoReport } from "@/lib/geo/reports";
 import {
   dateUTC,
   describeFailure,
@@ -40,6 +35,12 @@ interface Props {
   place: ReverseGeocodeResult;
   saved: SavedPlaceItem[];
   compare: ComparePlace[];
+  routeMode?: RouteMode;
+  changeRouteMode?: (next: RouteMode) => void;
+  unit: DistanceUnit;
+  changeUnit: (next: DistanceUnit) => void;
+  fitRoute?: () => void;
+  onSave?: (points: ComparePlace[], mode: RouteMode) => void;
   history: GeoQueryHistoryItem[];
   answer: GeoAnalyzeResponse | null;
   select: (p: Point) => void;
@@ -105,6 +106,12 @@ export function PlaceNotebook({
   place,
   saved,
   compare,
+  routeMode = "base",
+  changeRouteMode,
+  unit,
+  changeUnit,
+  fitRoute,
+  onSave,
   history,
   answer,
   select,
@@ -130,16 +137,25 @@ export function PlaceNotebook({
       setError(describeFailure(e));
     }
   }
-  function save(format: "json" | "md") {
-    const json = format === "json";
-    const content = json
-      ? geoReport(place, saved, compare, answer)
-      : markdownReport(place, compare, answer);
+  function save(format: "json" | "md" | "route") {
+    const json = format !== "md";
+    let content: string;
+    try {
+      content =
+        format === "route"
+          ? routeGeoReport(compare, routeMode, unit)
+          : json
+            ? geoReport(place, saved, compare, answer, routeMode, unit)
+            : markdownReport(place, compare, answer, routeMode, unit);
+    } catch {
+      setError("生成文件失败，请检查名称和坐标。");
+      return;
+    }
     setPreview(content);
     setError("");
     try {
       downloadText(
-        "EMIMAP-" +
+        (format === "route" ? "EMIMAP-route-" : "EMIMAP-") +
           new Date().toISOString().slice(0, 10) +
           (json ? ".geojson" : ".md"),
         content,
@@ -224,96 +240,33 @@ export function PlaceNotebook({
           ))}
         </ul>
       )}
-      {tab === "compare" && (
-        <div id="geo-compare-matrix">
-          <p className="muted">
-            最多 4
-            个地点。虚线从基准点出发，表内为大圆距离（km）。平太阳时按经度估算，法定时区以当地规定为准。
-          </p>
-          <ol>
-            {compare.map((p, i) => (
-              <li key={keyFor(p)}>
-                <button className="notebook-entry" onClick={() => select(p)}>
-                  <strong>
-                    {i + 1} · {p.name}{" "}
-                    {i === 0 && <span className="em-tag blue">基准</span>}
-                  </strong>
-                  <span>
-                    {degrees(p, 5)} · 太阳时 {p.timezoneEstimate.split("（")[0]}
-                  </span>
-                </button>
-                {!!i && (
-                  <button
-                    aria-label={"设为基准 " + p.name}
-                    title="设为基准"
-                    className="em-icon-btn"
-                    onClick={() =>
-                      changeCompare([p, ...compare.filter((row) => row !== p)])
-                    }
-                  >
-                    <MoveUp />
-                  </button>
-                )}
-                <button
-                  aria-label={"移出对比 " + p.name}
-                  title="移出对比"
-                  className="em-icon-btn"
-                  onClick={() =>
-                    changeCompare(compare.filter((row) => row !== p))
-                  }
-                >
-                  <X />
-                </button>
-              </li>
-            ))}
-          </ol>
-          {compare.length > 1 ? (
-            <table aria-label="大圆距离矩阵">
-              <thead>
-                <tr>
-                  <th scope="col">km</th>
-                  {compare.map((p, i) => (
-                    <th title={p.name} key={i} scope="col">
-                      {i + 1}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {compare.map((p, i) => (
-                  <tr key={i}>
-                    <th scope="row" title={p.name}>
-                      {i + 1}
-                    </th>
-                    {compare.map((q, j) => (
-                      <td key={j} title={p.name + " ↔ " + q.name}>
-                        {i === j
-                          ? "—"
-                          : computeHaversineKm(
-                              p.latitude,
-                              p.longitude,
-                              q.latitude,
-                              q.longitude,
-                            )}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <p className="muted">
-              <MapPin size={13} /> 选择地点后点击「加入对比」。
-            </p>
-          )}
-        </div>
-      )}
+      <div hidden={tab !== "compare"}>
+        <RoutePlanner
+          points={compare}
+          mode={routeMode}
+          unit={unit}
+          saved={saved}
+          onSelect={select}
+          onFit={fitRoute}
+          onSave={onSave}
+          onChange={(next) => {
+            changeCompare(next.points);
+            changeRouteMode?.(next.mode);
+            changeUnit(next.unit);
+          }}
+          onExport={() => save("route")}
+        />
+      </div>
+      <p className="muted">
+        完整 GeoJSON 含选点、全部收藏、备注与当前问答。Markdown
+        含选点、问答和测距。
+      </p>
       <div className="geo-exports">
         <button
           className="em-btn em-small"
           id="geo-export-geojson-btn"
           onClick={() => save("json")}
-          title="当前选点、收藏和测距线"
+          title="当前选点、全部收藏与备注、问答和测距线"
         >
           <FileCode2 />
           导出 GeoJSON

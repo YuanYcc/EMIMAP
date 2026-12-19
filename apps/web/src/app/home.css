@@ -164,11 +164,18 @@
   text-decoration: underline;
 }
 .home-links,
+.home-links-pending,
 .home-tools {
   margin-top: 13px;
   display: grid;
   gap: 12px;
   grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.home-links-pending li {
+  height: 76px;
+  border-radius: 12px;
+  background: var(--border-subtle);
+  opacity: 0.55;
 }
 .home-links a,
 .home-tools a {
@@ -340,6 +347,7 @@
     display: none;
   }
   .home-links,
+  .home-links-pending,
   .home-tools {
     gap: 9px;
     margin-top: 10px;
@@ -378,9 +386,14 @@
     );
     width: 100%;
   }
-  .home-links {
+  .home-links,
+  .home-links-pending {
     gap: 8px;
     grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .home-links-pending li {
+    height: 70px;
+    border-radius: 10px;
   }
   .home-links .directory-card {
     min-height: 70px;

@@ -104,10 +104,10 @@ final class SitePanel {
     EditText input = ui.input(
       card,
       "https://你的站点",
-      saved,
+      Sites.suggestedAddress(saved),
       InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI
     );
-    TextView help = ui.note(card, "仅支持 HTTPS 根地址。验证会检查站点健康状态，成功后保存地址。", 9);
+    TextView help = ui.note(card, "可改用自己的 HTTPS 站点。点击验证后才连接，成功后保存地址。", 9);
     TextView save = ui.place(card, ui.action("验证并保存", true, () -> {}), 14);
     save.setOnClickListener(v -> {
       if (waiting) {
@@ -239,7 +239,7 @@ final class SitePanel {
         connection.setReadTimeout(9000);
         connection.setInstanceFollowRedirects(false);
         connection.setRequestProperty("Accept", "application/json");
-        connection.setRequestProperty("User-Agent", "EMIMAPAndroid/0.4");
+        connection.setRequestProperty("User-Agent", "EMIMAPAndroid/0.5");
         if (
           connection.getResponseCode() != 200 ||
           !String.valueOf(connection.getContentType()).toLowerCase(Locale.ROOT).startsWith("application/json")
@@ -303,9 +303,13 @@ final class SitePanel {
     browser.setChecked(prefs.getBoolean("useBrowser", false));
     browser.setOnCheckedChangeListener((v, b) -> prefs.edit().putBoolean("useBrowser", b).apply());
     ui.place(card, ui.action("全球地图与国家简报", false, () -> website(site, "/map")), 8);
+    ui.place(card, ui.action("项目资料库", false, () -> website(site, "/library")), 8);
+    ui.place(card, ui.action("项目控制台", false, () -> website(site, "/console")), 8);
+    ui.place(card, ui.action("网址与书签", false, () -> website(site, "/hub")), 8);
+    ui.place(card, ui.action("资源检索", false, () -> website(site, "/discover")), 8);
     ui.place(card, ui.action("浏览器跑分与榜单", false, () -> website(site, "/andmore")), 8);
     ui.place(card, ui.action("打开工作台", false, () -> website(site, "/")), 8);
-    ui.note(card, "系统浏览器和应用内网页分别保存登录、收藏与历史。", 10);
+    ui.note(card, "系统浏览器和应用内网页分别保存登录、收藏与历史。网页备份可通过系统文件选择器保存和导入。", 10);
   }
 
   private void privacy(LinearLayout content) {
@@ -342,7 +346,7 @@ final class SitePanel {
         try {
           String license = PersonalModel.read(ui.getAssets().open("LICENSE.txt"), 32768);
           new AlertDialog.Builder(ui)
-            .setTitle("EMIMAP · 0.4.0-dev.1")
+            .setTitle("EMIMAP · 0.5.0")
             .setMessage(license)
             .setPositiveButton("关闭", null)
             .show();

@@ -1,6 +1,6 @@
 {
   "name": "omnikit-ai",
-  "version": "0.4.0-dev.1",
+  "version": "0.5.0",
   "license": "MIT",
   "private": true,
   "description": "EMIMAP · OmniKit AI — AI 驱动的综合性跨平台工具平台（地图分析、AI 资源检索、硬件检测、基米大师、Andmore、玩机器、网址导引）",
@@ -15,8 +15,15 @@
     "typecheck": "pnpm --filter @omnikit/shared typecheck && pnpm --filter @omnikit/web typecheck",
     "test": "pnpm --filter @omnikit/web test",
     "test:e2e": "pnpm --filter @omnikit/web test:e2e",
+    "test:compat": "pnpm --filter @omnikit/web exec playwright test --config playwright.compat.config.ts",
+    "test:accessibility": "pnpm --filter @omnikit/web exec node tests/accessibility.mjs",
+    "test:stress": "node scripts/stress.mjs",
+    "test:direct": "node apps/web/tests/direct-live.mjs",
+    "test:recovery": "node scripts/dependency-recovery.mjs",
     "db:init": "pnpm --filter @omnikit/web db:init",
     "test:desktop": "pnpm --filter @omnikit/desktop test",
+    "test:electron": "node apps/web/tests/desktop-runtime.mjs",
+    "test:native-interop": "pnpm --filter @omnikit/web exec tsx tests/native-interop.ts",
     "build:runtime": "node scripts/assemble-runtime.mjs out/runtime",
     "package:server": "node scripts/package-server.mjs"
   }

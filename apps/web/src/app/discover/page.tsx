@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { PLATFORM_MODULES } from "@omnikit/shared";
-import { runResourceDiscoveryAgent } from "@/lib/discover/agent";
+import {
+  runResourceDiscoveryAgent,
+  verifiedCatalog,
+} from "@/lib/discover/agent";
 import { DiscoverWorkspace } from "@/components/discover/discover-workspace";
 
 export const dynamic = "force-dynamic";
@@ -13,12 +16,20 @@ export const metadata: Metadata = {
 };
 
 export default async function ResourceDiscoveryPage() {
-  const initialResult = await runResourceDiscoveryAgent({
-    query: "MapLibre 开源地图引擎",
-    category: "all",
-    officialOnly: false,
-    conversationHistory: [],
-  }, { env: {}, catalogOnly:true });
+  const initialResult = await runResourceDiscoveryAgent(
+    {
+      query: "MapLibre 开源地图引擎",
+      category: "all",
+      officialOnly: false,
+      conversationHistory: [],
+    },
+    { env: {}, catalogOnly: true },
+  );
 
-  return <DiscoverWorkspace initialResult={initialResult} />;
+  return (
+    <DiscoverWorkspace
+      initialResult={initialResult}
+      catalog={verifiedCatalog}
+    />
+  );
 }

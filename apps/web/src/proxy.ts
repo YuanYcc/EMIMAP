@@ -9,6 +9,7 @@ const pages = new Set([
   "/windows-bench",
   "/jimi-master",
   "/console",
+  "/library",
   "/andmore",
   "/wanjiqi",
   "/downloads",

@@ -118,6 +118,46 @@ export function downloadText(
       }
     };
     actions.append(done, copy);
+    // Only clients that advertise the document picker handle this link.
+    // The URL carries a one-use dialog identifier, never the text or a path.
+    if (/\bEMIMAPFile\/1\b/.test(navigator.userAgent)) {
+      const bytes = new Blob([content]).size;
+      if (bytes > 0 && bytes <= 8 * 1024 * 1024) {
+        const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+          n.toString(16).padStart(2, "0"),
+        ).join("");
+        dialog.dataset.emimapExport = id;
+        Object.defineProperty(dialog, "readExport", {
+          value: (start: number, size: number) => {
+            if (!dialog.open) return null;
+            if (start === -1) return [filename, content.length, bytes];
+            if (
+              !Number.isInteger(start) ||
+              !Number.isInteger(size) ||
+              start < 0 ||
+              size < 2 ||
+              size > 32768
+            )
+              return null;
+            let end = Math.min(start + size, content.length);
+            const last = content.charCodeAt(end - 1);
+            if (end < content.length && last >= 0xd800 && last <= 0xdbff) end--;
+            return content.slice(start, end);
+          },
+        });
+        const save = document.createElement("a");
+        save.href = "emimap-export://save/" + id;
+        save.className = "em-btn em-primary";
+        save.textContent = "保存为文件";
+        copy.className = "em-btn";
+        help.textContent =
+          filename +
+          " · " +
+          Math.ceil(bytes / 1024) +
+          " KiB。请在系统文件选择器中选择保存位置。复制的内容可能被其他应用读取。";
+        actions.append(save);
+      }
+    }
     dialog.append(title, help, area, actions);
     document.body.append(dialog);
     dialog.onclose = () => dialog.remove();

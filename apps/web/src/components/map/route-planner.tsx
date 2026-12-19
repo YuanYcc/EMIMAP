@@ -1,0 +1,470 @@
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Bookmark,
+  Clock3,
+  FileDown,
+  FileUp,
+  MoveUp,
+  Pencil,
+  Plus,
+  Scan,
+  Trash2,
+  Undo2,
+  X,
+} from "lucide-react";
+import type { SavedPlaceItem } from "@omnikit/shared";
+import { degrees, type ComparePlace, type Point } from "@/lib/geo/drawing";
+import {
+  MAX_ROUTE_POINTS,
+  routeModeLabels,
+  routeModeSchema,
+  routePointKey,
+  routePointsSchema,
+  type RouteMode,
+} from "@/lib/geo/route";
+import {
+  bearingText,
+  crossesAntimeridian,
+  distanceText,
+  measureLeg,
+  routeLegs,
+  units,
+  type DistanceUnit,
+} from "@/lib/geo/route-metrics";
+import type { RoutePlan } from "@/lib/geo/route-io";
+import { EditStation, ImportRoute } from "./route-dialogs";
+import styles from "./route-planner.module.css";
+
+const MeetingPlanner = dynamic(() => import("./meeting-planner"), {
+  ssr: false,
+});
+
+const RouteMatrix = memo(function RouteMatrix({
+  points,
+  unit,
+}: {
+  points: ComparePlace[];
+  unit: DistanceUnit;
+}) {
+  return (
+    <div
+      className={styles.matrix}
+      tabIndex={0}
+      role="region"
+      aria-label="两两距离，宽表可横向滚动"
+    >
+      <table aria-label="大圆距离矩阵">
+        <thead>
+          <tr>
+            <th scope="col">{unit}</th>
+            {points.map((p, i) => (
+              <th
+                key={i}
+                title={p.name}
+                scope="col"
+                aria-label={i + 1 + " " + p.name}
+              >
+                {i + 1}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {points.map((p, i) => (
+            <tr key={i}>
+              <th title={p.name} scope="row" aria-label={i + 1 + " " + p.name}>
+                {i + 1}
+              </th>
+              {points.map((q, j) => (
+                <td key={j} title={p.name + " ↔ " + q.name}>
+                  {i === j ? "—" : distanceText(measureLeg(p, q).km, unit)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+});
+
+interface PlannerProps extends RoutePlan {
+  saved: SavedPlaceItem[];
+  onSelect: (p: Point) => void;
+  onChange: (next: RoutePlan) => void;
+  onFit?: () => void;
+  onSave?: (points: ComparePlace[], mode: RouteMode) => void;
+  onExport: () => void;
+}
+
+export function RoutePlanner({
+  points,
+  mode,
+  unit,
+  saved,
+  onSelect,
+  onChange,
+  onFit,
+  onSave,
+  onExport,
+}: PlannerProps) {
+  const [editor, setEditor] = useState<number | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [schedule, setSchedule] = useState<ComparePlace[] | null>(null);
+  const [error, setError] = useState("");
+  const [past, setPast] = useState<RoutePlan[]>([]);
+  const stations = useRef<HTMLOListElement>(null);
+  const add = useRef<HTMLButtonElement>(null);
+  const previous = useRef<RoutePlan>({ points, mode, unit });
+  const legs = useMemo(() => routeLegs(points, mode), [points, mode]);
+  const current = { points, mode, unit };
+  const base = mode === "base";
+  const longest = legs.reduce(
+    (best, leg) => (!best || leg.km > best.km ? leg : best),
+    legs[0],
+  );
+  const total = legs.reduce((sum, leg) => sum + leg.km, 0);
+
+  // 记录来自面板、地图打点和外部恢复的变更。只在本次页面内保留最近 24 步。
+  useEffect(() => {
+    const before = previous.current;
+    if (
+      before.points === points &&
+      before.mode === mode &&
+      before.unit === unit
+    )
+      return;
+    previous.current = { points, mode, unit };
+    setPast((old) => [...old.slice(-23), before]);
+    setError("");
+  }, [points, mode, unit]);
+
+  function apply(next: RoutePlan) {
+    onChange(next);
+    if (next.points.length) onFit?.();
+  }
+  function undo() {
+    const last = past.at(-1);
+    if (!last) return;
+    previous.current = last;
+    setPast((old) => old.slice(0, -1));
+    apply(last);
+  }
+  function focusStation(index: number) {
+    // 移到队首、队尾或移除后，原按钮可能已被禁用或移除。
+    requestAnimationFrame(() => {
+      const row = stations.current?.children[index];
+      (row?.querySelector<HTMLButtonElement>("button") ?? add.current)?.focus();
+    });
+  }
+  function move(from: number, to: number, keyboard: boolean) {
+    const next = points.slice();
+    const point = next.splice(from, 1)[0]!;
+    next.splice(to, 0, point);
+    onChange({ ...current, points: next });
+    if (keyboard && (base || to === 0 || to === next.length - 1))
+      focusStation(to);
+  }
+  function save() {
+    const data = routePointsSchema.safeParse(points);
+    if (!data.success)
+      return setError("请检查名称、重复坐标和测距点数量后再保存。");
+    onSave?.(data.data, mode);
+  }
+  function legLabel(i: number) {
+    const segment = legs[i];
+    if (!segment) return null;
+    const { from, to, bearing, km, antipodal } = segment;
+    const crosses = crossesAntimeridian(points[from]!, points[to]!);
+    return (
+      <span className={styles.leg} data-leg={i + 1}>
+        <b>
+          {from + 1} → {to + 1}
+        </b>
+        <span>
+          {distanceText(km, unit)} {unit}
+        </span>
+        <span>{bearingText(bearing)}</span>
+        {crosses && <span>跨 180°</span>}
+        {antipodal && <span>对跖点，无唯一最短线</span>}
+      </span>
+    );
+  }
+  return (
+    <div id="geo-compare-matrix" className={styles.planner}>
+      <div className={styles.modes}>
+        <div className="em-segments" role="group" aria-label="连线方式">
+          {routeModeSchema.options.map((key) => (
+            <button
+              key={key}
+              aria-pressed={mode === key}
+              onClick={() => onChange({ ...current, mode: key })}
+            >
+              {routeModeLabels[key]}
+            </button>
+          ))}
+        </div>
+        <select
+          className={styles.unit}
+          aria-label="距离单位"
+          value={unit}
+          onChange={(event) =>
+            onChange({ ...current, unit: event.target.value as DistanceUnit })
+          }
+        >
+          {Object.keys(units).map((id) => (
+            <option key={id} value={id}>
+              {units[id as DistanceUnit]} {id}
+            </option>
+          ))}
+        </select>
+      </div>
+      {longest ? (
+        <div className={styles.summary}>
+          <div aria-live="polite">
+            <small>
+              {base
+                ? "基准点 1 → " +
+                  (legs.length > 1 ? "最远点 " : "点 ") +
+                  (longest.to + 1)
+                : (mode === "loop" ? "含返回起点" : "顺序行程") +
+                  " · " +
+                  legs.length +
+                  " 段"}
+            </small>
+            <strong id="geo-route-distance">
+              {distanceText(base ? longest.km : total, unit)}{" "}
+              <span>{unit}</span>
+            </strong>
+          </div>
+          {onFit && (
+            <button className="em-btn em-small" onClick={onFit}>
+              <Scan />
+              全程入图
+            </button>
+          )}
+        </div>
+      ) : (
+        <p className="muted">
+          选择地点后点「加入对比」，也可在地图上开启「连点测距」。
+        </p>
+      )}
+      <div className={styles.tools}>
+        <button
+          className="em-btn em-small"
+          ref={add}
+          disabled={points.length >= MAX_ROUTE_POINTS}
+          onClick={() => setEditor(points.length)}
+        >
+          <Plus />
+          添加点
+        </button>
+        <button
+          className="em-btn em-small"
+          aria-label="导入 GeoJSON"
+          onClick={() => setImporting(true)}
+        >
+          <FileUp />
+          导入
+        </button>
+        <button
+          className="em-icon-btn"
+          aria-label="倒转顺序"
+          title="倒转顺序"
+          disabled={points.length < 2}
+          onClick={() =>
+            onChange({ ...current, points: [...points].reverse() })
+          }
+        >
+          <ArrowUpDown />
+        </button>
+        <button
+          className="em-icon-btn"
+          aria-label="撤销测距操作"
+          title="撤销"
+          disabled={!past.length}
+          onClick={undo}
+        >
+          <Undo2 />
+        </button>
+        <button
+          className="em-icon-btn"
+          aria-label="清空测距点"
+          title="清空测距点，可撤销"
+          disabled={!points.length}
+          onClick={() => onChange({ ...current, points: [] })}
+        >
+          <Trash2 />
+        </button>
+      </div>
+      {points.length > 0 && (
+        <ol ref={stations} className={styles.stations} aria-label="测距点顺序">
+          {points.map((p, i) => (
+            <li key={routePointKey(p)}>
+              <div className={styles.row}>
+                <b className={styles.index}>{i + 1}</b>
+                <button
+                  className={styles.name}
+                  title={"在地图上查找 " + p.name}
+                  onClick={() => onSelect(p)}
+                >
+                  {p.name}
+                </button>
+                {!i && (
+                  <span className="em-tag blue">{base ? "基准" : "起点"}</span>
+                )}
+                {base ? (
+                  i > 0 && (
+                    <button
+                      className="em-icon-btn"
+                      title="设为基准"
+                      aria-label={"设为基准 " + p.name}
+                      onClick={(e) => move(i, 0, e.detail === 0)}
+                    >
+                      <MoveUp />
+                    </button>
+                  )
+                ) : (
+                  <>
+                    <button
+                      className="em-icon-btn"
+                      title="上移"
+                      disabled={!i}
+                      aria-label={"上移 " + p.name}
+                      onClick={(e) => move(i, i - 1, e.detail === 0)}
+                    >
+                      <ArrowUp />
+                    </button>
+                    <button
+                      className="em-icon-btn"
+                      title="下移"
+                      disabled={i === points.length - 1}
+                      aria-label={"下移 " + p.name}
+                      onClick={(e) => move(i, i + 1, e.detail === 0)}
+                    >
+                      <ArrowDown />
+                    </button>
+                  </>
+                )}
+                <button
+                  className="em-icon-btn"
+                  title="编辑测距点"
+                  aria-label={"编辑测距点 " + p.name}
+                  onClick={() => setEditor(i)}
+                >
+                  <Pencil />
+                </button>
+                <button
+                  className="em-icon-btn"
+                  title="移出对比"
+                  aria-label={"移出对比 " + p.name}
+                  onClick={(e) => {
+                    const remaining = points.filter((_, j) => j !== i);
+                    onChange({ ...current, points: remaining });
+                    if (e.detail === 0)
+                      focusStation(Math.min(i, remaining.length - 1));
+                  }}
+                >
+                  <X />
+                </button>
+              </div>
+              <span className={styles.details}>
+                {degrees(p, 5)} · 太阳时 {p.timezoneEstimate.split("（")[0]}
+              </span>
+              {i > 0 && legLabel(i - 1)}
+            </li>
+          ))}
+        </ol>
+      )}
+      {mode === "loop" && legs.length > 0 && (
+        <div className={styles.returns}>
+          返回起点{legLabel(legs.length - 1)}
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="em-alert">
+          {error}
+        </p>
+      )}
+      {points.length > 0 && (
+        <button
+          className="em-btn em-small"
+          id="geo-schedule"
+          onClick={() => setSchedule(points)}
+        >
+          <Clock3 />
+          跨时区排期
+        </button>
+      )}
+      <div className={styles.share}>
+        {onSave && (
+          <button
+            className="em-btn em-small em-soft"
+            id="geo-save-route"
+            disabled={!points.length}
+            onClick={save}
+          >
+            <Bookmark />
+            保存到资料库
+          </button>
+        )}
+        <button
+          className="em-btn em-small"
+          id="geo-export-route"
+          title="仅含测距点和连线的 GeoJSON"
+          disabled={!points.length}
+          onClick={onExport}
+        >
+          <FileDown />
+          仅导出测距
+        </button>
+      </div>
+      <p className="muted">
+        最多 {MAX_ROUTE_POINTS} 点。
+        {base ? "虚线从基准点出发。" : "按编号连接各点。"}
+        大圆距离不代表交通里程，初始方位从真北顺时针起算。平太阳时按经度估算，与法定时区可能不同。
+      </p>
+      {points.length > 1 && (
+        <>
+          <div className="em-section-title">
+            <h3>两两距离</h3>
+            <small>
+              {points.length > 4 ? "可横向滚动 · " : ""}
+              {unit}
+            </small>
+          </div>
+          <RouteMatrix points={points} unit={unit} />
+        </>
+      )}
+      {schedule && (
+        <MeetingPlanner points={schedule} onClose={() => setSchedule(null)} />
+      )}
+      {editor !== null && (
+        <EditStation
+          points={points}
+          saved={saved}
+          index={editor}
+          onClose={() => setEditor(null)}
+          onApply={(next) => {
+            setEditor(null);
+            apply({ ...current, points: next });
+          }}
+        />
+      )}
+      {importing && (
+        <ImportRoute
+          current={current}
+          onClose={() => setImporting(false)}
+          onApply={(next) => {
+            setImporting(false);
+            apply(next);
+          }}
+        />
+      )}
+    </div>
+  );
+}

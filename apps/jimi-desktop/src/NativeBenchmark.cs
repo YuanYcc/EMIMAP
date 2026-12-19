@@ -4,6 +4,22 @@ namespace JimiMaster;
 
 internal sealed record NativeRates(double Cpu, double ParallelCpu, int Workers, double Memory, double? Write, double? Read)
 {
+    // Export only measured values and their context. Never serialize the report,
+    // hardware snapshot, model response, local paths or environment variables.
+    internal string ToPortableJson(DateTimeOffset completed, bool compatibility)
+    {
+        static bool Valid(double number) => number is >= 1e-6 and <= 1e9;
+        long at = completed.ToUnixTimeMilliseconds();
+        if (at < 1 || Workers is < 1 or > 8 || !Valid(Cpu) || !Valid(ParallelCpu) || !Valid(Memory) ||
+            Write.HasValue != Read.HasValue || (Write.HasValue && !Valid(Write.Value)) || (Read.HasValue && !Valid(Read.Value)))
+            throw new InvalidDataException("测试时间、并发数或读数无效，请重新测试。");
+        return System.Text.Json.JsonSerializer.Serialize(new
+        {
+            format = "emimap.native-bench", version = 1, suite = "Jimi-1", at, workers = Workers, compatibility,
+            rates = new { cpu = Cpu, parallel = ParallelCpu, memory = Memory, graphics = (double?)null, write = Write, read = Read },
+        });
+    }
+
     internal string Compare(NativeRates? earlier)
     {
         if (earlier is null) return "本次为会话基线，再次运行可比较变化。";
@@ -98,7 +114,7 @@ internal static class NativeBenchmark
             token.ThrowIfCancellationRequested();
             var rates = new NativeRates(cpu, multi, workers, memory, write, read);
             return new NativeResult(rates, $"""
-                基米大师 · 原生套件 0.4 · {DateTimeOffset.Now:g}
+                基米大师 · 原生套件 Jimi-1 · {DateTimeOffset.Now:g}
                 {Environment.OSVersion.VersionString}
 
                 CPU 单线程       {cpu:N1} M 次/秒

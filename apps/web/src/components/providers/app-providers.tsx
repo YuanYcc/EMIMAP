@@ -15,6 +15,8 @@ import {
   type ClientPlatform,
 } from "@omnikit/shared";
 
+import { persistSettings, readSettings } from "@/lib/client/settings";
+
 export type ThemeMode = "light" | "dark";
 export type LocalBridgeState = "web_only" | "checking" | "connected";
 
@@ -30,6 +32,7 @@ interface AppUIContextValue {
   setAiDrawerOpen: (open: boolean) => void;
   restoreAiDrawerTriggerFocus: () => void;
   aiSettings: ClientAISettings;
+  settingsWarning: string;
   updateAiSettings: (patch: Partial<ClientAISettings>) => void;
   bridgeState: LocalBridgeState;
   probeLocalBridge: () => Promise<void>;
@@ -37,7 +40,6 @@ interface AppUIContextValue {
 
 const DEFAULT_SETTINGS: ClientAISettings = ClientAISettingsSchema.parse({});
 const THEME_STORAGE_KEY = "omnikit.theme";
-const AI_SETTINGS_STORAGE_KEY = "omnikit.ai.settings";
 
 const AppUIContext = createContext<AppUIContextValue | null>(null);
 
@@ -55,6 +57,7 @@ export function AppProviders({
   const aiDrawerTriggerRef = useRef<HTMLElement | null>(null);
   const [aiSettings, setAiSettings] =
     useState<ClientAISettings>(DEFAULT_SETTINGS);
+  const [settingsWarning, setSettingsWarning] = useState("");
   const [bridgeState, setBridgeState] = useState<LocalBridgeState>(
     platform === "desktop" || platform === "android" ? "connected" : "web_only",
   );
@@ -62,6 +65,8 @@ export function AppProviders({
   const setAiDrawerOpen = useCallback((open: boolean) => {
     if (open && typeof document !== "undefined") {
       const active = document.activeElement;
+      // Touch and WebKit clicks do not necessarily focus the invoking button.
+      aiDrawerTriggerRef.current = null;
       if (
         active instanceof HTMLElement &&
         active !== document.body &&
@@ -76,6 +81,7 @@ export function AppProviders({
   const restoreAiDrawerTriggerFocus = useCallback(() => {
     if (typeof document === "undefined") return;
     const saved = aiDrawerTriggerRef.current;
+    aiDrawerTriggerRef.current = null;
     if (saved && saved.isConnected && saved.getClientRects().length > 0) {
       saved.focus();
       return;
@@ -103,81 +109,34 @@ export function AppProviders({
         const isDark = document.documentElement.classList.contains("dark");
         setThemeState(isDark ? "dark" : "light");
       }
-
-      const rawAi = localStorage.getItem(AI_SETTINGS_STORAGE_KEY);
-      if (rawAi) localStorage.removeItem(AI_SETTINGS_STORAGE_KEY); // 清除旧版混存记录
-      const saved = rawAi ? JSON.parse(rawAi) : {};
-      const session = JSON.parse(
-        sessionStorage.getItem(AI_SETTINGS_STORAGE_KEY) ?? "{}",
-      );
-      const restored = ClientAISettingsSchema.safeParse({
-        ...saved,
-        ...session,
-        preferUserKey: true,
-        useLocalModel: platform === "desktop" && Boolean(saved.useLocalModel),
-      });
-      if (restored.success) {
-        // 旧版兼容服务与 OpenAI 共用字段。只迁移至用户最后明确选择的提供方。
-        const settings = restored.data;
-        if (
-          saved.activeProvider === "openai_compatible" &&
-          !("compatibleBaseUrl" in saved) &&
-          !("compatibleApiKey" in session)
-        ) {
-          settings.compatibleApiKey = settings.openaiApiKey;
-          settings.compatibleBaseUrl = settings.openaiBaseUrl;
-          settings.compatibleModel = settings.openaiModel;
-          settings.openaiApiKey = "";
-          settings.openaiBaseUrl = "";
-          settings.openaiModel = "gpt-4o-mini";
-        }
-        setAiSettings(settings);
-      }
     } catch {
-      /* 无存储权限时保留内存设置 */
-    } finally {
-      setReady(true);
+      setThemeState(
+        document.documentElement.classList.contains("dark") ? "dark" : "light",
+      );
     }
+    setAiSettings(readSettings(platform));
+    setReady(true);
   }, [platform]);
 
   useEffect(() => {
     if (!ready) return;
     document.documentElement.dataset.glass = aiSettings.glass ? "on" : "off";
-    try {
-      const {
-        openaiApiKey,
-        geminiApiKey,
-        compatibleApiKey,
-        braveKey,
-        tavilyKey,
-        openaiBaseUrl,
-        compatibleBaseUrl,
-        ...publicOptions
-      } = aiSettings;
-      localStorage.setItem(
-        AI_SETTINGS_STORAGE_KEY,
-        JSON.stringify(publicOptions),
-      );
-      sessionStorage.setItem(
-        AI_SETTINGS_STORAGE_KEY,
-        JSON.stringify({
-          openaiApiKey,
-          geminiApiKey,
-          compatibleApiKey,
-          braveKey,
-          tavilyKey,
-          openaiBaseUrl,
-          compatibleBaseUrl,
-        }),
-      );
-    } catch {}
+    setSettingsWarning(persistSettings(aiSettings));
   }, [aiSettings, ready]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if (
+        !e.isComposing &&
+        !e.repeat &&
+        (e.metaKey || e.ctrlKey) &&
+        e.key.toLowerCase() === "k"
+      ) {
         e.preventDefault();
-        if (!aiDrawerOpen && !document.querySelector("dialog[open]"))
+        if (
+          !aiDrawerOpen &&
+          !document.querySelector("dialog[open]:not(#command-palette-modal)")
+        )
           setCommandOpen((prev) => !prev);
       }
     };
@@ -237,6 +196,7 @@ export function AppProviders({
       setAiDrawerOpen,
       restoreAiDrawerTriggerFocus,
       aiSettings,
+      settingsWarning,
       updateAiSettings,
       bridgeState,
       probeLocalBridge,
@@ -252,6 +212,7 @@ export function AppProviders({
       setAiDrawerOpen,
       restoreAiDrawerTriggerFocus,
       aiSettings,
+      settingsWarning,
       updateAiSettings,
       bridgeState,
       probeLocalBridge,

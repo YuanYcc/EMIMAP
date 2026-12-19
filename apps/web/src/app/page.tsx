@@ -1,4 +1,8 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import { ContinueWork } from "@/components/home/continue-work";
+import { listHomeSites } from "@/lib/hub/service";
+import { resolveClientWorkspaceId } from "@/lib/session/client-id";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -7,6 +11,7 @@ import {
   Search,
   MapPinned,
   AppWindow,
+  Star,
 } from "lucide-react";
 import { visibleModules } from "@omnikit/shared";
 import { BUILTIN_SITE_SEEDS } from "@/lib/db/seed-sites";
@@ -41,23 +46,19 @@ const emphasis: Record<string, string> = {
   "windows-bench": "查看本机配置与性能表现",
   andmore: "查看设备参数、性能及历史记录",
   "jimi-master": "Windows 原生检测与诊断",
-  wanjiqi: "设备连接与 USB 排障",
+  wanjiqi: "文件直传、设备连接与 USB 排障",
   discover: "查找软件、开源项目与文档",
 };
 
 export default async function HomePage() {
   const platform = await clientPlatform();
   const tools = visibleModules(platform).filter(
-    (m) => !["overview", "hub"].includes(m.id),
-  );
-  const sites = BUILTIN_SITE_SEEDS.slice(0, 10).sort(
-    (a, b) =>
-      Number(featured.includes(b.slug)) - Number(featured.includes(a.slug)),
+    (m) => !["overview", "hub", "library"].includes(m.id),
   );
   return (
     <div className="workspace-frame em-home">
       <section className="home-atlas">
-        <div className="home-globe" aria-label="地图快捷地点">
+        <div className="home-globe" role="group" aria-label="地图快捷地点">
           <Link className="globe-label globe-lon" href="/map?q=伦敦">
             伦敦
           </Link>
@@ -113,53 +114,10 @@ export default async function HomePage() {
           全球地图 <ArrowUpRight size={14} />
         </Link>
       </section>
-      <section aria-labelledby="home-common-sites">
-        <div className="em-section-title">
-          <h2 id="home-common-sites">常用网站</h2>
-          <Link className="em-link" id="hero-open-hub" href="/hub">
-            全部 {BUILTIN_SITE_SEEDS.length} 个站点 <ArrowRight size={15} />
-          </Link>
-        </div>
-        <ul className="home-links">
-          {sites.map((site) => {
-            const brand = resolveSiteBrandAppearance({
-              slug: site.slug,
-              domain: site.url,
-              name: site.name,
-            });
-            return (
-              <li key={site.slug}>
-                <a
-                  data-home-site={site.slug}
-                  title={site.name}
-                  aria-label={site.name}
-                  href={site.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="directory-card"
-                  style={
-                    {
-                      "--directory-accent": brand.accentHex,
-                    } as React.CSSProperties
-                  }
-                >
-                  <DirectoryBrandArt brand={brand} />
-                  <div>
-                    <strong>
-                      <b>{site.name}</b>
-                      <small>{compact[site.slug] || site.name}</small>
-                    </strong>
-                    <span>
-                      {new URL(site.url).hostname.replace(/^www\./, "")}
-                    </span>
-                  </div>
-                  <ArrowUpRight className="home-link-out" />
-                </a>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+      <ContinueWork />
+      <Suspense fallback={<PendingDirectory />}>
+        <HomeSites />
+      </Suspense>
       <section aria-labelledby="home-tools">
         <div className="em-section-title">
           <h2 id="home-tools">常用工具</h2>
@@ -189,5 +147,142 @@ export default async function HomePage() {
         </div>
       </section>
     </div>
+  );
+}
+
+type Shortcut = {
+  slug: string;
+  name: string;
+  url: string;
+  isFavorite?: boolean;
+};
+
+async function HomeSites() {
+  const { clientId } = await resolveClientWorkspaceId();
+  try {
+    const { count, favorites } = await listHomeSites(clientId);
+    return <Directory favorites={favorites} count={count} />;
+  } catch {
+    // 用户的导航暂时不可用时，仍可从初始站点进入工具。
+    return <Directory />;
+  }
+}
+// The streamed response can contain both fragments until React reveals the
+// final one. Keep all bookmark targets and IDs out of the pending fragment.
+// Otherwise a click on a default site can race a different favorite replacing it.
+function PendingDirectory() {
+  return (
+    <section aria-label="正在读取常用网站" aria-busy="true">
+      <div className="em-section-title">
+        <h2>常用网站</h2>
+        <Link className="em-link" href="/hub">
+          网址导引 <ArrowRight size={15} />
+        </Link>
+      </div>
+      <ul className="home-links-pending" aria-hidden="true">
+        {Array.from({ length: 10 }, (_, i) => (
+          <li key={i} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Directory({
+  favorites = [],
+  count,
+}: {
+  favorites?: Shortcut[];
+  count?: number;
+}) {
+  const defaults = BUILTIN_SITE_SEEDS.slice(0, 10).sort(
+    (a, b) =>
+      Number(featured.includes(b.slug)) - Number(featured.includes(a.slug)),
+  );
+  const byURL = new Map<string, Shortcut>();
+  for (const site of [...favorites, ...defaults]) {
+    try {
+      const url = new URL(site.url);
+      if (
+        !/^https?:$/.test(url.protocol) ||
+        url.password ||
+        url.username ||
+        byURL.has(url.href)
+      )
+        continue;
+      byURL.set(url.href, site);
+    } catch {
+      continue;
+    }
+  }
+  const sites = [...byURL.values()].slice(0, 10);
+  return (
+    <section aria-labelledby="home-common-sites">
+      <div className="em-section-title">
+        <h2 id="home-common-sites">
+          常用网站
+          {favorites.length > 0 && (
+            <span className="home-star-note">收藏优先</span>
+          )}
+        </h2>
+        <Link className="em-link" id="hero-open-hub" href="/hub">
+          {count ? "全部 " + count + " 个站点" : "网址导引"}{" "}
+          <ArrowRight size={15} />
+        </Link>
+      </div>
+      <ul className="home-links">
+        {sites.map((site) => {
+          const brand = resolveSiteBrandAppearance({
+            slug: site.slug,
+            domain: site.url,
+            name: site.name,
+          });
+          return (
+            <li key={site.slug}>
+              <a
+                data-home-site={site.slug}
+                data-starred={site.isFavorite || undefined}
+                title={site.name + " · " + new URL(site.url).hostname}
+                href={site.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="directory-card"
+                style={
+                  {
+                    "--directory-accent": brand.accentHex,
+                  } as React.CSSProperties
+                }
+              >
+                {brand.spec ? (
+                  <DirectoryBrandArt brand={brand} />
+                ) : (
+                  <span
+                    aria-hidden
+                    className="directory-artwork"
+                    data-directory-logo="custom"
+                  >
+                    <Globe2 className="directory-glyph" />
+                  </span>
+                )}
+                <div>
+                  <strong>
+                    <b>{site.name}</b>
+                    <small>{compact[site.slug] || site.name}</small>
+                  </strong>
+                  <span>
+                    {new URL(site.url).hostname.replace(/^www\./, "")}
+                  </span>
+                </div>
+                {site.isFavorite ? (
+                  <Star className="home-favorite-star" aria-label="已收藏" />
+                ) : (
+                  <ArrowUpRight className="home-link-out" />
+                )}
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

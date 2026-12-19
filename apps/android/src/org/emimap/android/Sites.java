@@ -7,6 +7,19 @@ final class Sites {
 
   private Sites() {}
 
+  // A suggested address is never a verified connection.
+  static String suggestedAddress(String saved) {
+    return saved.isEmpty() ? "https://agentmapqa.xyz" : saved;
+  }
+
+  // The Next.js 16 bundle targets Chromium 111 or newer. Unknown vendor
+  // version schemes are not evidence that a provider is out of date.
+  static int olderEngine(String version) {
+    if (version == null || !version.matches("[1-9][0-9]{1,2}\\.[0-9]+(?:\\.[0-9]+){0,2}")) return 0;
+    int major = Integer.parseInt(version.substring(0, version.indexOf('.')));
+    return major < 111 ? major : 0;
+  }
+
   static String origin(String raw) {
     URI uri = URI.create(raw.trim());
     if (
@@ -58,10 +71,14 @@ final class Sites {
     }
   }
 
+  static boolean allowedPath(String path) {
+    return "/".equals(path) || "/map".equals(path) || "/andmore".equals(path) ||
+      "/library".equals(path) || "/hub".equals(path) || "/console".equals(path) ||
+      "/discover".equals(path);
+  }
+
   static String destination(String site, String path) {
-    if (
-      !("/".equals(path) || "/map".equals(path) || "/andmore".equals(path))
-    ) throw new IllegalArgumentException("无效的网页路径");
+    if (!allowedPath(path)) throw new IllegalArgumentException("无效的网页路径");
     return origin(site) + path;
   }
 
