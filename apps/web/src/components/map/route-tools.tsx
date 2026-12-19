@@ -40,7 +40,13 @@ export function useRouteDrawing(
     if (points.length >= MAX_ROUTE_POINTS)
       return setAlert("已满，请先移除一点");
     // 已有收藏和节点沿用其名称。任意点击只在内置地名表中查找。
-    const named = "name" in point && routePointSchema.safeParse(point);
+    const named =
+      "name" in point &&
+      routePointSchema.safeParse({
+        ...coords,
+        name: point.name,
+        country: "country" in point ? (point.country ?? "") : "",
+      });
     const next =
       named && named.success
         ? named.data

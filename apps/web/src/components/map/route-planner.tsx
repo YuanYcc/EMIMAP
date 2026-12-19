@@ -26,6 +26,7 @@ import {
 } from "@/lib/geo/route";
 import {
   bearingText,
+  crossesAntimeridian,
   distanceText,
   measureLeg,
   routeLegs,
@@ -171,10 +172,7 @@ export function RoutePlanner({
     const segment = legs[i];
     if (!segment) return null;
     const { from, to, bearing, km, antipodal } = segment;
-    const crosses =
-      Math.abs(points[from]!.longitude - points[to]!.longitude) > 180 &&
-      Math.abs(points[from]!.longitude) < 180 &&
-      Math.abs(points[to]!.longitude) < 180;
+    const crosses = crossesAntimeridian(points[from]!, points[to]!);
     return (
       <span className={styles.leg} data-leg={i + 1}>
         <b>

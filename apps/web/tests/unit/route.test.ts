@@ -13,6 +13,7 @@ import {
 } from "@/lib/geo/route";
 import {
   bearingText,
+  crossesAntimeridian,
   distanceText,
   measureLeg,
   routeLegs,
@@ -135,6 +136,24 @@ describe("基准、顺序和闭合行程", () => {
 });
 
 describe("球面路径与跨反经线图框", () => {
+  it("反经线上的端点和极点不标作穿越，严格对称的弧线不会重复插入切分点", () => {
+    expect(crossesAntimeridian(point(60, 179), point(90, -179))).toBe(false);
+    expect(crossesAntimeridian(point(60, 180), point(44, -179))).toBe(false);
+    for (const sign of [-1, 1]) {
+      const a = point(0.999999, 91 * sign);
+      const b = point(0.999999, -91 * sign);
+      expect(crossesAntimeridian(a, b)).toBe(true);
+      const parts = greatCircle(a, b);
+      expect(parts).toHaveLength(2);
+      for (const line of parts) {
+        for (let i = 1; i < line.length; i++) {
+          const [x, y] = line[i - 1]!,
+            [u, v] = line[i]!;
+          expect(measureLeg(point(y, x), point(v, u)).km).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
   it("对跖点只报距离，近平点、近对跖点和反经线端点不丢线、不产生零长分段", () => {
     expect(greatCircle(origin, point(0, 180))).toEqual([]);
     expect(greatCircle(point(-50, 22), point(50, -158))).toEqual([]);

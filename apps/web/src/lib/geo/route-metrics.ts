@@ -8,6 +8,17 @@ const headings = ["北", "东北", "东", "东南", "南", "西南", "西", "西
 const rad = Math.PI / 180;
 const earthRadiusKm = 6371.0088;
 
+/** 经线上的端点与极点本身均不构成穿越。 */
+export function crossesAntimeridian(a: Point, b: Point) {
+  return (
+    Math.abs(a.longitude - b.longitude) > 180 &&
+    Math.abs(a.longitude) < 180 &&
+    Math.abs(b.longitude) < 180 &&
+    Math.abs(a.latitude) < 90 &&
+    Math.abs(b.latitude) < 90
+  );
+}
+
 /** 保留全精度供合计与换算，最后才舍入。球面反算的 atan2 形式在近对跖点也稳定。 */
 export function measureLeg(a: Point, b: Point) {
   const lat = a.latitude * rad;

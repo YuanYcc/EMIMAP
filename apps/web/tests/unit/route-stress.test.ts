@@ -55,6 +55,10 @@ it("大圆分段守恒、行程往返和不同宽高的 SVG 图框", () => {
       a.latitude = 89.999999;
       b.latitude = -89.999999;
     }
+    if (i % 10 === 8) {
+      b.latitude = a.latitude;
+      b.longitude = -a.longitude;
+    }
     const arc = greatCircle(a, b);
     const direct = measureLeg(a, b);
     if ((direct.antipodal || direct.km === 0) && arc.length !== 0)

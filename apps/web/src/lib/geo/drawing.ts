@@ -144,7 +144,10 @@ export function greatCircle(a: Point, b: Point): Position[][] {
     const x = p.x * c + tangent.x * s,
       y = p.y * c + tangent.y * s,
       z = p.z * c + tangent.z * s;
-    const lon = i === steps ? end : Math.atan2(y, x) / rad;
+    let lon = i === steps ? end : Math.atan2(y, x) / rad;
+    // 对称路径的采样点可能恰在反经线。舍去浮点余差，避免与切分点重合。
+    if (i !== steps && Math.abs(Math.abs(lon) - 180) < 1e-10)
+      lon = Math.sign(lon) * 180;
     const lat = i === steps ? endLat : Math.atan2(z, Math.hypot(x, y)) / rad;
     const [prev] = line.at(-1)!;
     if (Math.abs(lon - prev) > 180) {
