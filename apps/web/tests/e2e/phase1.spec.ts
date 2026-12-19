@@ -53,10 +53,14 @@ test.describe("第一阶段：平台基座、悬停回缩导航与常用网址�
       const sidebar = page.locator("#global-sidebar");
       await expect(sidebar).toBeVisible();
 
-      // 1. 默认处于回缩状态 (60px 宽，data-expanded="false")
+      // A fresh document must stay collapsed even in browsers which report
+      // :hover at (0, 0) before the pointer has actually moved.
+      await expect(page.locator(".application")).toHaveAttribute(
+        "data-ready",
+        "true",
+      );
       await expect(sidebar).toHaveAttribute("data-expanded", "false");
-      const collapsedBox = await sidebar.boundingBox();
-      expect(collapsedBox?.width).toBe(60);
+      await expect(sidebar).toHaveCSS("width", "60px");
 
       await page.screenshot({
         path: path.join(SCREENSHOT_DIR, "01-desktop-overview-dark-collapsed.png"),
@@ -66,9 +70,7 @@ test.describe("第一阶段：平台基座、悬停回缩导航与常用网址�
       // 2. 鼠标移入左侧回缩栏，导航栏应自动丝滑弹出 (260px 宽，data-expanded="true")
       await sidebar.hover();
       await expect(sidebar).toHaveAttribute("data-expanded", "true");
-      await page.waitForTimeout(240);
-      const expandedBox = await sidebar.boundingBox();
-      expect(expandedBox?.width).toBe(260);
+      await expect(sidebar).toHaveCSS("width", "260px");
 
       await page.screenshot({
         path: path.join(SCREENSHOT_DIR, "02-desktop-sidebar-hover-expanded.png"),
@@ -78,9 +80,7 @@ test.describe("第一阶段：平台基座、悬停回缩导航与常用网址�
       // 3. 鼠标移回主画布区域，导航栏应自动回缩回 60px
       await page.mouse.move(720, 320);
       await expect(sidebar).toHaveAttribute("data-expanded", "false");
-      await page.waitForTimeout(240);
-      const retractedBox = await sidebar.boundingBox();
-      expect(retractedBox?.width).toBe(60);
+      await expect(sidebar).toHaveCSS("width", "60px");
 
       // 4. 验证默认浅色基底并切换深色主题检查双主题一致性
       await expect(page.locator("html")).toHaveClass(/light/);

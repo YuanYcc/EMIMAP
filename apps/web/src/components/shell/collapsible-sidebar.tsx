@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -39,7 +39,18 @@ export function CollapsibleSidebar({
   const { platform, setCommandOpen, setAiDrawerOpen } = useAppUI();
   const [pinned, setPinned] = useState(false);
   const [hover, setHover] = useState(false);
+  const [keyboard, setKeyboard] = useState(false);
+  const rail = useRef<HTMLElement>(null);
   useEffect(() => {
+    // The pointer or keyboard focus can arrive on the server-rendered rail
+    // before React is listening. No second enter event is guaranteed.
+    const element = rail.current;
+    if (
+      document.documentElement.dataset.mouseMoved &&
+      element?.matches(":hover")
+    )
+      setHover(true);
+    if (element?.querySelector(":focus-visible")) setKeyboard(true);
     try {
       if (localStorage.getItem(PIN_STORAGE_KEY) === "true") {
         setPinned(true);
@@ -50,7 +61,7 @@ export function CollapsibleSidebar({
   useEffect(() => {
     onCloseMobile();
   }, [pathname, onCloseMobile]);
-  const expanded = pinned || hover;
+  const expanded = pinned || hover || keyboard;
   function toggle() {
     setPinned(!pinned);
     onPinnedChange(!pinned);
@@ -158,23 +169,24 @@ export function CollapsibleSidebar({
   return (
     <>
       <aside
+        ref={rail}
         id="global-sidebar"
         className="em-rail"
         aria-label="主导航栏"
         data-expanded={expanded}
         data-pinned={pinned}
         style={{ width: expanded ? 260 : 60 }}
-        onMouseEnter={() => setHover(true)}
+        onMouseMove={
+          hover
+            ? undefined
+            : (e) => {
+                if (e.clientX || e.clientY) setHover(true);
+              }
+        }
         onMouseLeave={() => setHover(false)}
-        onFocus={(e) => {
-          if (e.target.matches(":focus-visible")) setHover(true);
-        }}
+        onFocus={(e) => setKeyboard(e.target.matches(":focus-visible"))}
         onBlur={(e) => {
-          if (
-            !e.currentTarget.contains(e.relatedTarget) &&
-            !e.currentTarget.matches(":hover")
-          )
-            setHover(false);
+          if (!e.currentTarget.contains(e.relatedTarget)) setKeyboard(false);
         }}
       >
         {nav()}
