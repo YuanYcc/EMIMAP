@@ -184,6 +184,8 @@ test.describe("第一阶段：平台基座、悬停回缩导航与常用网址�
 
     // 1. 聚焦顶栏 AI 配置入口并按 Enter 打开抽屉
     const headerTrigger = page.locator("#header-ai-trigger");
+    // focus() 不会等待服务端按钮在水合后启用。先确认用户可以操作。
+    await expect(headerTrigger).toBeEnabled();
     await headerTrigger.focus();
     await expect(headerTrigger).toBeFocused();
     await page.keyboard.press("Enter");

@@ -435,7 +435,7 @@ export function AtlasLabels({
             className={"atlas-dot atlas-" + row.kind}
             type="button"
             title={action + row.title}
-            aria-label={action + row.title}
+            aria-label={action + row.title + (row.index ? " " + row.index : "")}
             data-country={isRegion ? row.code : undefined}
             aria-pressed={
               isRegion && news ? countries.includes(row.code!) : undefined

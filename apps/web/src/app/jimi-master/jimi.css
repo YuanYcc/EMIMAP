@@ -274,8 +274,6 @@ dialog.jimi-zoom::backdrop {
 .jimi-instructions a {
   color: var(--accent-primary);
   text-underline-offset: 3px;
-}
-.jimi-instructions a:hover {
   text-decoration: underline;
 }
 .jimi-instructions a:last-child {

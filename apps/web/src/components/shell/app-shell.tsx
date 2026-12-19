@@ -90,7 +90,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button
             id="header-search-trigger"
             disabled={!ready}
-            aria-label="全局搜索"
+            aria-label="全局搜索工具、网站与资料 Ctrl K"
+            aria-keyshortcuts="Control+k Meta+k"
             className="em-icon-btn"
             onClick={() => setCommandOpen(true)}
           >

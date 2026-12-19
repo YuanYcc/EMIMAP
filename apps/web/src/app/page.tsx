@@ -58,7 +58,7 @@ export default async function HomePage() {
   return (
     <div className="workspace-frame em-home">
       <section className="home-atlas">
-        <div className="home-globe" aria-label="地图快捷地点">
+        <div className="home-globe" role="group" aria-label="地图快捷地点">
           <Link className="globe-label globe-lon" href="/map?q=伦敦">
             伦敦
           </Link>
@@ -224,7 +224,6 @@ function Directory({
                 data-home-site={site.slug}
                 data-starred={site.isFavorite || undefined}
                 title={site.name + " · " + new URL(site.url).hostname}
-                aria-label={site.name}
                 href={site.url}
                 target="_blank"
                 rel="noopener noreferrer"

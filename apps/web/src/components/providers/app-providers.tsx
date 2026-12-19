@@ -62,6 +62,8 @@ export function AppProviders({
   const setAiDrawerOpen = useCallback((open: boolean) => {
     if (open && typeof document !== "undefined") {
       const active = document.activeElement;
+      // Touch and WebKit clicks do not necessarily focus the invoking button.
+      aiDrawerTriggerRef.current = null;
       if (
         active instanceof HTMLElement &&
         active !== document.body &&
@@ -76,6 +78,7 @@ export function AppProviders({
   const restoreAiDrawerTriggerFocus = useCallback(() => {
     if (typeof document === "undefined") return;
     const saved = aiDrawerTriggerRef.current;
+    aiDrawerTriggerRef.current = null;
     if (saved && saved.isConnected && saved.getClientRects().length > 0) {
       saved.focus();
       return;

@@ -16,6 +16,7 @@
     "test": "pnpm --filter @omnikit/web test",
     "test:e2e": "pnpm --filter @omnikit/web test:e2e",
     "test:compat": "pnpm --filter @omnikit/web exec playwright test --config playwright.compat.config.ts",
+    "test:accessibility": "pnpm --filter @omnikit/web exec node tests/accessibility.mjs",
     "test:stress": "node scripts/stress.mjs",
     "db:init": "pnpm --filter @omnikit/web db:init",
     "test:desktop": "pnpm --filter @omnikit/desktop test",

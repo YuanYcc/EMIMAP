@@ -105,7 +105,6 @@ export function JimiGallery() {
             id={"jimi-tab-" + id}
             aria-selected={current === index}
             aria-controls="jimi-shot"
-            aria-label={name}
             tabIndex={index === current ? 0 : -1}
             onClick={() => show(index)}
             onKeyDown={(event) => {
