@@ -16,7 +16,7 @@ export type View = {
   floor?: number;
   wrap?: boolean;
 };
-export const MAX_SVG_SCALE = 1024;
+export const MAX_SVG_SCALE = 8192;
 
 export function keyFor(p: Point) {
   return pointKey(p.latitude, p.longitude);

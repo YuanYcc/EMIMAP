@@ -145,7 +145,7 @@ export function SvgAtlas({
     const rect = e.currentTarget.getBoundingClientRect();
     const x = box.x + (box.w * (e.clientX - rect.left)) / rect.width,
       y = box.y + (box.h * (e.clientY - rect.top)) / rect.height;
-    if (x < 0 || x > 360 || y < 0 || y > 180) return;
+    if ((!box.wrap && (x < 0 || x > 360)) || y < 0 || y > 180) return;
     const point = cleanPoint(90 - y, x - 180);
     select(point, atPoint(areas, point.latitude, point.longitude)?.code);
   }
@@ -221,47 +221,54 @@ export function SvgAtlas({
           e.preventDefault();
         }}
       >
-        <image width="360" height="180" href="/atlas/world.svg" />
-        {grid && (
-          <g stroke="var(--geo-grid)" strokeWidth=".12" opacity=".55">
-            {Array.from({ length: 13 }, (_, i) => (
+        <g id="geo-atlas-world">
+          <image width="360" height="180" href="/atlas/world.svg" />
+          {grid && (
+            <g stroke="var(--geo-grid)" strokeWidth=".12" opacity=".55">
+              {Array.from({ length: 13 }, (_, i) => (
+                <path
+                  key={i}
+                  d={
+                    "M" +
+                    i * 30 +
+                    " 0V180" +
+                    (i < 7 ? " M0 " + i * 30 + "H360" : "")
+                  }
+                />
+              ))}
+            </g>
+          )}
+          {news &&
+            overlay.map((d, i) => (
               <path
                 key={i}
-                d={
-                  "M" +
-                  i * 30 +
-                  " 0V180" +
-                  (i < 7 ? " M0 " + i * 30 + "H360" : "")
-                }
+                d={d}
+                fillRule="evenodd"
+                fill="var(--accent-primary)"
+                fillOpacity=".32"
+                stroke="var(--accent-primary)"
+                strokeWidth="1.4"
+                vectorEffect="non-scaling-stroke"
               />
             ))}
-          </g>
+          {!news &&
+            traces.map((line, i) => (
+              <path
+                key={i}
+                data-route-trace=""
+                d={asSvg(line)}
+                fill="none"
+                stroke="var(--accent-primary)"
+                vectorEffect="non-scaling-stroke"
+                strokeWidth="2"
+                strokeDasharray="5 4"
+              />
+            ))}
+        </g>
+        {box.wrap && box.x < 0 && <use href="#geo-atlas-world" x="-360" />}
+        {box.wrap && box.x + box.w > 360 && (
+          <use href="#geo-atlas-world" x="360" />
         )}
-        {news &&
-          overlay.map((d, i) => (
-            <path
-              key={i}
-              d={d}
-              fillRule="evenodd"
-              fill="var(--accent-primary)"
-              fillOpacity=".32"
-              stroke="var(--accent-primary)"
-              strokeWidth="1.4"
-              vectorEffect="non-scaling-stroke"
-            />
-          ))}
-        {!news &&
-          traces.map((line, i) => (
-            <path
-              key={i}
-              d={asSvg(line)}
-              fill="none"
-              stroke="var(--accent-primary)"
-              vectorEffect="non-scaling-stroke"
-              strokeWidth="2"
-              strokeDasharray="5 4"
-            />
-          ))}
       </svg>
       {children}
     </div>

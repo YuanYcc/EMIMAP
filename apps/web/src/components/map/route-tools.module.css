@@ -1,0 +1,56 @@
+.recorder {
+  position: absolute;
+  z-index: 4;
+  inset: var(--geo-edge) auto auto var(--geo-edge);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 13px;
+  max-width: calc(100% - 80px);
+  padding: 6px 8px 6px 14px;
+  font-size: 13px;
+}
+.recorder > div {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.recorder span {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-secondary);
+}
+.recorder :global(.em-btn) {
+  flex-shrink: 0;
+}
+.recorder :global(.em-icon-btn) {
+  margin-left: auto;
+}
+.engaged :global(.map-search) {
+  display: none;
+}
+.engaged :global(.geo-map-ops) button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-primary);
+}
+@media (max-width: 380px) {
+  .recorder {
+    gap: 0;
+    padding: 5px 7px;
+  }
+  .recorder :global(.em-btn) {
+    padding: 6px 8px;
+  }
+  .recorder :global(.em-btn) svg {
+    display: none;
+  }
+}
+
+/* 连点时保留编号，把地名占据的精确选点区域还给地图。 */
+.engaged
+  :global(.atlas-labels)
+  :is(:global(.atlas-compare), :global(.atlas-selected)):not(:focus-visible)
+  span {
+  visibility: hidden;
+  pointer-events: none;
+}
