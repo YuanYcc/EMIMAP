@@ -51,7 +51,7 @@ EMIMAP 只在核对回执后对 `POST /api/admin/console` 返回 HTTP 201。实�
 | --- | --- |
 | [主线 44c09bd](https://github.com/YuanYcc/OrbitRun/commit/44c09bd) · `VERSION` 为 2.15.0 | 9 个工具。单窗口读数，使用独立的 Codex 配额接口核对重置时间。 |
 | [Preview 2 ae5b73c](https://github.com/YuanYcc/OrbitRun/commit/ae5b73c) · `preview/orbitrun-v1.4.2-preview.2` | 10 个工具。命名双窗口有独立采样时间和新鲜标记，主窗口重置点只匹配同名、同次采样。此提交的 `VERSION` 文件仍写 1.4.0，建议按提交核对。 |
-| 配套开发分支 `dev/emimap-workspace-upgrade` 的本地提交 `40548ce`，基于 44c09bd | 9 个工具。增加同账号的命名窗口、独立重置时间、摘要响应、请求标识回执和跨进程队列锁。 |
+| [配套开发分支](https://github.com/YuanYcc/OrbitRun/tree/dev/emimap-workspace-upgrade) 的提交 [40548ce](https://github.com/YuanYcc/OrbitRun/commit/40548cea85ed521e202822954071bca876e035c2)，基于 44c09bd | 9 个工具。增加同账号的命名窗口、独立重置时间、摘要响应、请求标识回执和跨进程队列锁。 |
 
 旧接口保留上游实际给出的百分比与决策，无法从摘要反推出原始样本或识别混合账号。尤其主线旧版对接近 1% 的低用量有量纲误判风险。配套分支按百分数读取样本，预估时排除其他账号、其他重置周期和无效样本。
 

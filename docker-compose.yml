@@ -13,11 +13,24 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate a local .env with deploy/init-env.sh}
       POSTGRES_DB: omnikit
       EMIMAP_DB_PASSWORD: ${EMIMAP_DB_PASSWORD:?Set EMIMAP_DB_PASSWORD}
+    # A restrictive host umask may make the bind mount unreadable to the
+    # postgres UID. Stage only the public SQL, without changing host modes.
+    command:
+      - sh
+      - -ec
+      - |
+        install -m 0444 /emimap-init.sql /docker-entrypoint-initdb.d/10-emimap.sql
+        exec /usr/local/bin/docker-entrypoint.sh postgres
     volumes:
       - omnikit_pgdata:/var/lib/postgresql/data
-      - ./deploy/postgres-init.sql:/docker-entrypoint-initdb.d/10-emimap.sql:ro
+      - ./deploy/postgres-init.sql:/emimap-init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U omnikit -d omnikit"]
+      # A partially initialized volume can accept connections without the app role.
+      test:
+        - CMD-SHELL
+        - >-
+          PGPASSWORD="$${EMIMAP_DB_PASSWORD}" psql -X -w -h 127.0.0.1
+          -U emimap_app -d omnikit -Atqc 'SELECT 1' | grep -qx 1
       interval: 5s
       timeout: 5s
       retries: 20
