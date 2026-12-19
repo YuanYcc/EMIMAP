@@ -1,4 +1,5 @@
 "use client";
+import { suggestedSite } from "@/lib/client/site-address";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Cloud, CloudOff, LoaderCircle, RefreshCw, Trophy } from "lucide-react";
 import { useAppUI } from "@/components/providers/app-providers";
@@ -72,7 +73,7 @@ export function RankingPanel({ cores, locked, test, block }: Props) {
           .then((result) => {
             if (!alive.current) return;
             setServer(result.url);
-            setAddress(result.url);
+            setAddress(suggestedSite(result.url));
             setReady(true);
             toggle(!!result.url);
           })
@@ -99,7 +100,7 @@ export function RankingPanel({ cores, locked, test, block }: Props) {
         command.current?.abort();
         refreshJob.current?.abort();
         refreshJob.current = null;
-        setAddress(saved.url);
+        setAddress(suggestedSite(saved.url));
         setServer(saved.url);
         setBoard(undefined);
         setUpdated("");
@@ -153,7 +154,7 @@ export function RankingPanel({ cores, locked, test, block }: Props) {
       explain(result.message);
       if (!result.ok) return;
       const saved = await window.emimapDesktop.connection();
-      setAddress(saved.url);
+      setAddress(suggestedSite(saved.url));
       if (server === saved.url) {
         void refresh();
         return;
@@ -245,8 +246,7 @@ export function RankingPanel({ cores, locked, test, block }: Props) {
             {server ? "当前服务器 · " + server : "仅使用本机榜单"}
           </strong>
           <p>
-            可选连接自己的 HTTPS
-            服务器查看实时榜单。连接会记在此电脑上，成绩需手动发布。
+            可更换 HTTPS 站点，验证后才连接。成绩需手动发布。
           </p>
           <form
             onSubmit={(e) => {

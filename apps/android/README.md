@@ -13,7 +13,7 @@ Android 8.0+（API 26），目标 API 36。原生部分采用 Java 和 Android �
 
 ## 在线工作台
 
-在应用中输入自己的 EMIMAP HTTPS 根地址，验证 `/api/health` 后可进入手机网页、地图或浏览器测试。服务端开启了额外 HTTP Basic 网关时无法直接通过验证。健康检查不证明站点归属，请自行核对域名。应用不预设服务器。
+在应用中输入自己的 EMIMAP HTTPS 根地址，验证 `/api/health` 后可进入手机网页、地图或浏览器测试。服务端开启了额外 HTTP Basic 网关时无法直接通过验证。健康检查不证明站点归属，请自行核对域名。新安装预填 https://agentmapqa.xyz，可编辑，点击验证后才连接。
 
 点击“读取在线榜单”直接读取所选站点的 `GET /api/bench/leaderboard`，不依赖网页组件，不提交原生记录。最多显示 20 条同版本 CPU-1 成绩，可手动刷新或取消，换站点会清空应用内的榜单显示。
 
@@ -46,7 +46,7 @@ unset EMIMAP_KEY_PASS
 APK 默认输出到根目录的 `out/`。该脚本会运行 JVM 测试，签名后校验签名、对齐、包名和权限。正式分发需使用项目方长期保管的签名并递增 manifest 中的 versionCode。交付只含开发版公钥摘要，没有私钥。
 
 ```bash
-adb install -r out/EMIMAP-0.5.0-dev.1-android.apk
+adb install -r out/EMIMAP-0.5.0-dev.2-android.apk
 adb shell am start -W -n org.emimap.android.preview/org.emimap.android.MainActivity
 ```
 

@@ -76,6 +76,19 @@ async function run(first) {
     assert.equal(client.admin, 200);
     console.log("本机服务已启动，工作区端口和预加载桥检查通过", client.version);
     if (first) {
+      await page.locator("#header-ai-trigger").click();
+      const site = page.getByLabel("站点根地址");
+      await expect(site).toHaveValue("https://agentmapqa.xyz");
+      await site.fill("https://map.example.org");
+      await page.locator("#ai-drawer-close").click();
+      await page.goto(origin + "/windows-bench");
+      await expect(page.getByLabel("榜单服务器地址")).toHaveValue(
+        "https://agentmapqa.xyz",
+      );
+      assert.deepEqual(await page.evaluate(() => window.emimapDesktop.connection()), {
+        url: "", news: false, online: false,
+      });
+      console.log("两个连接入口均有默认地址，编辑未确认不会连接");
       await page.goto(origin + "/hub");
       await page.locator(ready).waitFor();
       const favorite = page.locator(

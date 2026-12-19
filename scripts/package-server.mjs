@@ -66,6 +66,7 @@ try {
   for (const name of [
     "deploy/README.md",
     "deploy/verify.mjs",
+    "deploy/agentmapqa.md",
     "deploy/backup.sh",
     "deploy/init-env.sh",
     "deploy/restore-copy.sh",
@@ -103,6 +104,8 @@ try {
       "    node runtime/start.cjs",
       "",
       "打开 http://127.0.0.1:3000 。第一次访问将初始化本机数据库。按 Ctrl+C 结束。管理员和服务器 AI 默认关闭。",
+      "",
+      "升级 agentmapqa.xyz 请先阅读 [Muse 交接单](deploy/agentmapqa.md)。",
       "",
       "容器部署请阅读 [部署、备份与回退](deploy/README.md)，使用附带的 compose.runtime.yml 覆盖层。不要用 Web 文件服务器直接公开解压目录。",
       "",

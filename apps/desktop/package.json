@@ -1,7 +1,7 @@
 {
   "name": "@omnikit/desktop",
   "productName": "EMIMAP",
-  "version": "0.5.0-dev.1",
+  "version": "0.5.0-dev.2",
   "private": true,
   "description": "EMIMAP Windows 桌面工作台",
   "license": "MIT",

@@ -13,6 +13,7 @@ if (
 )
   throw new Error("请提供站点 HTTPS 根地址或本机回环 HTTP 地址");
 const verify = process.argv.includes("--downloads");
+const matchRelease = process.argv.includes("--match-package");
 async function request(path, status = 200, headers = {}) {
   const res = await fetch(new URL(path, home), {
     cache: "no-store",
@@ -66,10 +67,27 @@ assert.equal(
   "89504e470d0a1a0a",
 );
 console.log("站点、工作区、管理权限、地图、榜单、截图、许可和下载页通过");
-if (verify) {
+if (verify || matchRelease) {
   const manifest = await (await request("/downloads/clients.json")).json();
   const jimi = await (await request("/jimi-master")).text();
   manifest.jimi = await (await request("/downloads/jimi-release.json")).json();
+  if (matchRelease) {
+    const { readFile } = await import("node:fs/promises");
+    const local = async (name) =>
+      JSON.parse(await readFile(
+        new URL("../runtime/public/downloads/" + name, import.meta.url), "utf8",
+      ));
+    const expected = await local("clients.json");
+    expected.jimi = await local("jimi-release.json");
+    for (const os of ["windows", "android", "jimi"]) {
+      assert.deepEqual(manifest[os], expected[os], os + " 线上清单与安装包不一致");
+    }
+    for (const route of ["/map", "/library", "/wanjiqi"]) {
+      const html = await (await request(route)).text();
+      assert.match(html, /EMIMAP/);
+    }
+    console.log("地图、资料库、设备页和三个客户端下载清单与当前包核对通过");
+  }
   for (const os of ["windows", "android", "jimi"]) {
     const item = manifest[os];
     const view = os === "jimi" ? jimi : page;
@@ -85,6 +103,7 @@ if (verify) {
       Buffer.from(await part.arrayBuffer()).toString("hex"),
       "504b0304",
     );
+    if (!verify) continue;
     const file = await request(path);
     const hash = createHash("sha256");
     let size = 0;

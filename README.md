@@ -1,10 +1,12 @@
 # EMIMAP · OmniKit AI
 
-**0.5.0-dev.1 开发预览版**　[使用手册](docs/user-guide.md) · [部署与回退](deploy/README.md) · [工程与验证报告](docs/engineering-0.5.md) · [MIT 许可](LICENSE)
+**0.5.0-dev.2 开发预览版**　[使用手册](docs/user-guide.md) · [部署与回退](deploy/README.md) · [工程与验证报告](docs/engineering-0.5.md) · [MIT 许可](LICENSE)
 
 EMIMAP 是一个跨平台工作台。用全球地图和公开材料研究一个问题，把地点、路线、报道和资源收进同一项目，在设备间交接文件或对比本机测试。常用功能直接在浏览器里运行，Windows 和 Android 原生工具补充系统读数。
 
 ![EMIMAP 工作台在桌面浏览器中的实际运行画面](docs/images/workspace.png)
+
+Windows 与 Android 新安装时会预填 https://agentmapqa.xyz 。可修改，验证前不连接该站点。自托管请参阅[站点升级指南](deploy/agentmapqa.md)。
 
 ## 先试三条工作流程
 
@@ -16,7 +18,7 @@ EMIMAP 是一个跨平台工作台。用全球地图和公开材料研究一个�
 
 ### 已有服务器压缩包
 
-完整解压 **EMIMAP-0.5.0-dev.1-server.tar.gz**，使用 Node.js 24，在带有 `runtime` 和 `deploy` 的目录运行。
+完整解压 **EMIMAP-0.5.0-dev.2-server.tar.gz**，使用 Node.js 24，在带有 `runtime` 和 `deploy` 的目录运行。
 
 ```sh
 node runtime/start.cjs
@@ -57,7 +59,7 @@ node out/runtime/start.cjs
 
 Windows 包尚未签名。Android 使用开发签名。安装前请从可信地址核对 SHA-256 与证书摘要。请勿把预览签名用作长期发行身份。若已安装签名不同的预览包，请先从原应用导出需要保留的历史。卸载会清除应用私有数据。
 
-源码保留三个应用的全部实现和独立基米大师小包。Windows 完整包、APK 及其 `clients.json` 是构建产物。按客户端说明先构建、登记 Android，再构建 Windows，最后在已完成 standalone 构建的根目录运行 `pnpm package:server`。脚本逐一验证版本、大小和摘要，在 `out/EMIMAP-0.5.0-dev.1-server` 生成服务器目录。不会覆盖已有输出。缺失或无法验证的客户端在下载中心没有可用下载按钮。
+源码保留三个应用的全部实现和独立基米大师小包。Windows 完整包、APK 及其 `clients.json` 是构建产物。按客户端说明先构建、登记 Android，再构建 Windows，最后在已完成 standalone 构建的根目录运行 `pnpm package:server`。脚本逐一验证版本、大小和摘要，在 `out/EMIMAP-0.5.0-dev.2-server` 生成服务器目录。不会覆盖已有输出。缺失或无法验证的客户端在下载中心没有可用下载按钮。
 
 ## 功能与边界
 

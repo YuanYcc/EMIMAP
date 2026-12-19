@@ -42,10 +42,10 @@ PostgreSQL 容器先把只读挂载的初始化 SQL 复制到容器内部，再�
 
 每个新终端重复设置相同的 `COMPOSE_PROJECT_NAME` 和 `COMPOSE_FILE`。正常时返回 HTTP 200 与 healthy。数据库或缓存不可用时返回 503 与 degraded。网页进程以非 root 用户运行，根文件系统只读。数据库与 Redis 在独立内部网络，PostgreSQL 应用角色为 `emimap_app`，超级用户只用于初始化与建恢复库。未设置 Redis 时用进程内缓存，已配置但宕机时会保护限额和权限，并报告故障。
 
-若构建网络有专用 CA，源码构建可用 `docker build --secret id=registry_ca,src=/受信路径/ca.crt -t emimap-web:0.5.0-dev.1 .`，不会将 CA 写入发布包。禁止关闭 TLS 校验。预编译包还可用下列路径直接构建，再通过 `docker compose up -d --no-build` 运行。
+若构建网络有专用 CA，源码构建可用 `docker build --secret id=registry_ca,src=/受信路径/ca.crt -t emimap-web:0.5.0-dev.2 .`，不会将 CA 写入发布包。禁止关闭 TLS 校验。预编译包还可用下列路径直接构建，再通过 `docker compose up -d --no-build` 运行。
 
 ```sh
-docker build -f deploy/Dockerfile.runtime -t emimap-web:0.5.0-dev.1 ./runtime
+docker build -f deploy/Dockerfile.runtime -t emimap-web:0.5.0-dev.2 ./runtime
 ```
 
 ## 3　域名、TLS 与私测

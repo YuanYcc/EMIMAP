@@ -7,6 +7,11 @@ final class Sites {
 
   private Sites() {}
 
+  // A suggested address is never a verified connection.
+  static String suggestedAddress(String saved) {
+    return saved.isEmpty() ? "https://agentmapqa.xyz" : saved;
+  }
+
   // The Next.js 16 bundle targets Chromium 111 or newer. Unknown vendor
   // version schemes are not evidence that a provider is out of date.
   static int olderEngine(String version) {

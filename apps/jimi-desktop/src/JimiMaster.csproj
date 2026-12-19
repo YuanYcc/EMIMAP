@@ -9,7 +9,7 @@
     <AssemblyName>JimiMaster</AssemblyName>
     <ApplicationIcon>../../desktop/emimap.ico</ApplicationIcon>
     <EnableUnsafeBinaryFormatterSerialization>false</EnableUnsafeBinaryFormatterSerialization>
-    <Version>0.5.0-dev.1</Version>
+    <Version>0.5.0-dev.2</Version>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <Product>EMIMAP · 基米大师</Product>
     <Company>EMIMAP Contributors</Company>

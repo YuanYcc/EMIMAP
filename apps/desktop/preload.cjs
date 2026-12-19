@@ -3,7 +3,7 @@ if (process.isMainFrame) {
   contextBridge.exposeInMainWorld(
     "emimapDesktop",
     Object.freeze({
-      version: "0.5.0-dev.1",
+      version: "0.5.0-dev.2",
       openJimi: () => ipcRenderer.invoke("jimi:open"),
       readHardware: () => ipcRenderer.invoke("jimi:read"),
       connection: () => ipcRenderer.invoke("site:read"),

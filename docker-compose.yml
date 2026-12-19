@@ -63,7 +63,7 @@ services:
     logging: *bounded-logs
 
   web:
-    image: ${EMIMAP_IMAGE:-emimap-web:0.5.0-dev.1}
+    image: ${EMIMAP_IMAGE:-emimap-web:0.5.0-dev.2}
     build:
       context: .
       dockerfile: Dockerfile

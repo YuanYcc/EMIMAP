@@ -104,10 +104,10 @@ final class SitePanel {
     EditText input = ui.input(
       card,
       "https://你的站点",
-      saved,
+      Sites.suggestedAddress(saved),
       InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI
     );
-    TextView help = ui.note(card, "仅支持 HTTPS 根地址。验证会检查站点健康状态，成功后保存地址。", 9);
+    TextView help = ui.note(card, "可改用自己的 HTTPS 站点。点击验证后才连接，成功后保存地址。", 9);
     TextView save = ui.place(card, ui.action("验证并保存", true, () -> {}), 14);
     save.setOnClickListener(v -> {
       if (waiting) {
@@ -346,7 +346,7 @@ final class SitePanel {
         try {
           String license = PersonalModel.read(ui.getAssets().open("LICENSE.txt"), 32768);
           new AlertDialog.Builder(ui)
-            .setTitle("EMIMAP · 0.5.0-dev.1")
+            .setTitle("EMIMAP · 0.5.0-dev.2")
             .setMessage(license)
             .setPositiveButton("关闭", null)
             .show();
