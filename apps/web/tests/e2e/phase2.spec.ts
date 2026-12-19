@@ -27,16 +27,35 @@ test.describe("第二阶段：全球地图与 AI 空间分析 + AI 自主资源�
     await page.locator("#geo-save-place-btn").click();
     await expect(page.locator("#geo-saved-list")).toContainText("东京");
 
-    await page.reload();
+    // Saved places arrive in server HTML. Prevent edits which hydration
+    // would overwrite with the initial prompt, especially on mobile WebKit.
+    let resume!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    await page.route(/\/_next\/static\/.*\.js(?:\?.*)?$/, async (route) => {
+      await gate;
+      await route.continue().catch(() => {});
+    });
+    try {
+      await page.reload({ waitUntil: "commit" });
+      await expect(page.locator("#geo-save-note-input")).toBeDisabled();
+      await expect(page.locator("#geo-save-place-btn")).toBeDisabled();
+      await expect(page.locator("#geo-ai-question-input")).toBeDisabled();
+      await expect(page.locator("#geo-ai-ask-btn")).toBeDisabled();
+    } finally {
+      resume();
+    }
     await expect(page.locator("#geo-saved-list")).toContainText("东京");
 
     // 3. 发起三源隔离 AI 地理问答，验证三个不同可信度区块同时清晰呈现
-    await page
-      .locator("#geo-ai-question-input")
-      .fill("分析该区域的海缆通信与主机游戏研发产业区位特征");
+    const question = "分析该区域的海缆通信与主机游戏研发产业区位特征";
+    await page.locator("#geo-ai-question-input").fill(question);
     const analysis = page.waitForResponse(r => r.url().endsWith("/api/geo/analyze") && r.request().method() === "POST");
     await page.locator("#geo-ai-ask-btn").click();
-    expect((await analysis).ok()).toBe(true);
+    const answer = await analysis;
+    expect(answer.ok()).toBe(true);
+    expect(answer.request().postDataJSON().question).toBe(question);
 
     await expect(page.locator("#geo-result-measured")).toBeVisible();
     await expect(page.locator("#geo-result-verified")).toBeVisible();
