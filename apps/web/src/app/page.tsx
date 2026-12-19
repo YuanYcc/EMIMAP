@@ -46,7 +46,7 @@ const emphasis: Record<string, string> = {
   "windows-bench": "查看本机配置与性能表现",
   andmore: "查看设备参数、性能及历史记录",
   "jimi-master": "Windows 原生检测与诊断",
-  wanjiqi: "设备连接与 USB 排障",
+  wanjiqi: "文件直传、设备连接与 USB 排障",
   discover: "查找软件、开源项目与文档",
 };
 
@@ -115,7 +115,7 @@ export default async function HomePage() {
         </Link>
       </section>
       <ContinueWork />
-      <Suspense fallback={<Directory loading />}>
+      <Suspense fallback={<PendingDirectory />}>
         <HomeSites />
       </Suspense>
       <section aria-labelledby="home-tools">
@@ -167,14 +167,33 @@ async function HomeSites() {
     return <Directory />;
   }
 }
+// The streamed response can contain both fragments until React reveals the
+// final one. Keep all bookmark targets and IDs out of the pending fragment.
+// Otherwise a click on a default site can race a different favorite replacing it.
+function PendingDirectory() {
+  return (
+    <section aria-label="正在读取常用网站" aria-busy="true">
+      <div className="em-section-title">
+        <h2>常用网站</h2>
+        <Link className="em-link" href="/hub">
+          网址导引 <ArrowRight size={15} />
+        </Link>
+      </div>
+      <ul className="home-links-pending" aria-hidden="true">
+        {Array.from({ length: 10 }, (_, i) => (
+          <li key={i} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Directory({
   favorites = [],
   count,
-  loading = false,
 }: {
   favorites?: Shortcut[];
   count?: number;
-  loading?: boolean;
 }) {
   const defaults = BUILTIN_SITE_SEEDS.slice(0, 10).sort(
     (a, b) =>
@@ -198,7 +217,7 @@ function Directory({
   }
   const sites = [...byURL.values()].slice(0, 10);
   return (
-    <section aria-labelledby="home-common-sites" aria-busy={loading}>
+    <section aria-labelledby="home-common-sites">
       <div className="em-section-title">
         <h2 id="home-common-sites">
           常用网站

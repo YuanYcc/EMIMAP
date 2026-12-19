@@ -47,7 +47,14 @@ test("收藏反映到首页和全局搜索，独立工作区只能看到自身�
   await page.keyboard.press("Escape");
   const other = await browser.newPage({ baseURL });
   try {
-    await other.goto("/");
+    // Inspect the original stream too. Suspense can leave both the fallback
+    // and the resolved fragment in the DOM before the reveal script runs.
+    const response = await other.goto("/");
+    const markup = await response!.text();
+    expect(markup.match(/\sid="home-common-sites"/g)).toHaveLength(1);
+    expect(markup.match(/\sid="hero-open-hub"/g)).toHaveLength(1);
+    expect(markup.match(/\sdata-home-site="/g)).toHaveLength(10);
+    await expect(other.locator("#hero-open-hub")).toBeVisible();
     await expect(other.locator("#hero-open-hub")).toContainText("24");
     await expect(other.locator("[data-home-site][data-starred]")).toHaveCount(
       0,
