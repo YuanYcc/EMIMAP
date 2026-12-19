@@ -11,6 +11,7 @@ import {
 import {
   ArrowRight,
   CalendarDays,
+  CalendarPlus,
   LibraryBig,
   CheckCircle2,
   Circle,
@@ -35,6 +36,7 @@ import {
   type Task,
 } from "@/lib/console/model";
 import { downloadText, dateUTC } from "@/lib/client/api";
+import { calendarText } from "@/lib/client/calendar";
 
 const columns = Object.keys(taskStates) as Array<Task["status"]>;
 const icons = { todo: Circle, active: CircleDot, done: CheckCircle2 };
@@ -85,6 +87,8 @@ export function TaskBoard({
   const [ready, setReady] = useState(false);
   const [imported, setImported] = useState<Task[]>();
   const [summary, setSummary] = useState("");
+  const [calendar, setCalendar] = useState<{ title: string; day: string }[]>();
+  const [calendarError, setCalendarError] = useState("");
   const [copyHint, setCopyHint] = useState("复制");
   const editing = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -238,6 +242,11 @@ export function TaskBoard({
     (r) => r.status !== "done" && r.due && r.due <= today,
   );
   const shown = dueOnly ? due : matching;
+  const upcoming = shown.flatMap((row) =>
+    row.due && row.status !== "done"
+      ? [{ title: row.title, day: row.due }]
+      : [],
+  );
   const done = shown.filter((r) => r.status === "done").length;
   const locked = !ready || corrupt;
   async function loadFile(file?: File) {
@@ -352,6 +361,19 @@ export function TaskBoard({
           >
             <CalendarDays size={14} />
             {dueOnly ? "全部日期" : "到期 " + due.length}
+          </button>
+        )}
+        {upcoming.length > 0 && (
+          <button
+            className="em-link"
+            disabled={locked}
+            onClick={() => {
+              setCalendarError("");
+              setCalendar(upcoming.sort((a, b) => a.day.localeCompare(b.day)));
+            }}
+          >
+            <CalendarPlus size={14} />
+            导出日历
           </button>
         )}
         <span>仅存此设备</span>
@@ -553,6 +575,68 @@ export function TaskBoard({
               }}
             >
               合并
+            </button>
+          </div>
+        </Dialog>
+      )}
+      {calendar && (
+        <Dialog
+          id="task-calendar"
+          titleId="task-calendar-name"
+          className="em-form-dialog"
+          onClose={() => setCalendar(undefined)}
+        >
+          <h2 id="task-calendar-name">导出 {calendar.length} 项截止日</h2>
+          <p className="em-note">
+            当前筛选中的未完成任务，仅包含标题和截止日期。导入日历后显示为全天事件，不占用忙闲时间。
+          </p>
+          <ul
+            className="task-calendar-list"
+            aria-label="将导出的任务"
+            tabIndex={0}
+          >
+            {calendar.map(({ title, day }, i) => (
+              <li key={i}>
+                <time dateTime={day}>{day}</time>
+                <span>{title}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="em-note">
+            文件按上方预览生成，不连接日历账户。重复导入可能产生重复事件。
+          </p>
+          {calendarError && (
+            <p role="alert" className="em-alert">
+              {calendarError}
+            </p>
+          )}
+          <div className="em-actions">
+            <button
+              className="em-btn"
+              data-initial-focus
+              onClick={() => setCalendar(undefined)}
+            >
+              关闭
+            </button>
+            <button
+              className="em-btn em-primary"
+              onClick={() => {
+                try {
+                  downloadText(
+                    "EMIMAP-tasks.ics",
+                    calendarText(calendar),
+                    "text/calendar",
+                  );
+                  setCalendarError("");
+                } catch {
+                  setCalendarError(
+                    "无法生成日历文件，请检查标题、日期和下载权限。",
+                  );
+                }
+              }}
+            >
+              <Download />
+              下载 ICS
             </button>
           </div>
         </Dialog>

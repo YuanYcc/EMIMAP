@@ -163,7 +163,8 @@ public final class CoreTests {
     for (String raw : new String[] { null, target + "/", target + "?x=1", target + "#a", "emimap-export://save/1", "https://save/" + id }) {
       check(WebDocument.request(raw) == null);
     }
-    for (String ext : new String[] { "md", "json", "geojson", "html", "txt" }) {
+    check("text/calendar".equals(WebDocument.mime("EMIMAP-tasks.ics")));
+    for (String ext : new String[] { "md", "json", "geojson", "html", "txt", "ics" }) {
       check(WebDocument.mime("EMIMAP-data-1." + ext) != null);
     }
     for (String name : new String[] { "", "file.json", "EMIMAP-../pass.txt", "EMIMAP-x.cmd", "EMIMAP-.txt", "EMIMAP-\u202efile.txt", "EMIMAP-a.json\n" }) {

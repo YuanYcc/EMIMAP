@@ -13,6 +13,7 @@
 ## 地理数据
 
 - 制图基础数据 Made with [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/)（公有领域）。国家与地区、湖泊和地名经裁剪、投影和简化。版本及上游文件 SHA-256 见 `apps/web/public/atlas/manifest.json`。仅供参考，边界显示不代表法律意见。
+- 离线时区推断使用 [PhotoStructure/tz-lookup](https://github.com/photostructure/tz-lookup) 11.8.0（[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)）。时区边界来自 [timezone-boundary-builder](https://github.com/evansiroky/timezone-boundary-builder)，含 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) 的数据（[ODbL](https://opendatacommons.org/licenses/odbl/)）。压缩边界只用于推断时区名，实际换算依赖用户设备的时区规则。
 - 街道底图与在线地名查询 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，数据按 [ODbL](https://opendatacommons.org/licenses/odbl/) 开放。运营者需遵守 [瓦片](https://operations.osmfoundation.org/policies/tiles/)及 [Nominatim](https://operations.osmfoundation.org/policies/nominatim/) 使用政策，保留界面署名，避免批量抓取，流量较大时请更换服务或自托管。
 
 ## 联网内容

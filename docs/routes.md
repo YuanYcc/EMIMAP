@@ -18,6 +18,15 @@
 | 顺序行程 | 按列表顺序连接相邻点 | 各段大圆距离之和 |
 | 闭合行程 | 顺序行程加上末点返回起点 | 含返程的总距离。两个点时为往返距离，地图只画一条重合线 |
 
+## 跨时区排期
+
+在测距列表保留一至十二个地点，点「跨时区排期」。例如选取纽约和伦敦，将纽约设为基准，输入 2026 年 11 月 2 日 09:00，可看到伦敦同日 14:00。切换基准只改变输入框的时区，同一个时刻在各地的时间保持一致。
+
+- 地点旁会显示由坐标离线推算的时区名，海域、边界、极地站点尤其需要核对。用每行的「校正时区」切换当地规则，必要时恢复推算。自定义时区只在本次弹窗中使用。时区边界与许可见[数据来源](../THIRD_PARTY_NOTICES.md)。
+- 夏令时按浏览器或系统提供的时区数据换算。手填不存在的本地时间时需要换一个时间，时钟回拨导致同一时间出现两次时需要选择明确的 UTC 时刻。实际经过时长可能与当地钟面相减的结果不同。
+- 工作时段按各地的本地日期、星期和完整持续时间判断，默认周一至周五 09:00 至 18:00。由选定时刻向后检查七天，每 15 分钟尝试一次。按符合的地点数选择最多三个时段，连续候选合并显示。无共同时间时会说明最多能覆盖几个地点。跨越时钟跳变或午夜的区间不纳入该地的推荐，不查询实际节假日、会议室或个人日历。
+- 「存为笔记」可以把各地换算结果保存到本机资料库。「导出日历 ICS」生成一个使用 UTC 的定时事件，含标题和时间。任务看板中的「导出日历」会先预览筛选结果中未完成的截止日，再导出全天事件。两者都不会发邀请或同步日历，重复导入可能产生重复事件。
+
 ## 试一次跨 180° 经线的行程
 
 在「导入」中展开「或粘贴 GeoJSON 文本」，粘贴下面的内容并点「预览文本」。也可以把内容保存为 UTF-8 编码的 `.geojson` 文件后选取。与手填表单的顺序不同，**GeoJSON 经度在前，纬度在后**。
@@ -65,5 +74,6 @@ EMIMAP_ROUTE_STRESS=1 pnpm --filter @omnikit/web exec vitest run tests/unit/rout
 另行启动本地测试服务后运行浏览器回归。默认地址为 `http://localhost:3000`，可用 `PLAYWRIGHT_BASE_URL` 指定测试地址。
 
 ```sh
-pnpm --filter @omnikit/web exec playwright test tests/e2e/route.spec.ts tests/e2e/map-annotations.spec.ts
+pnpm --filter @omnikit/web exec vitest run tests/unit/meeting.test.ts
+pnpm --filter @omnikit/web exec playwright test tests/e2e/route.spec.ts tests/e2e/map-annotations.spec.ts tests/e2e/meeting.spec.ts
 ```

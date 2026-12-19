@@ -1,9 +1,11 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
   Bookmark,
+  Clock3,
   FileDown,
   FileUp,
   MoveUp,
@@ -36,6 +38,10 @@ import {
 import type { RoutePlan } from "@/lib/geo/route-io";
 import { EditStation, ImportRoute } from "./route-dialogs";
 import styles from "./route-planner.module.css";
+
+const MeetingPlanner = dynamic(() => import("./meeting-planner"), {
+  ssr: false,
+});
 
 const RouteMatrix = memo(function RouteMatrix({
   points,
@@ -108,6 +114,7 @@ export function RoutePlanner({
 }: PlannerProps) {
   const [editor, setEditor] = useState<number | null>(null);
   const [importing, setImporting] = useState(false);
+  const [schedule, setSchedule] = useState<ComparePlace[] | null>(null);
   const [error, setError] = useState("");
   const [past, setPast] = useState<RoutePlan[]>([]);
   const stations = useRef<HTMLOListElement>(null);
@@ -383,6 +390,16 @@ export function RoutePlanner({
           {error}
         </p>
       )}
+      {points.length > 0 && (
+        <button
+          className="em-btn em-small"
+          id="geo-schedule"
+          onClick={() => setSchedule(points)}
+        >
+          <Clock3 />
+          跨时区排期
+        </button>
+      )}
       <div className={styles.share}>
         {onSave && (
           <button
@@ -422,6 +439,9 @@ export function RoutePlanner({
           </div>
           <RouteMatrix points={points} unit={unit} />
         </>
+      )}
+      {schedule && (
+        <MeetingPlanner points={schedule} onClose={() => setSchedule(null)} />
       )}
       {editor !== null && (
         <EditStation

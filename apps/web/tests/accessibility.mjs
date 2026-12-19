@@ -111,15 +111,13 @@ async function inspect(width, theme) {
         await page.getByRole("button", { name: "保存资料" }).click();
         await page.locator(".library-toast").waitFor();
       } else if (path === "/hub") {
-        await page
-          .locator(".hub input[type=file]")
-          .setInputFiles({
-            name: "bookmarks.html",
-            mimeType: "text/html",
-            buffer: Buffer.from(
-              '<DL><a href="https://example.org/">文档</a></DL>',
-            ),
-          });
+        await page.locator(".hub input[type=file]").setInputFiles({
+          name: "bookmarks.html",
+          mimeType: "text/html",
+          buffer: Buffer.from(
+            '<DL><a href="https://example.org/">文档</a></DL>',
+          ),
+        });
         await page.locator("#hub-confirm").waitFor();
         await audit("书签预览");
       } else if (path === "/map") {
@@ -127,10 +125,28 @@ async function inspect(width, theme) {
         await page.locator("#geo-add-compare-btn").click();
         await page.getByRole("button", { name: "闭合行程" }).click();
         await audit("行程与测距");
+        await page.locator("#geo-schedule").click();
+        await page.locator("#geo-meeting").waitFor();
+        await page
+          .getByRole("button", { name: /^校正时区 / })
+          .first()
+          .click();
+        await audit("跨时区排期");
       } else if (path === "/console") {
         await page.locator("#new-task").click();
         await page.locator("#task-box").waitFor();
         await audit("任务编辑");
+        await page
+          .locator("#task-box")
+          .getByLabel("项目", { exact: true })
+          .fill("EMIMAP");
+        await page.getByLabel("任务名称").fill("检查移动端");
+        await page.getByLabel("截止日期（可选）").fill("2027-01-01");
+        await page.getByRole("button", { name: "保存任务" }).click();
+        await page
+          .getByRole("button", { name: "导出日历", exact: true })
+          .click();
+        await audit("日历预览");
       } else if (path === "/windows-bench") {
         await page.locator(".bench-repeat summary").click();
         await page.getByRole("button", { name: "开始复测" }).click();

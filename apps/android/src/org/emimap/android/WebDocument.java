@@ -12,7 +12,7 @@ final class WebDocument {
   static final int LIMIT = 8 * 1024 * 1024;
   private static final String PREFIX = "emimap-export://save/";
   private static final Pattern TOKEN = Pattern.compile("[0-9a-f]{32}");
-  private static final Pattern FILE = Pattern.compile("EMIMAP-[A-Za-z0-9_-]{1,96}\\.(json|geojson|txt|md|html)");
+  private static final Pattern FILE = Pattern.compile("EMIMAP-[A-Za-z0-9_-]{1,96}\\.(json|geojson|txt|md|html|ics)");
   final String name;
   final String type;
   private final int length;
@@ -32,6 +32,7 @@ final class WebDocument {
     if (name.endsWith(".json")) return "application/json";
     if (name.endsWith(".md")) return "text/markdown";
     if (name.endsWith(".html")) return "text/html";
+    if (name.endsWith(".ics")) return "text/calendar";
     return "text/plain";
   }
 

@@ -125,8 +125,27 @@
 }
 .board-progress {
   font-size: 12px;
-  gap: 13px;
+  flex-wrap: wrap;
+  gap: 8px 13px;
   color: var(--fg-muted);
+}
+.task-calendar-list {
+  margin-block: 12px;
+  max-height: 36dvh;
+  overflow: auto;
+  font-size: 14px;
+}
+.task-calendar-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  border-block-end: 1px solid var(--border-subtle);
+  padding-block: 9px;
+  overflow-wrap: anywhere;
+}
+.task-calendar-list time {
+  color: var(--fg-secondary);
+  font: 13px/1.7 var(--mono);
 }
 .ops progress {
   appearance: none;
@@ -145,7 +164,8 @@
   background: var(--accent-primary);
 }
 .board-progress progress {
-  flex: 1;
+  flex: 1 1 60px;
+  min-width: 60px;
 }
 .task-columns {
   display: grid;
