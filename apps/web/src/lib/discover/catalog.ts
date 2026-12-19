@@ -1,4 +1,5 @@
 import type { ConcreteDiscoverCategory } from "@omnikit/shared";
+import { ADDITIONAL_RESOURCES } from "./extensions";
 
 export interface CuratedResourceSeed {
   id: string;
@@ -567,4 +568,5 @@ export const CURATED_AUTHORITATIVE_RESOURCES: CuratedResourceSeed[] = [
     keywords: ["anthropic", "claude", "mcp", "model context protocol", "agent协议"],
     tags: ["Anthropic官方", "MCP协议", "Agent安全"],
   },
+  ...ADDITIONAL_RESOURCES,
 ];

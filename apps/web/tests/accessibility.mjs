@@ -132,6 +132,16 @@ async function inspect(width, theme) {
           .first()
           .click();
         await audit("跨时区排期");
+      } else if (path === "/discover") {
+        await page.getByRole("button", { name: "仅查本机目录" }).click();
+        await page.locator("#discover-query-input").fill("地图引擎");
+        await page.locator("#discover-submit-btn").click();
+        await page.getByRole("button", { name: /加入对比 Leaflet/ }).click();
+        await page.getByRole("button", { name: /加入对比 OpenLayers/ }).click();
+        await audit("本机目录");
+        await page.getByRole("button", { name: "查看对比" }).click();
+        await page.locator("#discover-compare").waitFor();
+        await audit("资源对比");
       } else if (path === "/console") {
         await page.locator("#new-task").click();
         await page.locator("#task-box").waitFor();
