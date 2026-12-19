@@ -313,10 +313,10 @@ export function HubWorkspace({
     }
   }
   async function refresh(saved: string) {
-    message(saved);
-    clearFilters();
     try {
       setSites((await requestData<HubListResponse>("/api/hub/sites")).items);
+      clearFilters();
+      message(saved);
     } catch {
       setError("备份已导入，暂未取得新列表。请稍后刷新。");
     }

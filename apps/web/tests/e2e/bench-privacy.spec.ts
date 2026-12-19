@@ -65,16 +65,27 @@ test("取消测试不产生数据，挑战过期或被他人使用会拒绝发�
   page,
   browser,
 }) => {
+  // 保证停止动作发生在首轮完成前，慢速触屏上也不依赖固定的点击时间。
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   await page.route("**/bench/worker.mjs", async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 700));
+    await gate;
     await route.continue().catch(() => {});
   });
-  await page.goto("/windows-bench");
-  await page.getByRole("button", { name: "开始全部测试" }).click();
-  await page.getByRole("button", { name: "停止测试" }).click();
-  await expect(page.getByText(/测试已停止/)).toBeVisible();
-  await expect(page.locator(".bench-history label")).toHaveCount(0);
-  await page.unroute("**/bench/worker.mjs");
+  try {
+    await page.goto("/windows-bench");
+    const loading = page.waitForRequest("**/bench/worker.mjs");
+    await page.getByRole("button", { name: "开始全部测试" }).click();
+    await loading;
+    await page.getByRole("button", { name: "停止测试" }).click();
+    await expect(page.getByText(/测试已停止/)).toBeVisible();
+    await expect(page.locator(".bench-history label")).toHaveCount(0);
+  } finally {
+    release();
+    await page.unroute("**/bench/worker.mjs");
+  }
   const issued = await page.request.post("/api/bench/challenge");
   const row = {
     id: (await issued.json()).id,

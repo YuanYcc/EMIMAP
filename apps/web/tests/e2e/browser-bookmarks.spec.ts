@@ -50,6 +50,7 @@ test("浏览器书签只在本机解析，取消不上传，导入和导出都�
   await dialog.getByRole("button", { name: "只选匹配的 1 项" }).click();
   await dialog.getByLabel("同时收藏所选书签").check();
   await confirm.click();
+  await expect(dialog).toHaveCount(0);
   await expect(page.locator("#hub-banner-notice")).toContainText(
     "恢复 1 个收藏",
   );
