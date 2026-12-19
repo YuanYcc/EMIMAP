@@ -175,9 +175,17 @@ export function AppProviders({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if (
+        !e.isComposing &&
+        !e.repeat &&
+        (e.metaKey || e.ctrlKey) &&
+        e.key.toLowerCase() === "k"
+      ) {
         e.preventDefault();
-        if (!aiDrawerOpen && !document.querySelector("dialog[open]"))
+        if (
+          !aiDrawerOpen &&
+          !document.querySelector("dialog[open]:not(#command-palette-modal)")
+        )
           setCommandOpen((prev) => !prev);
       }
     };

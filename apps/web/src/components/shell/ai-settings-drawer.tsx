@@ -1,7 +1,7 @@
 "use client";
 
 import { DesktopConnection } from "./desktop-connection";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   X,
   LoaderCircle,
@@ -69,7 +69,7 @@ export function AISettingsDrawer() {
   const wasOpenRef = useRef(false);
 
   // 管理抽屉打开时的自动聚焦、键盘 Tab 循环陷阱、Esc 关闭，以及关闭后焦点回退原触发按钮
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!aiDrawerOpen) {
       if (wasOpenRef.current) {
         wasOpenRef.current = false;
@@ -86,6 +86,7 @@ export function AISettingsDrawer() {
     closeBtnRef.current?.focus();
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();

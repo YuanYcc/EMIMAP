@@ -52,3 +52,10 @@ export function newTask(
     updatedAt: new Date().toISOString(),
   };
 }
+
+// 旧版导入任务可能使用 UUID 或其他不透明编号。仅把本机生成的固定长度编号放在地址片段中。
+export function taskLink(task: Task) {
+  return /^[a-f0-9]{32}$/.test(task.id)
+    ? "/console#task=" + task.id
+    : "/console";
+}

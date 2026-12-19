@@ -1,5 +1,6 @@
 "use client";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import {
@@ -13,9 +14,14 @@ import {
 } from "lucide-react";
 import { visibleModules } from "@omnikit/shared";
 import { CollapsibleSidebar } from "./collapsible-sidebar";
-import { CommandPalette } from "./command-palette";
-import { AISettingsDrawer } from "./ai-settings-drawer";
 import { useAppUI } from "@/components/providers/app-providers";
+
+const CommandPalette = dynamic(() =>
+  import("./command-palette").then((m) => m.CommandPalette),
+);
+const AISettingsDrawer = dynamic(() =>
+  import("./ai-settings-drawer").then((m) => m.AISettingsDrawer),
+);
 
 const accountNames: Record<string, string> = {
   "/login": "账号登录",
@@ -24,8 +30,21 @@ const accountNames: Record<string, string> = {
 };
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { theme, toggleTheme, setCommandOpen, setAiDrawerOpen, platform } =
-    useAppUI();
+  const {
+    theme,
+    ready,
+    toggleTheme,
+    commandOpen,
+    setCommandOpen,
+    aiDrawerOpen,
+    setAiDrawerOpen,
+    platform,
+  } = useAppUI();
+  // 首次使用时再加载设置。之后保留挂载，让抽屉自身处理关闭、焦点恢复和请求取消。
+  const [loadedSettings, loadSettings] = useState(false);
+  useEffect(() => {
+    if (aiDrawerOpen) loadSettings(true);
+  }, [aiDrawerOpen]);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [pinned, setPinned] = useState(false);
   const close = useCallback(() => setMobileMenu(false), []);
@@ -38,6 +57,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       className={"application" + (map ? " is-map" : "")}
       style={{ "--rail": (pinned ? 260 : 60) + "px" } as React.CSSProperties}
       data-platform={platform}
+      data-ready={ready}
     >
       <a className="skip-link" href="#main-content">
         跳到主要内容
@@ -51,6 +71,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="header-path">
           <button
             id="mobile-menu-trigger"
+            disabled={!ready}
             className="em-icon-btn"
             onClick={() => setMobileMenu(true)}
             aria-label="打开主导航菜单"
@@ -68,16 +89,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <nav className="header-ops" aria-label="快捷操作">
           <button
             id="header-search-trigger"
+            disabled={!ready}
             aria-label="全局搜索"
             className="em-icon-btn"
             onClick={() => setCommandOpen(true)}
           >
             <Search />
-            <span>搜索工具、网站或国家</span>
+            <span>搜索工具、网站与资料</span>
             <kbd>Ctrl K</kbd>
           </button>
           <button
             id="header-ai-trigger"
+            disabled={!ready}
             aria-label="模型与应用设置"
             title="模型、搜索引擎和显示设置"
             className="em-icon-btn"
@@ -88,6 +111,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
           <button
             id="header-theme-toggle"
+            disabled={!ready}
             className="em-icon-btn"
             onClick={toggleTheme}
             aria-label={theme === "dark" ? "切换为浅色主题" : "切换为深色主题"}
@@ -131,8 +155,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
         </footer>
       )}
-      <CommandPalette />
-      <AISettingsDrawer />
+      {commandOpen && <CommandPalette />}
+      {(aiDrawerOpen || loadedSettings) && <AISettingsDrawer />}
     </div>
   );
 }
