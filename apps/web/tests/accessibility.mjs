@@ -157,6 +157,10 @@ async function inspect(width, theme) {
           .getByRole("button", { name: "导出日历", exact: true })
           .click();
         await audit("日历预览");
+      } else if (path === "/wanjiqi") {
+        await page.getByRole("button", { name: "设备直传" }).click();
+        await page.getByRole("heading", { name: "设备直传" }).waitFor();
+        await audit("设备直传");
       } else if (path === "/windows-bench") {
         await page.locator(".bench-repeat summary").click();
         await page.getByRole("button", { name: "开始复测" }).click();

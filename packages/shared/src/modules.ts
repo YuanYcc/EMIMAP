@@ -32,7 +32,7 @@ export interface PlatformModuleMeta {
     | "Web 全功能"
     | "Web + 本地客户端协同"
     | "Windows 原生端核心"
-    | "连接引导与可选预检";
+    | "浏览器直传与连接预检";
   summary: string;
   webCapabilities: string[];
   nativeCapabilities: string[];
@@ -242,18 +242,20 @@ export const PLATFORM_MODULES: PlatformModuleMeta[] = [
     phase: 4,
     status: "active",
     iconName: "Cable",
-    executionBoundary: "连接引导与可选预检",
-    summary: "检查 USB 连接条件，按设备类型排查文件传输与投屏问题。",
+    executionBoundary: "浏览器直传与连接预检",
+    summary: "在可信网络内配对直传文件，检查 USB 连接，排查传输和投屏问题。",
     webCapabilities: [
+      "一次配对传一个文件，双方核对设备、确认接收和校验完整性",
       "分步骤交互式 USB 连接向导、常见连接故障树诊断与 AI 辅助排查",
       "桌面 Chromium 浏览器可选 WebUSB 设备连接状态预检",
     ],
     nativeCapabilities: [
       "提供 Android 与 Apple 设备的有线和无线连接排查清单",
-      "实际传输和投屏需借助系统功能或独立工具",
+      "直传请使用系统浏览器，投屏仍需系统功能或独立工具",
     ],
     techStackNotes: [
       "WebUSB（浏览器支持时）",
+      "WebRTC 数据通道，站点仅交换短时加密的连接信息",
       "连接条件与官方文档",
       "可导出的排查清单",
     ],

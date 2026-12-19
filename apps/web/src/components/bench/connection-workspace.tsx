@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   ArrowUpRight,
   Cable,
@@ -7,6 +8,7 @@ import {
   ChevronRight,
   Download,
   FileUp,
+  ArrowLeftRight,
   Monitor,
   RotateCcw,
   Smartphone,
@@ -41,9 +43,39 @@ type UsbPicker = {
 };
 const getPicker = () => (navigator as Navigator & { usb?: UsbPicker }).usb;
 const pictures = { files: FileUp, screen: Monitor, connect: Cable };
+const Transfer = dynamic(
+  () => import("../transfer/panel").then((m) => m.Transfer),
+  {
+    ssr: false,
+    loading: () => (
+      <p role="status" className="workspace-frame">
+        正在打开设备直传…
+      </p>
+    ),
+  },
+);
 
-export function ConnectionWorkspace() {
+export function ConnectionWorkspace({ pairing }: { pairing: boolean }) {
   const { platform } = useAppUI();
+  const [invite, setInvite] = useState<string | null>(null);
+  useEffect(() => {
+    const openLink = () => {
+      const hash = location.hash;
+      if (hash !== "#direct" && !hash.startsWith("#pair=")) return;
+      history.replaceState(
+        history.state,
+        "",
+        location.pathname + location.search,
+      );
+      // Never join a peer automatically. The fragment only fills the form.
+      setInvite(
+        (current) => current ?? (hash === "#direct" ? "" : hash.slice(6, 100)),
+      );
+    };
+    openLink();
+    window.addEventListener("hashchange", openLink);
+    return () => window.removeEventListener("hashchange", openLink);
+  }, []);
   const [system, setSystem] = useState<Platform>("android");
   const [goal, setGoal] = useState<Goal>("files");
   const [issue, setIssue] = useState<Issue>("start");
@@ -107,6 +139,14 @@ export function ConnectionWorkspace() {
     ].join("\n\n");
     downloadText("EMIMAP-link.txt", text);
   }
+  if (invite !== null)
+    return (
+      <Transfer
+        initial={invite}
+        enabled={pairing}
+        onBack={() => setInvite(null)}
+      />
+    );
   return (
     <div className="workspace-frame link-guide">
       <div className="em-page-title">
@@ -114,10 +154,18 @@ export function ConnectionWorkspace() {
           <h1>玩机器</h1>
           <p>设备连接助手。{mode}</p>
         </div>
-        <button className="em-btn" onClick={download}>
-          <Download />
-          导出检查清单
-        </button>
+        <div className="em-actions">
+          <button className="em-btn" onClick={download}>
+            <Download />
+            导出检查清单
+          </button>
+          {pairing && (
+            <button className="em-btn em-primary" onClick={() => setInvite("")}>
+              <ArrowLeftRight />
+              设备直传
+            </button>
+          )}
+        </div>
       </div>
       <div className="link-columns">
         <aside className="em-panel link-choices">

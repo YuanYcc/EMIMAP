@@ -4,6 +4,7 @@
 
 ## 项目参考
 
+- 设备直传在浏览器本地使用 [qrcode.react](https://github.com/zpao/qrcode.react) 4.2.0（ISC 许可）绘制一次性邀请二维码，许可文本包含在运行依赖告知文件中。
 - [Local Ops](https://github.com/laogou717/local-ops/tree/3eb85f9eb519284c6eb56799ae63e6d1f86cb08c) 由 laogou717 提供。参考其服务健康状态、诊断建议、任务分区与操作确认方式，在现有 Next.js 项目中实现。保留[原 MIT 许可及版权声明](./licenses/local-ops.MIT.txt)，下载中心也可获取原文。
 - [OrbitRun](https://github.com/YuanYcc/OrbitRun) 以独立进程运行，由管理员另行安装。EMIMAP 仅调用其 HTTP API。分发包没有合入 OrbitRun 或 onWatch 的源代码、二进制或网页资产。上游继续适用各自许可证。自行部署或修改该服务前请核对上游 AGPL-3.0 等义务，包括适用时向远程用户提供对应源码。
 - 网页运行依赖、Next.js 内附的许可文件和 [PostgreSQL 许可](./licenses/postgresql.txt) 在安装固定依赖后，由 `apps/web/scripts/prepare-notices.mjs` 汇总至 `public/third-party-licenses.txt`。站点可从下载中心获取。MapLibre GL JS 的主要线程与 Worker 来自相同的锁定版本。
