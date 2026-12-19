@@ -1,5 +1,6 @@
 "use client";
 import { CaptureButton } from "@/components/library/capture";
+import { useAppUI } from "@/components/providers/app-providers";
 
 import { Dialog } from "@/components/ui/dialog";
 import { requestData, describeFailure, downloadText } from "@/lib/client/api";
@@ -44,6 +45,7 @@ export function HubWorkspace({
   offline?: boolean;
   initialData: HubListResponse;
 }) {
+  const { ready } = useAppUI();
   const [sites, setSites] = useState<HubSiteItem[]>(initialData.items);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState<SiteCategory | "all">(
@@ -348,6 +350,8 @@ export function HubWorkspace({
               type="search"
               autoComplete="off"
               id="hub-search-input"
+              disabled={!ready}
+              aria-busy={!ready}
               aria-label="搜索网址"
               placeholder="搜索网站、域名或标签"
               value={searchQuery}

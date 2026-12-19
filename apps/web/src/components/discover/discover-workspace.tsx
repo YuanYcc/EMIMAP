@@ -72,7 +72,7 @@ export function DiscoverWorkspace({
 }: {
   initialResult: DiscoverSearchResponse;
 }) {
-  const { aiSettings, setAiDrawerOpen } = useAppUI();
+  const { aiSettings, setAiDrawerOpen, ready } = useAppUI();
 
   const [query, setQuery] = useState(initialResult.query);
   const [category, setCategory] = useState<DiscoverCategory>("all");
@@ -257,7 +257,7 @@ export function DiscoverWorkspace({
               maxLength={500}
               aria-label="资源检索需求"
               value={query}
-              disabled={loading}
+              disabled={!ready || loading}
               onChange={(e) => {
                 setQuery(e.target.value);
                 setError("");

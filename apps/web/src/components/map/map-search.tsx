@@ -19,6 +19,7 @@ import { requestData, describeFailure } from "@/lib/client/api";
 import { searchBuiltinGazetteer } from "@/lib/geo/atlas";
 import { findRegions, matchRegion } from "@/lib/geo/regions";
 import { keyFor, type Point } from "@/lib/geo/drawing";
+import { useAppUI } from "@/components/providers/app-providers";
 
 interface Props {
   place: Point;
@@ -34,6 +35,8 @@ export function MapSearch({
   select,
   selectRegions,
 }: Props) {
+  const { ready } = useAppUI();
+  const touched = useRef(false);
   const [query, setQuery] = useState(initialQuery ?? "");
   const [matches, setMatches] = useState<GeoSearchCandidate[]>([]);
   const [receipt, setReceipt] = useState<SourceReceipt>();
@@ -156,7 +159,9 @@ export function MapSearch({
     };
     document.addEventListener("pointerdown", close);
     const timer = initialQuery
-      ? setTimeout(() => void search(initialQuery), 120)
+      ? setTimeout(() => {
+          if (!touched.current) void search(initialQuery);
+        }, 120)
       : undefined;
     return () => {
       clearTimeout(timer);
@@ -205,7 +210,9 @@ export function MapSearch({
           type="search"
           autoComplete="off"
           ref={input}
+          disabled={!ready}
           id="geo-search-input"
+          aria-busy={!ready}
           aria-label="地点与国家"
           placeholder={
             news ? "输入国家，多个用逗号分隔" : "搜索国家、城市或经纬度"
@@ -220,6 +227,7 @@ export function MapSearch({
           }
           maxLength={140}
           onChange={(e) => {
+            touched.current = true;
             reset(false);
             setQuery(e.target.value);
             setNumbers(false);
