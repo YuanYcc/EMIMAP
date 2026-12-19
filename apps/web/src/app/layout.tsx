@@ -4,6 +4,7 @@ import "./interface.css";
 import { clientPlatform } from "@/lib/session/platform";
 import { AppProviders } from "@/components/providers/app-providers";
 import { AppShell } from "@/components/shell/app-shell";
+import { CaptureProvider } from "@/components/library/capture";
 
 export const metadata: Metadata = {
   title: {
@@ -40,7 +41,9 @@ export default async function RootLayout({
       </head>
       <body className="min-h-screen antialiased">
         <AppProviders platform={platform}>
-          <AppShell>{children}</AppShell>
+          <CaptureProvider>
+            <AppShell>{children}</AppShell>
+          </CaptureProvider>
         </AppProviders>
       </body>
     </html>

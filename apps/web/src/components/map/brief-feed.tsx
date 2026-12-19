@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { CaptureButton } from "@/components/library/capture";
 import {
   ArrowUp,
   ArrowUpRight,
@@ -258,6 +259,14 @@ export function BriefFeed({
                     </p>
                   )}
                   <div className="news-line news-byline">
+                    <CaptureButton
+                      icon
+                      label={"将报道存入资料库 " + a.title}
+                      draft={{
+                        title: a.title,
+                        source: { kind: "article", item: a },
+                      }}
+                    />
                     <a
                       href={a.url}
                       title={a.publisher + " · 阅读原报道"}

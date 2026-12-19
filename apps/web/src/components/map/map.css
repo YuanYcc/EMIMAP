@@ -1013,7 +1013,7 @@
 .news-feed h4 [aria-expanded="true"] svg {
   transform: rotate(180deg);
 }
-.news-byline a:first-child {
+.news-byline a:first-of-type {
   color: var(--accent-primary);
   font-weight: 550;
 }
@@ -1021,6 +1021,20 @@
   display: inline;
   vertical-align: text-bottom;
   margin-inline-start: 2px;
+}
+.library-brief-save {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--fg-secondary);
+  padding: 12px clamp(12px, 1.4vw, 22px);
+  background: var(--bg-subtle);
+}
+.news-byline .em-icon-btn {
+  margin-left: -6px;
+  margin-right: -6px;
 }
 .news-feed a:hover,
 .news-related a {

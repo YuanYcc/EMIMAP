@@ -1,4 +1,5 @@
 "use client";
+import { CaptureButton } from "@/components/library/capture";
 
 import { Dialog } from "@/components/ui/dialog";
 import { requestData, describeFailure, downloadText } from "@/lib/client/api";
@@ -465,6 +466,23 @@ export function HubWorkspace({
                 </div>
               </div>
               <div className="hub-card-actions">
+                <CaptureButton
+                  icon
+                  label={"将网址存入资料库 " + site.name}
+                  draft={{
+                    title: site.name,
+                    source: {
+                      kind: "resource",
+                      name: site.name,
+                      url: site.url,
+                      publisher: site.domain,
+                      summary: site.description,
+                      basis:
+                        site.verifiedNote ??
+                        (site.isBuiltin ? "内置网址" : "自定义网址"),
+                    },
+                  }}
+                />
                 {!site.isBuiltin && (
                   <>
                     <button

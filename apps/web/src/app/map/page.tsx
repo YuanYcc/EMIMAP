@@ -16,7 +16,13 @@ export const metadata: Metadata = {
   description: mod.summary,
 };
 
-type MapQuery = { q?: string; countries?: string; panel?: string };
+type MapQuery = {
+  q?: string;
+  countries?: string;
+  panel?: string;
+  range?: string;
+  public?: string;
+};
 export default async function GlobalMapPage({
   searchParams,
 }: {
@@ -44,10 +50,13 @@ export default async function GlobalMapPage({
     new Set(byName ? names.map((r) => r!.code) : codes),
   ).slice(0, 5);
   const news = !!regions.length || params.panel === "news";
+  const range = params.range === "7" ? 7 : params.range === "90" ? 90 : 30;
+  const shared = params.public === "1";
 
   return (
     <MapWorkspace
-      key={JSON.stringify([query, regions, news])}
+      key={JSON.stringify([query, regions, news, range, shared])}
+      initialRange={range}
       initialPlace={atlasPlace(31.2304, 121.4737)}
       initialSavedPlaces={saved.status === "fulfilled" ? saved.value : []}
       initialHistory={history.status === "fulfilled" ? history.value : []}
@@ -57,7 +66,10 @@ export default async function GlobalMapPage({
       initialQuery={byName ? undefined : query}
       initialCountries={regions}
       initialNews={news}
-      sameOrigin={(await headers()).get("sec-fetch-site") === "same-origin"}
+      shared={shared}
+      sameOrigin={
+        !shared && (await headers()).get("sec-fetch-site") === "same-origin"
+      }
     />
   );
 }

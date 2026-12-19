@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { ArrowDownToLine, History, Trash2 } from "lucide-react";
 import { dateUTC, downloadText } from "@/lib/client/api";
+import { CaptureButton } from "@/components/library/capture";
 import { number } from "@/lib/bench/measure";
 import type { BenchmarkResult } from "@/lib/bench/protocol";
 import { suites } from "./suites";
@@ -33,6 +34,28 @@ export function HistoryPanel({
           测试历史与对比
         </h2>
         <div className="em-actions">
+          {!!shown.length && (
+            <CaptureButton
+              icon
+              label="将筛选的跑分存入资料库"
+              draft={{
+                title:
+                  (suites.find((s) => s.id === metric)?.label ?? "浏览器跑分") +
+                  " · " +
+                  shown.length +
+                  " 条记录",
+                source: {
+                  kind: "benchmark",
+                  results: shown.map(({ metric, value, durationMs, at }) => ({
+                    metric,
+                    value,
+                    durationMs,
+                    at,
+                  })),
+                },
+              }}
+            />
+          )}
           <button
             className="em-icon-btn"
             disabled={!history.length || busy}

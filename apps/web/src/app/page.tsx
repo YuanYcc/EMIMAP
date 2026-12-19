@@ -35,6 +35,7 @@ const compact: Record<string, string> = {
   microsoft: "微软",
 };
 const emphasis: Record<string, string> = {
+  library: "收集资料、比较简报和创建任务",
   console: "OrbitRun、项目任务与服务状态",
   hub: "分类、收藏和管理网址",
   map: "国家简报、工程节点与测距",

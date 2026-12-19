@@ -72,6 +72,17 @@
 .task-tools {
   flex-wrap: wrap;
 }
+.task-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.task-links .em-link {font-size:12px}
+.task-links .em-note {font-size:12px}
+.board-progress button[aria-pressed="true"] {text-decoration: underline}
+#task-box input[type=date] { min-height: 40px; max-width:100%; }
 .task-tools label {
   background: var(--bg-surface);
   color: var(--fg-muted);
@@ -537,5 +548,10 @@
   }
   .ops-fields select.em-control {
     padding-inline: 5px;
+  }
+}
+@media (max-width: 360px) {
+  .ops-tabs svg {
+    display: none;
   }
 }

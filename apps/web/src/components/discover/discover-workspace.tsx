@@ -1,4 +1,5 @@
 "use client";
+import { CaptureButton } from "@/components/library/capture";
 import Link from "next/link";
 import { useState, useRef, useEffect } from "react";
 import {
@@ -575,6 +576,25 @@ function Resource({ item: r }: { item: DiscoveredResourceItem }) {
           </h3>
           <p>{r.domain}</p>
         </div>
+        <CaptureButton
+          icon
+          label={"将资源存入资料库 " + r.name}
+          draft={{
+            title: r.name,
+            source: {
+              kind: "resource",
+              name: r.name,
+              url: r.url,
+              publisher: r.sourceSite,
+              summary: r.summary,
+              basis: [r.credibilityBasis, r.cautionNotes]
+                .filter(Boolean)
+                .join(" "),
+              license: r.licenseOrPricing,
+              version: r.versionOrUpdatedAt,
+            },
+          }}
+        />
         {saved ? (
           <Link className="em-link" href="/hub" prefetch={false}>
             <Check size={15} />

@@ -30,6 +30,7 @@ import { matchingHub } from "@/lib/geo/atlas";
 import { degrees, type Point } from "@/lib/geo/drawing";
 import { regionByCode } from "@/lib/geo/regions";
 import { dateUTC } from "@/lib/client/api";
+import { CaptureButton } from "@/components/library/capture";
 
 interface InspectorProps {
   place: ReverseGeocodeResult;
@@ -154,6 +155,15 @@ export function PlaceInspector({
           >
             {copied === "done" ? <Check /> : <Copy />}
           </button>
+          <CaptureButton
+            icon
+            label="将地点存入资料库"
+            draft={{
+              title: place.name,
+              note,
+              source: { kind: "place", point: place },
+            }}
+          />
         </div>
         {copied && (
           <p className="muted" role="status">

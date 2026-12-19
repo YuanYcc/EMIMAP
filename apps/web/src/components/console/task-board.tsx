@@ -1,7 +1,17 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import {
+  dayKey,
+  dueLabel,
+  newTask,
+  orderTasks,
+  taskKey as key,
+} from "@/lib/console/tasks";
 import {
   ArrowRight,
+  CalendarDays,
+  LibraryBig,
   CheckCircle2,
   Circle,
   CircleDot,
@@ -26,14 +36,9 @@ import {
 } from "@/lib/console/model";
 import { downloadText, dateUTC } from "@/lib/client/api";
 
-const key = "emimap.tasks.v1";
 const columns = Object.keys(taskStates) as Array<Task["status"]>;
 const icons = { todo: Circle, active: CircleDot, done: CheckCircle2 };
 const types = Object.keys(workTypes) as Array<Task["type"]>;
-const ordered = (a: Task, b: Task) =>
-  Number(b.pinned) - Number(a.pinned) ||
-  b.priority - a.priority ||
-  b.updatedAt.localeCompare(a.updatedAt);
 const toLines = (rows: Task[]) =>
   columns
     .flatMap((state) => {
@@ -51,6 +56,7 @@ const toLines = (rows: Task[]) =>
                 workTypes[row.type] +
                 " · 优先级 " +
                 row.priority +
+                (row.due ? " · 截止 " + row.due : "") +
                 (row.note ? "\n  " + row.note : ""),
             ),
             "",
@@ -69,6 +75,8 @@ export function TaskBoard({
   const [rows, setRows] = useState<Task[]>([]);
   const [current, setCurrent] = useState<Task>();
   const [project, setProject] = useState("");
+  const [dueOnly, filterDue] = useState(false);
+  const [today, setToday] = useState(() => dayKey());
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
   const [corrupt, setCorrupt] = useState(false);
@@ -102,8 +110,71 @@ export function TaskBoard({
       if (e.key === key || !e.key) read();
     }
     window.addEventListener("storage", other);
-    return () => window.removeEventListener("storage", other);
+    const updateDay = () => {
+      if (!document.hidden) setToday(dayKey());
+    };
+    const timer = window.setInterval(updateDay, 60000);
+    document.addEventListener("visibilitychange", updateDay);
+    return () => {
+      window.removeEventListener("storage", other);
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", updateDay);
+    };
   }, []);
+  useEffect(() => {
+    if (!ready || corrupt) return;
+    const hash = window.location.hash;
+    const sourceId = /^#source=([a-f0-9]{32})$/.exec(hash)?.[1];
+    const taskId = /^#task=([a-f0-9]{32})$/.exec(hash)?.[1];
+    if (!sourceId && !taskId) return;
+    let cancel = false;
+    function done() {
+      window.history.replaceState(
+        null,
+        "",
+        location.pathname + location.search,
+      );
+    }
+    if (taskId) {
+      const row = rows.find((r) => r.id === taskId);
+      if (row) {
+        editing.current = true;
+        setCurrent(row);
+      } else setError("找不到这项本机任务。");
+      done();
+      return;
+    }
+    if (sourceId) {
+      void import("@/lib/library/storage")
+        .then((m) => m.readEntry(sourceId))
+        .then((row) => {
+          if (
+            cancel ||
+            hash !== window.location.hash ||
+            document.querySelector("dialog[open]")
+          )
+            return;
+          done();
+          if (!row) {
+            setError("此设备上没有找到来源资料，请先恢复资料备份。");
+            return;
+          }
+          editing.current = false;
+          setCurrent({
+            ...newTask(row.project),
+            sourceId,
+            title: row.title.slice(0, 140),
+            type: row.source.kind === "benchmark" ? "test" : "review",
+          });
+        })
+        .catch(() => {
+          if (!cancel) setError("读取来源资料失败，请检查本机存储权限。");
+        });
+    }
+    return () => {
+      cancel = true;
+    };
+  }, [ready, corrupt, rows]);
   function store(next: Task[]) {
     if (!ready || corrupt) return false;
     const parsed = tasksSchema.safeParse(next);
@@ -138,19 +209,7 @@ export function TaskBoard({
   }
   function create(status: Task["status"] = "todo") {
     editing.current = false;
-    setCurrent({
-      id: Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) =>
-        n.toString(16).padStart(8, "0"),
-      ).join(""),
-      project,
-      title: "",
-      note: "",
-      type: "development",
-      status,
-      priority: 3,
-      pinned: false,
-      updatedAt: new Date().toISOString(),
-    });
+    setCurrent(newTask(project, status));
   }
   const projects = useMemo(
     () =>
@@ -159,7 +218,7 @@ export function TaskBoard({
       ),
     [rows],
   );
-  const shown = useMemo(
+  const matching = useMemo(
     () =>
       rows
         .filter(
@@ -170,9 +229,13 @@ export function TaskBoard({
               .toLowerCase()
               .includes(query.toLowerCase().trim()),
         )
-        .sort(ordered),
+        .sort(orderTasks),
     [rows, query, project],
   );
+  const due = matching.filter(
+    (r) => r.status !== "done" && r.due && r.due <= today,
+  );
+  const shown = dueOnly ? due : matching;
   const done = shown.filter((r) => r.status === "done").length;
   const locked = !ready || corrupt;
   async function loadFile(file?: File) {
@@ -279,6 +342,16 @@ export function TaskBoard({
           {done} / {shown.length} 已完成
         </span>
         <progress value={done} max={shown.length || 1} />
+        {(due.length > 0 || dueOnly) && (
+          <button
+            className="em-link"
+            aria-pressed={dueOnly}
+            onClick={() => filterDue(!dueOnly)}
+          >
+            <CalendarDays size={14} />
+            {dueOnly ? "全部日期" : "到期 " + due.length}
+          </button>
+        )}
         <span>仅存此设备</span>
       </div>
       <div className="task-columns">
@@ -347,6 +420,33 @@ export function TaskBoard({
                     {item.title}
                   </button>
                   {!!item.note && <p>{item.note}</p>}
+                  {(item.due || item.sourceId) && (
+                    <div className="task-links">
+                      {item.due && (
+                        <span
+                          className={
+                            "em-tag" +
+                            (item.status !== "done" && item.due <= today
+                              ? " warn"
+                              : "")
+                          }
+                        >
+                          <CalendarDays size={13} />
+                          {dueLabel(item, today)}
+                        </span>
+                      )}
+                      {item.sourceId && (
+                        <Link
+                          href={"/library#" + item.sourceId}
+                          prefetch={false}
+                          className="em-link"
+                        >
+                          <LibraryBig size={14} />
+                          来源资料
+                        </Link>
+                      )}
+                    </div>
+                  )}
                   <div className="task-foot">
                     <span
                       title={dateUTC(item.updatedAt)}
@@ -403,7 +503,10 @@ export function TaskBoard({
           error={error}
           save={(item) => {
             const old = rows.find((r) => r.id === current.id);
-            if (editing.current && old?.updatedAt !== current.updatedAt) {
+            if (
+              editing.current &&
+              JSON.stringify(old) !== JSON.stringify(current)
+            ) {
               setError("任务已在别处更新，请重新打开。");
               return;
             }
@@ -411,6 +514,7 @@ export function TaskBoard({
             if (store(item ? [item, ...rest] : rest)) {
               setCurrent(undefined);
               setQuery("");
+              filterDue(false);
               if (project !== item?.project) setProject("");
             }
           }}
@@ -440,7 +544,10 @@ export function TaskBoard({
               className="em-btn em-primary"
               disabled={!imported.length}
               onClick={() => {
-                if (store([...rows, ...imported])) setImported(undefined);
+                const rest = imported.filter(
+                  (r) => !rows.some((t) => t.id === r.id),
+                );
+                if (store([...rows, ...rest])) setImported(undefined);
               }}
             >
               合并
@@ -622,6 +729,31 @@ function TaskEditor({
             </select>
           </label>
         </div>
+        <label className="em-label">
+          截止日期（可选）
+          <input
+            type="date"
+            className="em-control"
+            value={draft.due ?? ""}
+            onChange={(e) =>
+              set({ ...draft, due: e.target.value || undefined })
+            }
+          />
+        </label>
+        {draft.sourceId && (
+          <div className="task-links">
+            <span className="em-note">
+              关联本机资料，预约不会发送资料或备注。
+            </span>
+            <button
+              type="button"
+              className="em-link"
+              onClick={() => set({ ...draft, sourceId: undefined })}
+            >
+              取消关联
+            </button>
+          </div>
+        )}
         <label className="em-label">
           备注
           <textarea

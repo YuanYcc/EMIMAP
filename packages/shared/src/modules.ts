@@ -19,6 +19,7 @@ export interface PlatformModuleMeta {
   status: ModuleStatus;
   iconName:
     | "LayoutGrid"
+    | "LibraryBig"
     | "PanelsTopLeft"
     | "Compass"
     | "Globe2"
@@ -63,6 +64,21 @@ export const PLATFORM_MODULES: PlatformModuleMeta[] = [
     ],
     nativeCapabilities: ["桌面工作台可按需打开内置的 Windows 工具"],
     techStackNotes: ["Next.js App Router", "Tailwind CSS v4", "Drizzle ORM"],
+  },
+  {
+    id: "library",
+    href: "/library",
+    name: "项目资料库",
+    englishTag: "Project Library",
+    group: "workspace",
+    phase: 4,
+    status: "active",
+    iconName: "LibraryBig",
+    executionBoundary: "Web 全功能",
+    summary: "按项目整理笔记、地点、行程、简报与资源，回看选读变化并创建任务。",
+    webCapabilities: ["本机保存、标签和搜索", "简报对比、测距恢复、转为项目任务", "JSON 备份与 Markdown 交接"],
+    nativeCapabilities: ["桌面工作台保存在本机用户资料内"],
+    techStackNotes: ["IndexedDB 事务", "版本化导入与合并"],
   },
   {
     id: "console",

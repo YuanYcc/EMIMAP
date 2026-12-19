@@ -115,6 +115,8 @@ export interface ConsoleSnapshot {
 
 export const taskSchema = z.object({
   id: z.string().min(1).max(80),
+  sourceId: z.string().regex(/^[a-f0-9]{32}$/).optional(),
+  due: z.iso.date().optional(),
   project: manualJobSchema.shape.project,
   title: z.string().trim().min(1).max(140),
   note: z.string().max(1800),

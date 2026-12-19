@@ -32,7 +32,15 @@ import {
   type Point,
 } from "@/lib/geo/drawing";
 import { replayQuestion } from "@/lib/geo/reports";
+import type { DistanceUnit } from "@/lib/geo/route-metrics";
+import {
+  MAX_ROUTE_POINTS,
+  routeModeLabels,
+  routePointKey,
+  type RouteMode,
+} from "@/lib/geo/route";
 import { useAppUI } from "@/components/providers/app-providers";
+import { useCapture } from "@/components/library/capture";
 import { CountryPanel } from "./country-brief";
 import { MapViewport } from "./map-viewport";
 import { MapSearch } from "./map-search";
@@ -71,7 +79,9 @@ interface WorkspaceProps {
   initialHistory: GeoQueryHistoryItem[];
   initialQuery?: string;
   initialCountries: string[];
+  initialRange: number;
   initialNews: boolean;
+  shared: boolean;
   sameOrigin: boolean;
   storageError?: boolean;
 }
@@ -82,11 +92,14 @@ export function MapWorkspace({
   initialHistory,
   initialQuery,
   initialCountries,
+  initialRange,
   initialNews,
+  shared,
   sameOrigin,
   storageError,
 }: WorkspaceProps) {
   const { aiSettings } = useAppUI();
+  const capture = useCapture();
   const [selectedPlace, setSelectedPlace] = useState(initialPlace);
   const [focus, setFocus] = useState<Point>();
   const [savedPlaces, setSavedPlaces] = useState(initialSavedPlaces);
@@ -94,6 +107,9 @@ export function MapWorkspace({
   const [compareList, setCompareList] = useState<ComparePlace[]>([
     initialPlace,
   ]);
+  const [routeMode, setRouteMode] = useState<RouteMode>("base");
+  const [unit, setUnit] = useState<DistanceUnit>("km");
+  const [fitRevision, setFitRevision] = useState(0);
   const [loadingReverse, setLoadingReverse] = useState(false);
   const [savingPlace, setSavingPlace] = useState(false);
   const [notice, setNotice] = useState("");
@@ -140,6 +156,102 @@ export function MapWorkspace({
           8;
     });
   }
+  function fitRoute() {
+    setExtended(false);
+    setFitRevision((n) => n + 1);
+  }
+  const measureControls = {
+    routeMode,
+    fitRevision,
+    unit,
+    onMeasure: (next: ComparePlace[]) => {
+      setCompareList(next);
+      showTab("compare");
+    },
+  };
+  const routeControls = {
+    routeMode,
+    changeRouteMode: setRouteMode,
+    fitRoute,
+    unit,
+    changeUnit: setUnit,
+    onSave: (points: ComparePlace[], mode: RouteMode) =>
+      capture({
+        title:
+          routeModeLabels[mode] +
+          " · " +
+          points
+            .slice(0, 3)
+            .map((p) => p.name)
+            .join(" → ") +
+          (points.length > 3 ? " …" : ""),
+        source: { kind: "route", points, mode, unit },
+      }),
+  };
+
+  // 片段只包含本机资料编号。恢复已有坐标时不要触发在线反查或分析。
+  useEffect(() => {
+    let disposed = false;
+    async function restore() {
+      const id = /^#library=([a-f0-9]{32})$/.exec(location.hash)?.[1];
+      if (!id || initialNews || initialQuery) return;
+      const revision = selectionRevision.current;
+      try {
+        const { readEntry } = await import("@/lib/library/storage");
+        const row = await readEntry(id);
+        if (
+          disposed ||
+          revision !== selectionRevision.current ||
+          location.hash !== "#library=" + id
+        )
+          return;
+        const source = row?.source;
+        if (source?.kind !== "route" && source?.kind !== "place") {
+          setErrorBanner("此设备上没有找到对应的地点或测距资料。");
+          return;
+        }
+        const first =
+          source.kind === "route" ? source.points[0]! : source.point;
+        ++selectionRevision.current;
+        reverseRequest.current?.abort();
+        analysisRequest.current?.abort();
+        setLoadingReverse(false);
+        setAnalyzing(false);
+        setAnalysisResult(null);
+        setHistorical(false);
+        const place = atlasPlace(first.latitude, first.longitude);
+        setSelectedPlace({
+          ...place,
+          ...first,
+          displayName: first.name,
+          receipt: { source: "项目资料库 · 已保存坐标", state: "local" },
+        });
+        switchMode(false);
+        if (source.kind === "route") {
+          setCompareList(source.points);
+          setRouteMode(source.mode);
+          setUnit(source.unit);
+          fitRoute();
+          showTab("compare");
+          setNotice("已恢复 " + source.points.length + " 个测距点。");
+        } else {
+          setCompareList([first]);
+          fitRoute();
+          setFocus(first);
+          setNotice("已从本机资料恢复地点，名称为保存时的记录。");
+        }
+      } catch {
+        if (!disposed)
+          setErrorBanner("本机资料暂时无法读取，请检查站点存储权限。");
+      }
+    }
+    void restore();
+    window.addEventListener("hashchange", restore);
+    return () => {
+      disposed = true;
+      window.removeEventListener("hashchange", restore);
+    };
+  }, [initialNews, initialQuery]);
   function readBrief(target: "top" | "feed") {
     const feed = target === "feed";
     if (
@@ -258,12 +370,14 @@ export function MapWorkspace({
     }
   }
   const alreadyCompared = compareList.some(
-    (p) => keyFor(p) === keyFor(selectedPlace),
+    (p) => routePointKey(p) === routePointKey(selectedPlace),
   );
   function addCompare() {
     if (!alreadyCompared) {
-      if (compareList.length >= 4) {
-        setErrorBanner("测距已满 4 个点，请先移除一个。");
+      if (compareList.length >= MAX_ROUTE_POINTS) {
+        setErrorBanner(
+          "测距已满 " + MAX_ROUTE_POINTS + " 个点，请先移除一个。",
+        );
         showTab("compare");
         return;
       }
@@ -372,6 +486,7 @@ export function MapWorkspace({
       <h1 className="sr-only">全球地图与 AI 空间分析</h1>
       <div className="geo-body">
         <MapViewport
+          {...measureControls}
           place={selectedPlace}
           focus={focus}
           saved={savedPlaces}
@@ -488,10 +603,11 @@ export function MapWorkspace({
             </p>
           )}
           <CountryPanel
+            initialRange={initialRange}
             read={readBrief}
             codes={countries}
             active={news}
-            interactive={interactive}
+            interactive={!shared && interactive}
             selectRegions={changeCountries}
             remove={(code) => {
               setInteractive(true);
@@ -521,6 +637,7 @@ export function MapWorkspace({
               historical={historical}
             />
             <PlaceNotebook
+              {...routeControls}
               tab={activeBottomTab}
               onTab={setActiveBottomTab}
               place={selectedPlace}

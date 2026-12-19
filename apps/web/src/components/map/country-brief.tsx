@@ -21,6 +21,8 @@ import { useAppUI } from "@/components/providers/app-providers";
 import { BriefFeed, attributionLicense, type ReadBrief } from "./brief-feed";
 import { regionByCode } from "@/lib/geo/regions";
 import { describeFailure, downloadText, requestData } from "@/lib/client/api";
+import { CaptureButton } from "@/components/library/capture";
+import { briefCapture } from "@/lib/library/model";
 
 const regionName = (code: string) => regionByCode.get(code)?.name ?? code;
 const sampleCodes = [
@@ -60,6 +62,7 @@ function exportBrief(data: CountryBrief) {
 }
 
 export function CountryPanel({
+  initialRange,
   codes,
   selectRegions,
   remove,
@@ -67,6 +70,7 @@ export function CountryPanel({
   interactive,
   read,
 }: {
+  initialRange: number;
   codes: string[];
   selectRegions: (ids: string[]) => void;
   remove: (code?: string) => void;
@@ -75,7 +79,7 @@ export function CountryPanel({
   read: ReadBrief;
 }) {
   const { aiSettings, ready, platform, setAiDrawerOpen } = useAppUI();
-  const [range, setRange] = useState(30);
+  const [range, setRange] = useState(initialRange);
   const [result, setResult] = useState<CountryBrief>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -83,21 +87,30 @@ export function CountryPanel({
   const [copied, setCopied] = useState("");
   const [publicOnly, setPublicOnly] = useState(!interactive);
   const visible = useRef(active);
+  const deferred = useRef(false);
   useEffect(() => {
     visible.current = active;
+    if (active && deferred.current) {
+      deferred.current = false;
+      setRefresh((value) => value + 1);
+    }
   }, [active]);
   const request = useRef<AbortController | null>(null);
   const signature = codes.join(",");
-  const allowed = interactive || refresh > 0;
+  const [personal, enablePersonal] = useState(false);
+  const allowed = interactive || personal;
   const settings = useRef(aiSettings);
   useEffect(() => {
     settings.current = aiSettings;
   }, [aiSettings]);
 
   useEffect(() => {
+    deferred.current = false;
     if (!signature) {
       setResult(undefined);
       setBusy(false);
+      setError("");
+      setCopied("");
       return;
     }
     if (!ready) return;
@@ -117,9 +130,10 @@ export function CountryPanel({
     // 连续勾选只在停下后发起一次。修改设置、收起或重新打开已有结果不会重复扣费。
     const timer = setTimeout(
       async () => {
+        if (ctrl.signal.aborted) return;
         if (!visible.current) {
+          deferred.current = true;
           setBusy(false);
-          setError("简报已暂停。");
           return;
         }
         const config = settings.current;
@@ -164,6 +178,7 @@ export function CountryPanel({
     setRefresh((r) => r + 1);
   }
   function stop() {
+    deferred.current = false;
     request.current?.abort();
     setBusy(false);
     setError("已停止等待。已发给上游的请求仍可能计费。");
@@ -171,6 +186,8 @@ export function CountryPanel({
   async function share() {
     const link = new URL("/map", location.href);
     link.searchParams.set("countries", signature);
+    link.searchParams.set("range", String(range));
+    link.searchParams.set("public", "1");
     try {
       await navigator.clipboard.writeText(link.href);
       setCopied("已复制选区链接。链接不包含密钥和检索记录。");
@@ -283,7 +300,7 @@ export function CountryPanel({
           <button
             className="em-icon-btn"
             aria-label="重新筛选"
-            title="使用当前设置重新筛选"
+            title={allowed ? "使用当前设置重新筛选" : "重新读取公开索引"}
             onClick={reload}
             disabled={!codes.length || busy}
           >
@@ -298,7 +315,13 @@ export function CountryPanel({
         {publicOnly && codes.length > 0 && (
           <p className="news-public-only">
             仅读取公开索引
-            <button className="em-link" onClick={reload}>
+            <button
+              className="em-link"
+              onClick={() => {
+                enablePersonal(true);
+                reload();
+              }}
+            >
               按个人设置重新筛选
             </button>
           </p>
@@ -336,6 +359,15 @@ export function CountryPanel({
                 重试
               </button>
             </p>
+          )}
+          {brief && (
+            <div className="library-brief-save">
+              <CaptureButton
+                label="将简报存入资料库"
+                draft={briefCapture(brief)}
+              />
+              <span>保留原文与选读依据，便于下次对比</span>
+            </div>
           )}
           {brief && (
             <BriefFeed
