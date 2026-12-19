@@ -246,6 +246,7 @@ export function ConsoleWorkspace({
       {reservation && write && (
         <ReserveDialog
           initial={reservation}
+          data={data?.orbit}
           close={() => reserve(undefined)}
           done={() => {
             setNotice("已提交手动预约。请在队列中查看实际状态。");

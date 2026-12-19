@@ -216,6 +216,7 @@ export function ReserveDialog({
   done,
 }: {
   initial: ManualJob;
+  data?: Integration;
   close: () => void;
   done: () => void;
 }) {
