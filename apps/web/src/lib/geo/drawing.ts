@@ -87,6 +87,27 @@ function cartesian(p: Point) {
   };
 }
 
+function sampleAngles(angle: number, phase: number, cosPeak: number) {
+  const steps = Math.max(2, Math.ceil(angle / rad));
+  const step = angle / steps;
+  const samples = Array.from({ length: steps }, (_, i) => step * (i + 1));
+  // z(t) = p.z cos(t) + tangent.z sin(t)。弧顶可能在两次采样间，单独补上纬度极值。
+  const peak = phase < 0 ? phase + Math.PI : phase;
+  if (peak <= 0 || peak >= angle) return samples;
+  const insert = (t: number) => {
+    // 跳过端点和已有采样点（角距 10⁻¹⁰ 弧度约 0.64 毫米）。
+    if (t > 0 && t < angle && Math.abs(t - Math.round(t / step) * step) > 1e-10)
+      samples.push(t);
+  };
+  insert(peak);
+  // 靠近极点时经度变化很快。按距极点的角距逐级加密两侧的线段。
+  for (let d = Math.max(1e-8, cosPeak / 2); d < step; d *= 2) {
+    insert(peak - d);
+    insert(peak + d);
+  }
+  return samples.sort((a, b) => a - b);
+}
+
 /** 在起点的切平面上旋转，避免近对跖点插值时两个大数相消。 */
 export function greatCircle(a: Point, b: Point): Position[][] {
   const p = cartesian(a),
@@ -134,21 +155,25 @@ export function greatCircle(a: Point, b: Point): Position[][] {
     y: (nz * p.x - nx * p.z) / magnitude,
     z: (nx * p.y - ny * p.x) / magnitude,
   };
-  const steps = Math.max(2, Math.ceil(angle / rad));
+  const samples = sampleAngles(
+    angle,
+    Math.atan2(tangent.z, p.z),
+    Math.abs(nz) / magnitude,
+  );
   let line: Position[] = [[start, startLat]];
   const parts = [line];
-  for (let i = 1; i <= steps; i++) {
-    const t = (angle * i) / steps,
-      c = Math.cos(t),
+  for (const [i, t] of samples.entries()) {
+    const final = i === samples.length - 1;
+    const c = Math.cos(t),
       s = Math.sin(t);
     const x = p.x * c + tangent.x * s,
       y = p.y * c + tangent.y * s,
       z = p.z * c + tangent.z * s;
-    let lon = i === steps ? end : Math.atan2(y, x) / rad;
+    let lon = final ? end : Math.atan2(y, x) / rad;
     // 对称路径的采样点可能恰在反经线。舍去浮点余差，避免与切分点重合。
-    if (i !== steps && Math.abs(Math.abs(lon) - 180) < 1e-10)
+    if (!final && Math.abs(Math.abs(lon) - 180) < 1e-10)
       lon = Math.sign(lon) * 180;
-    const lat = i === steps ? endLat : Math.atan2(z, Math.hypot(x, y)) / rad;
+    const lat = final ? endLat : Math.atan2(z, Math.hypot(x, y)) / rad;
     const [prev] = line.at(-1)!;
     if (Math.abs(lon - prev) > 180) {
       const edge = prev > 0 ? 180 : -180;

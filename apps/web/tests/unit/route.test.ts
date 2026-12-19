@@ -136,6 +136,18 @@ describe("基准、顺序和闭合行程", () => {
 });
 
 describe("球面路径与跨反经线图框", () => {
+  it("南北两极附近补上采样间的弧顶并避免横穿地图的直线", () => {
+    for (const sign of [-1, 1]) {
+      const ends = [point(89.9 * sign, 0), point(80 * sign, 179.9)];
+      const traces = distanceTraces(ends);
+      const bounds = routeBounds(ends, traces)!;
+      expect(sign === 1 ? bounds.north : -bounds.south).toBeGreaterThan(89.999);
+      for (const line of traces) {
+        for (let i = 1; i < line.length; i++)
+          expect(Math.abs(line[i]![0] - line[i - 1]![0])).toBeLessThan(30);
+      }
+    }
+  });
   it("反经线上的端点和极点不标作穿越，严格对称的弧线不会重复插入切分点", () => {
     expect(crossesAntimeridian(point(60, 179), point(90, -179))).toBe(false);
     expect(crossesAntimeridian(point(60, 180), point(44, -179))).toBe(false);

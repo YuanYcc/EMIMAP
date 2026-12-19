@@ -213,7 +213,7 @@ export function SvgAtlas({
               setView(WORLD);
               break;
             case "Enter":
-              select(cleanPoint(90 - cy, cx - 180));
+              if (!e.repeat) select(cleanPoint(90 - cy, cx - 180));
               break;
             default:
               return;

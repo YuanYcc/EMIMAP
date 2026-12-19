@@ -29,6 +29,30 @@
 .engaged :global(.map-search) {
   display: none;
 }
+.engaged:has(
+    canvas:focus-visible,
+    svg[role="application"]:focus-visible
+  )::after {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  border: 2px solid var(--accent-primary);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px var(--bg-surface),
+    inset 0 0 0 1px var(--bg-surface);
+  background: radial-gradient(
+    var(--accent-primary) 2px,
+    var(--bg-surface) 2px 3px,
+    transparent 3px
+  );
+}
 .engaged :global(.geo-map-ops) button[aria-pressed="true"] {
   background: var(--accent-soft);
   color: var(--accent-primary);

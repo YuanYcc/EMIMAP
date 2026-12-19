@@ -50,14 +50,20 @@ async function init(page: Page, svg = false) {
   return network;
 }
 
-test("跨反经线行程可预览、重排、换算与回读，测距文件只包含所选数据", async ({
-  page,
-}) => {
+function stations(page: Page) {
+  return page.getByRole("list", { name: "测距点顺序" }).getByRole("listitem");
+}
+
+async function importIslands(page: Page) {
+  await button(page, "导入 GeoJSON").click();
+  await pickFile(page, Buffer.from(JSON.stringify(islandRoute)));
+  await button(page, "替换测距点").click();
+}
+
+test("跨反经线行程可预览、重排、换算并与连点测距同步", async ({ page }) => {
   const network = await init(page);
   const distance = page.locator("#geo-route-distance");
-  const order = page
-    .getByRole("list", { name: "测距点顺序" })
-    .getByRole("listitem");
+  const order = stations(page);
   await button(page, "导入 GeoJSON").click();
   await pickFile(page, Buffer.from(JSON.stringify(islandRoute)));
   await expect(page.locator("#geo-route-import [role=status]")).toContainText(
@@ -65,9 +71,7 @@ test("跨反经线行程可预览、重排、换算与回读，测距文件只�
   );
   await page.keyboard.press("Escape");
   await expect(order).toHaveCount(1);
-  await button(page, "导入 GeoJSON").click();
-  await pickFile(page, Buffer.from(JSON.stringify(islandRoute)));
-  await button(page, "替换测距点").click();
+  await importIslands(page);
   await expect(order).toHaveCount(3);
   await expect(button(page, "顺序行程")).toHaveAttribute(
     "aria-pressed",
@@ -93,6 +97,19 @@ test("跨反经线行程可预览、重排、换算与回读，测距文件只�
     "1503.91 nmi",
   );
   await button(page, "结束连点测距").click();
+  expect(network).toEqual([]);
+});
+
+test("仅导出测距保留点序和显示设置，文件可回读且不混入选点、备注或问答", async ({
+  page,
+}) => {
+  const network = await init(page, true);
+  const order = stations(page);
+  const distance = page.locator("#geo-route-distance");
+  await importIslands(page);
+  await button(page, "闭合行程").click();
+  await button(page, "倒转顺序").click();
+  await page.getByLabel("距离单位").selectOption("nmi");
   const downloaded = page.waitForEvent("download");
   await page.locator("#geo-export-route").click();
   const file = await downloaded;
@@ -183,9 +200,7 @@ test("深色主题下行程随视口重新入图，高纬线路可在 SVG 查看
   const map = page.locator("#geo-map-canvas");
   const webgl =
     (await map.getAttribute("data-render-engine")) === "maplibre_webgl";
-  await button(page, "导入 GeoJSON").click();
-  await pickFile(page, Buffer.from(JSON.stringify(islandRoute)));
-  await button(page, "替换测距点").click();
+  await importIslands(page);
   const markers = map.locator(".atlas-compare:visible");
   await expect(markers).toHaveCount(3);
   await page.setViewportSize({ width: 800, height: 360 });
@@ -245,9 +260,9 @@ test("SVG 连点测距支持触控、键盘、移除末点和十二点上限，�
 }) => {
   const network = await init(page, true);
   await button(page, "清空测距点").click();
-  await button(page, "连点测距").click();
+  await button(page, "连点测距").press("Enter");
   const map = page.locator("#geo-svg-atlas");
-  await map.focus();
+  await expect(map).toBeFocused();
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
   await expect(page.locator("#geo-map-canvas [role=status]")).toContainText(
@@ -264,7 +279,8 @@ test("SVG 连点测距支持触控、键盘、移除末点和十二点上限，�
   else await page.mouse.click(x, y);
   await expect(page.locator("#geo-tab-compare")).toContainText("3");
   await button(page, "移除末点").click();
-  await page.keyboard.press("Escape");
+  await map.press("Escape");
+  await expect(button(page, "连点测距")).toBeFocused();
   await expect(button(page, "连点测距")).toHaveAttribute(
     "aria-pressed",
     "false",

@@ -106,6 +106,7 @@ export function MapViewport({
 }: Props) {
   const { theme } = useAppUI();
   const root = useRef<HTMLDivElement>(null);
+  const ruler = useRef<HTMLButtonElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const [webgl, setMap] = useState<GeoMap | null>(null);
   const [preferSvg, setPreferSvg] = useState(false);
@@ -263,9 +264,14 @@ export function MapViewport({
             feature?.properties?.code,
           );
         });
-        current.getCanvas().addEventListener("keydown", (e) => {
-          if (e.key === "Enter") {
-            const c = current.getCenter();
+        const canvas = current.getCanvas();
+        canvas.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" && !e.repeat) {
+            // 入图留白会移动地理中心，回车应命中可见准星。
+            const c = current.unproject([
+              canvas.clientWidth / 2,
+              canvas.clientHeight / 2,
+            ]);
             selection.current(cleanPoint(c.lat, c.lng), false);
           }
         });
@@ -492,8 +498,11 @@ export function MapViewport({
         !(e.target instanceof Element && e.target.closest("dialog"))
       ) {
         if (options) setOptions(false);
-        else if (drawing.active) toggleDrawing(false);
-        else setExpanded(false);
+        else if (drawing.active) {
+          toggleDrawing(false);
+          if (e.target instanceof Node && root.current?.contains(e.target))
+            ruler.current?.focus();
+        } else setExpanded(false);
       }
     };
     document.addEventListener("keydown", escape);
@@ -680,11 +689,23 @@ export function MapViewport({
             {!news && onMeasure && (
               <button
                 type="button"
+                ref={ruler}
                 aria-label="连点测距"
                 title="连点测距"
                 aria-pressed={drawing.active}
-                onClick={() => {
-                  if (!drawing.active) disableStreets();
+                onClick={(e) => {
+                  if (!drawing.active) {
+                    disableStreets();
+                    if (e.detail === 0)
+                      requestAnimationFrame(() => {
+                        const surface =
+                          map?.getCanvas() ??
+                          root.current?.querySelector<SVGSVGElement>(
+                            "#geo-svg-atlas",
+                          );
+                        surface?.focus();
+                      });
+                  }
                   toggleDrawing(!drawing.active);
                 }}
               >
