@@ -11,6 +11,11 @@ export interface CacheAdapter {
   get<T>(key: string): Promise<T | null>;
   set<T>(key: string, value: T, ttlSeconds: number): Promise<void>;
   del(key: string): Promise<void>;
+  /** Compare the exact serialized JSON value. null denotes absence/deletion.
+   * Updating a value never extends its original TTL. */
+  compareExchange<T extends object>(
+    key: string, expected: T | null, next: T | null, ttlSeconds: number
+  ): Promise<boolean>;
   checkRateLimit(
     bucketKey: string,
     maxRequests: number,
@@ -67,6 +72,22 @@ export class MemoryLruCacheAdapter implements CacheAdapter {
 
   async del(key: string): Promise<void> {
     this.store.delete(key);
+  }
+
+  async compareExchange<T extends object>(
+    key: string, expected: T | null, next: T | null, ttlSeconds: number
+  ): Promise<boolean> {
+    const current = this.store.get(key);
+    const valid = current && current.expiresAt > Date.now() ? current : undefined;
+    if ((valid?.raw ?? null) !== (expected === null ? null : JSON.stringify(expected)))
+      return false;
+    if (next === null) this.store.delete(key);
+    else if (valid) valid.raw = JSON.stringify(next);
+    else {
+      // set mutates this Map synchronously, with no yield between check and insert.
+      await this.set(key, next, ttlSeconds);
+    }
+    return true;
   }
 
   async checkRateLimit(
@@ -141,6 +162,26 @@ export class RedisCacheAdapter implements CacheAdapter {
 
   async del(key: string): Promise<void> {
     await this.client.del(key);
+  }
+
+  async compareExchange<T extends object>(
+    key: string, expected: T | null, next: T | null, ttlSeconds: number
+  ): Promise<boolean> {
+    // Use one Redis operation across all server processes. Empty strings are
+    // sentinels here, never serialized JSON objects.
+    const result = await this.client.eval(
+      `local current = redis.call("GET", KEYS[1]) or ""
+       if current ~= ARGV[1] then return 0 end
+       if ARGV[2] == "" then redis.call("DEL", KEYS[1])
+       elseif current == "" then redis.call("SET", KEYS[1], ARGV[2], "EX", ARGV[3])
+       else redis.call("SET", KEYS[1], ARGV[2], "KEEPTTL") end
+       return 1`,
+      1, key,
+      expected === null ? "" : JSON.stringify(expected),
+      next === null ? "" : JSON.stringify(next),
+      ttlSeconds
+    );
+    return result === 1;
   }
 
   async checkRateLimit(
