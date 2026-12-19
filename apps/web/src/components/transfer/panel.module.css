@@ -28,6 +28,7 @@
   gap: 16px;
 }
 .stack h2,
+.slot h3,
 .side h2 {
   display: flex;
   align-items: center;
@@ -290,4 +291,71 @@
   .roles span {
     display: none;
   }
+}
+.trusted,
+.peer,
+.slot,
+.revoke {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  min-width: 0;
+}
+.peer,
+.slot {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  padding: clamp(12px, 2.5cqi, 20px);
+}
+.peer > span {
+  color: var(--fg-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.slot > strong {
+  color: var(--accent-primary);
+  font-size: 14px;
+}
+
+.once {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 18px;
+}
+.stack h3 {
+  font-size: 15px;
+  line-height: 1.4;
+}
+.stack label,
+.packet {
+  min-width: 0;
+  width: 100%;
+}
+.wide {
+  grid-column: 1/-1;
+}
+.stack .packet {
+  min-height: 88px;
+  line-height: 1.55;
+  word-break: break-all;
+  white-space: pre-wrap;
+  resize: vertical;
+  font-family: var(--mono);
+}
+.packet[readonly] {
+  user-select: all;
+}
+@container (max-width:470px) {
+  .stack button {
+    min-height: 42px;
+    white-space: normal;
+  }
+  .stack input,
+  .stack textarea {
+    font-size: 16px;
+  }
+}
+
+.stack .slot h3 {
+  font-size: 17px;
 }

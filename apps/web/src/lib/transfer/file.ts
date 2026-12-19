@@ -2,6 +2,8 @@ import { sha256 } from "./protection";
 
 export const MAX_FILE = 16 * 1024 * 1024;
 export const CHUNK = 16 * 1024;
+export const TEXT_LIMIT = 8 * 1024 * 1024;
+export const TEXT_ACCEPT = [".json", ".geojson", ".txt", ".md", ".ics"];
 export const ACCEPT = [
   ".json",
   ".geojson",
@@ -44,11 +46,37 @@ export function validateFile(name: string, size: number) {
     );
 }
 
-export async function prepareFile(file: File): Promise<FileOffer> {
+export function checkTextFile(meta: { name: string; size: number }) {
+  if (
+    meta.size > TEXT_LIMIT ||
+    !TEXT_ACCEPT.some((ext) => meta.name.toLowerCase().endsWith(ext))
+  )
+    throw new TransferError(
+      "Android 工作台接收时，仅支持 8 MiB 以内的 UTF-8 文本。请用系统浏览器收取其他文件。",
+    );
+}
+export function decodeTextFile(bytes: ArrayBuffer) {
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+      bytes,
+    );
+  } catch {
+    throw new TransferError(
+      "文件不是有效的 UTF-8 文本，请改用系统浏览器传输。",
+    );
+  }
+}
+
+export async function prepareFile(
+  file: File,
+  textOnly = false,
+): Promise<FileOffer> {
   validateFile(file.name, file.size);
+  if (textOnly) checkTextFile(file);
   const bytes = await file.arrayBuffer();
   if (bytes.byteLength !== file.size)
     throw new TransferError("读取的文件大小发生变化，请重新选择。");
+  if (textOnly) decodeTextFile(bytes);
   return {
     meta: { name: file.name, size: file.size, digest: await sha256(bytes) },
     bytes,
@@ -84,12 +112,13 @@ export class Receiver {
     this.written += chunk.byteLength;
     return this.written;
   }
-  async finish() {
+  async finish(textOnly = false) {
     if (
       this.written !== this.data.length ||
       (await sha256(this.data.buffer)) !== this.meta.digest
     )
       throw new TransferError("文件不完整或校验失败，已丢弃本次传输。");
+    if (textOnly) decodeTextFile(this.data.buffer);
     return new Blob([this.data], { type: "application/octet-stream" });
   }
 }

@@ -1,5 +1,6 @@
 import {
   CHUNK,
+  checkTextFile,
   prepareFile,
   readMeta,
   Receiver,
@@ -23,7 +24,7 @@ export type Transport = {
   signal: AbortSignal;
 };
 
-// A single ordered and reliable channel carries exactly one file. Incoming
+// One pipe carries one file in one direction. Incoming
 // control messages are never used as HTML, URLs, or download triggers.
 export class FilePipe {
   private selection?: FileOffer;
@@ -34,10 +35,14 @@ export class FilePipe {
   constructor(
     private readonly io: Transport,
     private readonly direction: Direction,
-    label: string,
+    label: string | { deviceConfirmed: true },
     private readonly emit: (state: FileStep) => void,
+    private readonly textOnly = false,
   ) {
-    this.current = { step: "verify", label, local: false, remote: false };
+    this.current =
+      typeof label === "string"
+        ? { step: "verify", label, local: false, remote: false }
+        : { step: "select" };
     emit(this.current);
   }
 
@@ -64,7 +69,7 @@ export class FilePipe {
     if (this.direction !== "send" || this.current.step !== "select") return;
     this.set({ step: "hash" });
     try {
-      const selection = await prepareFile(file);
+      const selection = await prepareFile(file, this.textOnly);
       if (this.io.signal.aborted) return;
       this.selection = selection;
       this.set({ step: "review", meta: selection.meta });
@@ -134,7 +139,7 @@ export class FilePipe {
     this.progress(meta, done);
     if (done === meta.size) {
       this.set({ step: "checking", meta });
-      const file = await this.reader.finish();
+      const file = await this.reader.finish(this.textOnly);
       this.reader = undefined;
       if (this.io.signal.aborted) return;
       this.send("received");
@@ -168,7 +173,9 @@ export class FilePipe {
         !("meta" in frame)
       )
         this.invalid();
-      this.set({ step: "approval", meta: readMeta(frame.meta) });
+      const meta = readMeta(frame.meta);
+      if (this.textOnly) checkTextFile(meta);
+      this.set({ step: "approval", meta });
     } else if (this.current.step === "approval") {
       if (frame.type === "accepted") return this.write();
       if (frame.type !== "declined") this.invalid();

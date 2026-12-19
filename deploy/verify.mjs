@@ -67,6 +67,11 @@ assert.equal(
   "89504e470d0a1a0a",
 );
 console.log("站点、工作区、管理权限、地图、榜单、截图、许可和下载页通过");
+if (matchRelease) {
+  const local = await request("/api/desktop/orbit", 403);
+  assert.match(local.headers.get("cache-control") ?? "", /no-store/);
+  console.log("公网拒绝桌面配对接口");
+}
 if (verify || matchRelease) {
   const manifest = await (await request("/downloads/clients.json")).json();
   const jimi = await (await request("/jimi-master")).text();

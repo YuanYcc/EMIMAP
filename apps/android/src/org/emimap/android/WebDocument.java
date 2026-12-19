@@ -44,6 +44,8 @@ final class WebDocument {
       if (input == null) continue;
       for (String raw : input.split(",")) {
         String type = raw.trim().toLowerCase(java.util.Locale.ROOT);
+        if (type.equals("text/markdown") || type.equals(".md")) types.add("text/markdown");
+        if (type.equals("text/calendar") || type.equals(".ics")) types.add("text/calendar");
         if (type.equals("text/html") || type.equals(".html") || type.equals(".htm")) types.add("text/html");
         if (type.equals("application/geo+json") || type.equals(".geojson")) {
           types.add("application/geo+json");

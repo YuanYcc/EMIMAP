@@ -36,6 +36,7 @@ function childEnvironment(profile, folder, token, port) {
     "LC_ALL",
     "TMPDIR",
     "XDG_CACHE_HOME",
+    "XDG_DATA_HOME",
   ]) {
     if (process.env[name]) env[name] = process.env[name];
   }

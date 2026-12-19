@@ -25,6 +25,7 @@ import {
 } from "@/lib/client/api";
 import type { ConsoleSnapshot, ManualJob } from "@/lib/console/model";
 import { TaskBoard } from "./task-board";
+import { LocalOrbit } from "./orbit-local";
 import { OrbitPanel, ReserveDialog } from "./orbit-panel";
 import { asSample, Monitor, type Sample } from "./monitor";
 import "./console.css";
@@ -52,6 +53,7 @@ export function ConsoleWorkspace({
   adminActions?: ReactNode;
 }) {
   const { platform } = useAppUI();
+  const [externalOrbit, setExternalOrbit] = useState(false);
   const [tab, setTab] = useState<Tab>(initial);
   const [taskTarget, revisit] = useState(0);
   useEffect(() => {
@@ -204,6 +206,12 @@ export function ConsoleWorkspace({
           </div>
         )}
       </div>
+      {tab === "orbit" && access && platform === "desktop" && (
+        <LocalOrbit
+          external={setExternalOrbit}
+          refresh={() => void refresh(true)}
+        />
+      )}
       {error && (
         <p className="em-alert" role="alert">
           {error}
@@ -236,7 +244,7 @@ export function ConsoleWorkspace({
           </h3>
           <p>
             {tab === "orbit"
-              ? "登录后可查看工具配额、重置时间及项目预约。"
+              ? "此处连接的是站长的服务。个人设备配对无需登录，请使用桌面版或「玩机器」。"
               : "登录后可查看进程、缓存、数据库和新闻索引。"}
           </p>
           <Link href="/login" prefetch={false} className="em-btn em-primary">
@@ -247,6 +255,7 @@ export function ConsoleWorkspace({
       ) : data ? (
         tab === "orbit" ? (
           <OrbitPanel
+            local={platform === "desktop" && !externalOrbit}
             data={data.orbit}
             write={write}
             create={() => reserve(manual)}

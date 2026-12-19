@@ -4,6 +4,8 @@
 
 [中文](README.md) · [Download v0.5.0](https://github.com/YuanYcc/EMIMAP/releases/tag/v0.5.0) · [MIT license](LICENSE)
 
+**On main (0.5.1)**　[Pair a phone and a computer](docs/transfer.md) for two-way file transfers without an account. The desktop console can [connect to OrbitRun](docs/orbitrun.md) on the same machine for quota readings and optional manual reservations. The published v0.5.0 downloads predate these features.
+
 ![A six-stop loop across the Pacific with the stops and great-circle distances listed alongside the map](https://raw.githubusercontent.com/YuanYcc/EMIMAP/v0.5.0/docs/images/distance.png)
 
 The interface is primarily in Chinese. Try Tokyo, London and New York in **地点分析** (location analysis).
@@ -30,7 +32,7 @@ Project notes and tasks live in the current browser. Export them before switchin
 
 ## Build and contribute
 
-The default branch includes v0.5.0. Use Node.js 24 and the tagged source to reproduce this release.
+Clone the default branch for development. To reproduce the published release, use Node.js 24 and the tag below.
 
 ```sh
 git clone --branch v0.5.0 --depth 1 https://github.com/YuanYcc/EMIMAP.git

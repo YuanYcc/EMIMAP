@@ -36,6 +36,8 @@ async function run(first) {
   };
   for (const key of Object.keys(env))
     if (key.startsWith("EMIMAP_LOCAL_ORBITRUN_")) delete env[key];
+  const fixture=process.env.EMIMAP_ORBIT_FIXTURE;
+  if(fixture)env.XDG_DATA_HOME=env.LOCALAPPDATA=fixture;
   const app = await electron.launch({
     executablePath,
     args: [stage],
@@ -75,6 +77,11 @@ async function run(first) {
     assert.equal(client.health, 200);
     assert.equal(client.admin, 200);
     console.log("本机服务已启动，工作区端口和预加载桥检查通过", client.version);
+    if(fixture)await (await import("./desktop-orbit.mjs")).exerciseLink(page,fixture,first);
+    if (first && process.env.EMIMAP_DEVICE_FIXTURE)
+      await (await import("./desktop-device.mjs")).exerciseDirect(
+        page, process.env.EMIMAP_DEVICE_FIXTURE,
+      );
     if (first) {
       await page.locator("#header-ai-trigger").click();
       const site = page.getByLabel("站点根地址");

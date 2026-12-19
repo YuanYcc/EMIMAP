@@ -34,9 +34,38 @@ export function readCode(value: string, origin: string) {
 }
 
 export type Direction = "send" | "receive";
-type Purpose = "offer" | "answer";
-type Setup = { direction: Direction; sdp: string };
-const additional = (purpose: Purpose) => utf8.encode("EMIMAP/1/" + purpose);
+export type Purpose = "offer" | "answer";
+export const deviceLabels = {
+  browser: "电脑浏览器",
+  phone: "手机浏览器",
+  android: "Android 工作台",
+  desktop: "桌面工作台",
+};
+export type DeviceKind = keyof typeof deviceLabels;
+export type DeviceSetup = {
+  direction: "both";
+  sdp: string;
+  client: DeviceKind;
+  // Only first contact includes an ECDH public key. Answers bind the whole offer.
+  publicKey?: string;
+  replyTo?: string;
+};
+type Setup = { direction: Direction; sdp: string } | DeviceSetup;
+export const digestText = (text: string) => sha256(utf8.encode(text).buffer);
+export function manualPacket(purpose: Purpose, packet: string) {
+  return "EMIMAP/2/" + purpose + "." + packet;
+}
+export function readManual(purpose: Purpose, text: string) {
+  const prefix = manualPacket(purpose, "");
+  const input = text.trim();
+  const packet = input.slice(prefix.length);
+  return input.startsWith(prefix) &&
+    packet.length >= 96 &&
+    packet.length <= MAX_PACKET &&
+    /^[a-zA-Z0-9+/]+={0,2}$/.test(packet)
+    ? packet
+    : "";
+}
 
 export async function invitation(code: string) {
   if (!/^[a-f0-9]{32}$/.test(code)) throw Error("code");
@@ -50,6 +79,14 @@ export async function invitation(code: string) {
     "encrypt",
     "decrypt",
   ]);
+  return signaling(id, key, false);
+}
+
+export function signaling(id: string, key: CryptoKey, linked = true) {
+  const additional = (purpose: Purpose) =>
+    utf8.encode(
+      (linked ? "EMIMAP/2/linked/" + id + "/" : "EMIMAP/1/") + purpose,
+    );
   return {
     id,
     async seal(purpose: Purpose, setup: Setup) {
@@ -86,7 +123,9 @@ export async function invitation(code: string) {
       // Use the platform's WebRTC parser. Only one data channel transport is
       // allowed, with host candidates and no audio/video negotiation.
       if (
-        (data?.direction !== "send" && data?.direction !== "receive") ||
+        (data?.direction !== "send" &&
+          data?.direction !== "receive" &&
+          data?.direction !== "both") ||
         typeof sdp !== "string" ||
         !/^v=0\r?\n/.test(sdp) ||
         (sdp.match(/^m=/gm) ?? []).length !== 1 ||
@@ -102,6 +141,29 @@ export async function invitation(code: string) {
           )
       )
         throw Error("invalid data session");
+      if (data.direction === "both") {
+        if (
+          typeof data.client !== "string" ||
+          !Object.hasOwn(deviceLabels, data.client) ||
+          (linked
+            ? data.publicKey !== undefined
+            : typeof data.publicKey !== "string" ||
+              !/^[a-zA-Z0-9+/]{87}=$/.test(data.publicKey)) ||
+          (purpose === "offer"
+            ? data.replyTo !== undefined
+            : typeof data.replyTo !== "string" ||
+              !/^[a-f0-9]{64}$/.test(data.replyTo))
+        )
+          throw Error("invalid device description");
+        return {
+          direction: "both",
+          sdp,
+          client: data.client,
+          publicKey: data.publicKey,
+          replyTo: data.replyTo,
+        };
+      }
+      if (linked) throw Error("invalid device direction");
       return { direction: data.direction, sdp };
     },
   };

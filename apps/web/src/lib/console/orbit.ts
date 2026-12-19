@@ -1,3 +1,4 @@
+import { companion, signLocal } from "./orbit-local";
 import { randomUUID } from "node:crypto";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
@@ -75,7 +76,15 @@ export function manualPayload(input: ManualJob) {
     ...(input.resetsAt ? { resets_at: input.resetsAt } : {}),
   };
 }
-type Connection = Extract<ReturnType<typeof orbitConfig>, { state: "ready" }>;
+type Connection = Extract<
+  ReturnType<typeof orbitConfig>,
+  { state: "ready" }
+> & { localKey?: string };
+async function resolveOrbit(env: NodeJS.ProcessEnv) {
+  const standard = orbitConfig(env);
+  if (standard.state !== "disabled") return standard;
+  return (await companion(env)) ?? standard;
+}
 function requester(conf: Connection): Transport {
   return (path, job, key) =>
     new Promise((resolve) => {
@@ -84,6 +93,9 @@ function requester(conf: Connection): Transport {
       if (path === "quota") url.search = "?provider=codex&quota=five_hour";
       const run = url.protocol === "https:" ? httpsRequest : httpRequest;
       const body = job ? JSON.stringify(manualPayload(job)) : undefined;
+      const signed = conf.localKey
+        ? signLocal(conf.localKey, url, body, key)
+        : undefined;
       const timer = setTimeout(() => {
         resolve({ state: "timeout" });
         req.destroy();
@@ -100,6 +112,7 @@ function requester(conf: Connection): Transport {
           headers: {
             Accept: "application/json",
             "X-Requested-With": "EMIMAP",
+            ...signed?.headers,
             ...(conf.auth ? { Authorization: conf.auth } : {}),
             ...(body
               ? {
@@ -111,6 +124,11 @@ function requester(conf: Connection): Transport {
           },
         },
         (res) => {
+          if (signed && !signed.accepts(res.headers["x-emimap-proof"])) {
+            finish("denied");
+            res.destroy();
+            return;
+          }
           const status = res.statusCode || 0;
           if (status !== 200 && !(job && status === 201)) {
             finish(
@@ -224,13 +242,15 @@ export async function readOrbit(
   transport?: Transport,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<Integration> {
-  const config = orbitConfig(env);
+  const config = await resolveOrbit(env);
   if (config.state !== "ready") return blank(config.state);
   if (transport || env !== process.env)
     return snapshot(transport ?? requester(config), config.writable);
   if (
     pending?.config.base.href === config.base.href &&
     pending.config.auth === config.auth &&
+    pending.config.localKey ===
+      ("localKey" in config ? config.localKey : undefined) &&
     pending.config.writable === config.writable
   )
     return pending.value;
@@ -249,7 +269,7 @@ export async function reserve(
   env: NodeJS.ProcessEnv = process.env,
   key: string = randomUUID(),
 ): Promise<Integration["queue"]> {
-  const config = orbitConfig(env);
+  const config = await resolveOrbit(env);
   if (config.state !== "ready" || !config.writable)
     return emptyQueue("disabled");
   const validated = manualJobSchema.parse(input);

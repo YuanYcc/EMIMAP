@@ -166,6 +166,9 @@ public final class CoreTests {
     expectInvalid(() -> WebDocument.script(id, -2));
     check(WebDocument.accept(new String[] { "*/*", "application/pdf" }).length == 2);
     check(java.util.Arrays.asList(WebDocument.accept(new String[] { ".json, TEXT/HTML" })).contains("text/html"));
+    check(java.util.Arrays.asList(WebDocument.accept(new String[] { ".md, .ics" })).contains("text/markdown"));
+    check(java.util.Arrays.asList(WebDocument.accept(new String[] { "text/calendar" })).contains("text/calendar"));
+    check(!java.util.Arrays.asList(WebDocument.accept(new String[] { ".html" })).contains("text/calendar"));
     check(java.util.Arrays.asList(WebDocument.accept(new String[] { ".geojson" })).contains("application/geo+json"));
     for (String raw : new String[] { null, target + "/", target + "?x=1", target + "#a", "emimap-export://save/1", "https://save/" + id }) {
       check(WebDocument.request(raw) == null);

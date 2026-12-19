@@ -1,0 +1,32 @@
+.hint {
+  position: fixed;
+  inset: auto 20px 20px auto;
+  z-index: 80;
+  width: min(390px, calc(100vw - 40px));
+  padding: 18px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+  box-shadow: var(--shadow-flyout);
+}
+.hint > svg,
+.hint a,
+.box h2 svg {
+  color: var(--accent-primary);
+}
+.hint a {
+  font-size: 14px;
+  font-weight: 650;
+}
+.hint p {
+  margin: 6px 0 10px;
+}
+.box {
+  display: grid;
+  gap: 12px;
+}
+.box h2 {
+  margin: 0;
+  flex-wrap: wrap;
+}

@@ -346,7 +346,7 @@ final class SitePanel {
         try {
           String license = PersonalModel.read(ui.getAssets().open("LICENSE.txt"), 32768);
           new AlertDialog.Builder(ui)
-            .setTitle("EMIMAP · 0.5.0")
+            .setTitle("EMIMAP · 0.5.1")
             .setMessage(license)
             .setPositiveButton("关闭", null)
             .show();

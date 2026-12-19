@@ -111,7 +111,7 @@ function QueuePanel({
                 ? "当前保留上次读取的队列，写入已暂停。"
                 : queue.writable
                   ? "仅登记手动预约，未授权执行命令或分派任务。"
-                  : "只读连接。队列写入由部署配置控制。"}
+                  : "只读连接。需要登记预约时，请检查双方的授权设置。"}
       </p>
       <div className="orbit-reference">
         <strong>Codex · 5 小时窗口</strong>
@@ -170,10 +170,12 @@ function QueuePanel({
 }
 
 export function OrbitPanel({
+  local,
   data,
   write,
   create,
 }: {
+  local: boolean;
   data: Integration;
   write: boolean;
   create: () => void;
@@ -201,11 +203,13 @@ export function OrbitPanel({
                 data.latencyMs +
                 " ms · " +
                 dateUTC(data.checkedAt)
-              : data.state === "disabled"
-                ? "配置独立服务后可读取配额与队列。"
-                : data.state === "denied"
-                  ? "健康检查可用不代表已获得授权，请核对 OrbitRun 的服务账号和密码。"
-                  : "请检查服务地址、网络和凭据。本地项目任务仍可使用。"}
+              : local
+                ? "请检查本机配对状态，两个应用都需保持运行。任务看板仍可独立使用。"
+                : data.state === "disabled"
+                  ? "配置独立服务后可读取配额与队列。"
+                  : data.state === "denied"
+                    ? "健康检查可用不代表已获得授权，请核对 OrbitRun 的服务账号和密码。"
+                    : "请检查服务地址、网络和凭据。本地项目任务仍可使用。"}
           </p>
         </div>
         <a
@@ -227,7 +231,7 @@ export function OrbitPanel({
           <OrbitReadings data={data} now={now} />
           <QueuePanel data={data} write={write} create={create} now={now} />
         </div>
-      ) : (
+      ) : local ? null : (
         <section className="ops-panel em-panel">
           <h2>连接说明</h2>
           <ol className="ops-instructions">

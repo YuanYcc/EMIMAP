@@ -4,6 +4,8 @@
 
 [English](README.en.md) · [下载 v0.5.0 正式版](https://github.com/YuanYcc/EMIMAP/releases/tag/v0.5.0) · [使用手册](https://github.com/YuanYcc/EMIMAP/blob/v0.5.0/docs/user-guide.md) · [MIT](LICENSE)
 
+**main · 0.5.1**　电脑和手机可以免注册[双向传文件](docs/transfer.md)。桌面端可在「控制台 → OrbitRun」与[同机 OrbitRun 配对](docs/orbitrun.md)，查看额度，按需开启手动预约。这些功能需要新版客户端或网页，上方正式版链接仍指向 v0.5.0。
+
 ![从东京经新加坡、珀斯、悉尼、奥克兰和苏瓦回到东京。地图与右侧列表同步显示路线、顺序和每段大圆距离](https://raw.githubusercontent.com/YuanYcc/EMIMAP/v0.5.0/docs/images/distance.png)
 
 ## 第一次打开，试试东京、伦敦和纽约
@@ -41,7 +43,7 @@ node runtime/start.cjs
 
 - **浏览器**保存项目资料库和任务。换浏览器或域名前分别导出备份，服务器备份不包含这些资料。
 - **服务器**保存网址和公开新闻索引。新闻更新、在线检索与街道图层需要联网。模型功能可选，个人模型请求可能经过你使用的服务器。
-- **设备间传文件**用同一 HTTPS 站点配对，两端确认后通过 WebRTC 直传，单文件最多 16 MiB。[网络要求和限制](https://github.com/YuanYcc/EMIMAP/blob/v0.5.0/docs/transfer.md)
+- **设备间传文件**可用同一 HTTPS 站点配对，0.5.1 还支持手动交换连接信息。两端确认后通过 WebRTC 直传，单文件最多 16 MiB，Android 内置工作台限 8 MiB 文本。[网络要求和限制](docs/transfer.md)
 
 <details>
 <summary>查看项目资料库实测截图</summary>
@@ -52,7 +54,7 @@ node runtime/start.cjs
 
 ## 开发与反馈
 
-默认分支 `main` 已合入 v0.5.0。可查看 [正式版源码](https://github.com/YuanYcc/EMIMAP/tree/v0.5.0) 和 [服务器部署指南](deploy/agentmapqa.md)。
+开发最新代码请克隆默认分支 `main`，下方示例固定到正式版。可查看 [正式版源码](https://github.com/YuanYcc/EMIMAP/tree/v0.5.0) 和 [服务器部署指南](deploy/agentmapqa.md)。
 
 ```sh
 git clone --branch v0.5.0 --depth 1 https://github.com/YuanYcc/EMIMAP.git

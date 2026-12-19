@@ -19,7 +19,7 @@ Android 8.0+（API 26），目标 API 36。原生部分采用 Java 和 Android �
 
 可从站点工具打开地图、项目资料库、项目控制台、网址、资源检索或网页跑分。内置网页使用独立的 `:online` 进程，检测到低于 111 的 WebView 会提示更新或使用系统浏览器。若网页组件意外退出，原生模式和读取在线榜单仍可用。验证后不会自动打开网页。系统浏览器、应用内网页和原生记录各自独立，清除站点数据前先备份。
 
-网页无法直接读本机报告。导入由你在系统文件选择器中指定文档。新版网页导出时，手动选择保存，应用从当前导出对话框分段取出文本，再由你选保存位置，最多 8 MiB。旧版客户端可复制文本。无常驻 JavaScript 原生桥，不允许任意文件访问、混合内容或第三方 Cookie。「设备直传」请用系统浏览器在同一 HTTPS 站点配对。
+网页无法直接读本机报告。导入由你在系统文件选择器中指定文档。新版网页导出时，手动选择保存，应用从当前导出对话框分段取出文本，再由你选保存位置，最多 8 MiB。旧版客户端可复制文本。无常驻 JavaScript 原生桥，不允许任意文件访问、混合内容或第三方 Cookie。「玩机器 → 设备直传」支持免注册配对。工作台限 8 MiB 以内的 UTF-8 JSON、GeoJSON、TXT、MD 和 ICS 文件，其他格式请使用系统浏览器。详见[直传说明](../../docs/transfer.md)。
 
 榜单只接收用户主动运行并提交的浏览器 CPU-1 挑战。Java、浏览器与 Windows 原生负载都不同，原生成绩不进入浏览器排行。模拟器、虚拟机、节能、温度、前后台和图形驱动都影响测试。
 
@@ -43,10 +43,10 @@ python3 apps/android/build.py --keystore "$HOME/emimap-release.p12" --register
 unset EMIMAP_KEY_PASS
 ```
 
-APK 默认输出到根目录的 `out/`。该脚本会运行 JVM 测试，签名后校验签名、对齐、包名和权限。正式分发需使用项目方长期保管的签名并递增 manifest 中的 versionCode。交付只含开发版公钥摘要，没有私钥。
+APK 默认输出到根目录的 `out/`。该脚本会运行 JVM 测试，签名后校验签名、对齐、包名和权限。正式分发需使用项目方长期保管的签名并递增 manifest 中的 versionCode。交付只含签名证书公钥摘要，没有私钥。
 
 ```bash
-adb install -r out/EMIMAP-0.5.0-android.apk
+adb install -r out/EMIMAP-0.5.1-android.apk
 adb shell am start -W -n org.emimap.android/org.emimap.android.MainActivity
 ```
 

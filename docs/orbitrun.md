@@ -4,7 +4,19 @@ EMIMAP 把本地任务看板与独立的 [OrbitRun](https://github.com/YuanYcc/O
 
 两者独立部署，EMIMAP 仅由服务端访问固定的 v1 HTTP 接口。EMIMAP 的 MIT 分发包不包含 OrbitRun 的源码、前端或可执行文件。部署与修改 OrbitRun 时请单独遵循其 AGPL-3.0 及上游许可，见[第三方声明](../THIRD_PARTY_NOTICES.md)。
 
-## 从只读连接开始
+## 同一台电脑，免注册配对
+
+1. 使用支持本机授权的 OrbitRun 桌面版和 EMIMAP 0.5.1 或更新的桌面版。用同一系统用户至少启动一次 OrbitRun。网页、Android 及早期预览包无法使用本机授权。
+2. 在 OrbitRun 的 Agent 列表上方打开「EMIMAP 本机授权」。在 EMIMAP 点一次性提示中的「查看配对选项」，也可随时进入「控制台 → OrbitRun」，点「重新检查」和「配对并只读连接」。提示能关闭，会自行消失。
+3. 核对工具名称、读数时间与额度窗口。未采集到的数据保留为未知。只读模式不会写入队列。
+4. 确需手动预约时，在 OrbitRun 桌面配置目录的 `.env` 中启用 `ONWATCH_EXPERIMENTAL=1`，重启 OrbitRun。该开关也会开启其他实验功能。回到 EMIMAP 点击「允许手动预约」，逐次核对项目与预留比例。要结束写入，点「切回只读」。
+5. 在 EMIMAP 点「断开配对」，或关闭 OrbitRun 的授权开关。关闭授权会让当前密钥失效。若要彻底清除自动重连意愿，请同时在 EMIMAP 断开。已有预约、工具凭据和历史不会删除。
+
+连接只经过 127.0.0.1。OrbitRun 在当前用户的资料目录写入临时连接信息，Windows 使用 `%LOCALAPPDATA%\OrbitRun\DesktopPreview`，Linux 使用 `${XDG_DATA_HOME:-$HOME/.local/share}/OrbitRun/DesktopPreview`。密钥仅供本机进程验证请求与响应，前端不接收密钥。请保护系统账号，避免把运行中的资料目录同步给其他人。不要把连接文件或桌面端口对外公开。两个程序均需运行。已有 `ORBITRUN_BASE_URL` 的环境优先使用下面的独立服务配置。
+
+手机与电脑之间的[设备直传](transfer.md)另行配对，设备不能通过文件传输权限读取 OrbitRun。
+
+## 管理员配置独立服务
 
 1. 按 [OrbitRun 的部署说明](https://github.com/YuanYcc/OrbitRun) 启动独立服务。使用专门的管理账号和强密码。两端在同一台机器时，可设 `ONWATCH_HOST=127.0.0.1`、`ONWATCH_PORT=9211`。用 `ONWATCH_ADMIN_USER` 和 `ONWATCH_ADMIN_PASS` 提供服务凭据。检查 `GET /api/v1/health` 是否可用。该探针公开可读，仍需验证其他接口的权限。
 2. 在 **EMIMAP 服务端** 设置以下变量，重启后以管理员身份打开「OrbitRun」。不要使用 `NEXT_PUBLIC_` 前缀，也不要把密码写入 URL、仓库或任务卡。

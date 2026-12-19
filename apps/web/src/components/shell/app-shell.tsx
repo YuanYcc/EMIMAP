@@ -1,6 +1,7 @@
 "use client";
 import React, { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
+import { CompanionHint } from "@/components/console/orbit-local";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import {
@@ -132,6 +133,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Link>
         </nav>
       </header>
+      {platform === "desktop" &&
+        ready &&
+        !aiDrawerOpen &&
+        !commandOpen &&
+        pathname !== "/console" && <CompanionHint />}
       <main id="main-content" tabIndex={-1}>
         {children}
       </main>
