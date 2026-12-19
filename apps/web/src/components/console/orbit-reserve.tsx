@@ -18,7 +18,11 @@ import {
   type ManualJob,
   type OrbitJob,
 } from "@/lib/console/model";
-import { confirmedReset, safeLabel } from "@/lib/console/orbit-metrics";
+import {
+  confirmedReset,
+  reviewLimit,
+  safeLabel,
+} from "@/lib/console/orbit-metrics";
 import { useOrbitClock } from "./orbit-readings";
 
 export function ReserveDialog({
@@ -48,6 +52,7 @@ export function ReserveDialog({
   const now = useOrbitClock();
   const reset = confirmedReset(data?.codexWindow, now);
   const changed = !!draft.resetsAt && draft.resetsAt !== reset;
+  const warning = reviewLimit(data, draft, now);
   const exit = () => {
     if (sending.current) return;
     if (receipt || uncertain) done(!!receipt);
@@ -171,6 +176,15 @@ export function ReserveDialog({
               <p className="em-note">
                 提交前将再次核对重置时间。是否就绪取决于 OrbitRun
                 的样本、可用额度与其他预约。
+              </p>
+            )}
+            {warning && !receipt && !error && write && (
+              <p className="em-info" role="note">
+                同次采集的 5 小时余额
+                {warning === "threshold"
+                  ? "低于最低剩余要求"
+                  : "不足以覆盖预留比例"}
+                ，登记后可能受限。
               </p>
             )}
             {error && (

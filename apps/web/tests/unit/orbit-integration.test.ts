@@ -3,7 +3,11 @@ import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { manualPayload, readOrbit, reserve } from "@/lib/console/orbit";
 import { manualJobSchema, type OrbitReading } from "@/lib/console/model";
-import { balanceAfter, confirmedReset } from "@/lib/console/orbit-metrics";
+import {
+  balanceAfter,
+  confirmedReset,
+  reviewLimit,
+} from "@/lib/console/orbit-metrics";
 
 const now = Date.now();
 const iso = (minutes: number) => new Date(now + minutes * 60000).toISOString();
@@ -247,6 +251,39 @@ describe("OrbitRun 周期、可信状态与回执", () => {
     expect(JSON.stringify(result.queue)).not.toMatch(
       /secret|private|command|users/,
     );
+  });
+
+  it("核对页只对同一重置点的同期读数给出门槛提示", async () => {
+    const packets = {
+      health,
+      quota,
+      agents: { agents: [agent] },
+      queue: board,
+    };
+    const data = await readOrbit(
+      async (path) => ({ state: "ready", body: packets[path] }),
+      config,
+    );
+    const proposal = { ...job, resetsAt: iso(90) };
+    expect(reviewLimit(data, proposal, now)).toBe("threshold");
+    expect(
+      reviewLimit(data, { ...proposal, minRemaining: 64 }, now),
+    ).toBeUndefined();
+    expect(
+      reviewLimit(data, { ...proposal, minRemaining: 64, reserved: 65 }, now),
+    ).toBe("capacity");
+    expect(reviewLimit(data, job, now)).toBeUndefined();
+    expect(
+      reviewLimit(data, { ...proposal, resetsAt: iso(95) }, now),
+    ).toBeUndefined();
+    expect(
+      reviewLimit(
+        { ...data, codexWindow: { reset: iso(90), updated: iso(-3) } },
+        proposal,
+        now,
+      ),
+    ).toBeUndefined();
+    expect(reviewLimit(data, proposal, now + 16 * 60000)).toBeUndefined();
   });
 
   it("预约重置时间先复核，过期或变化时一次也不写", async () => {

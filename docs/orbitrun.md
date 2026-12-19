@@ -33,7 +33,7 @@ EMIMAP 只读取 OrbitRun 已存储的数据，不会主动要求提供方刷新
 
 从「项目任务」卡片或队列的「手动预约」进入，填写项目简称、类型、优先级 1 至 5、预留比例 0 至 100% 和最低剩余 1 至 100%。数字越大优先级越高。请避免把文件路径、网址或密钥写入项目名。
 
-当前 Codex 5 小时窗口存在可核对的近期重置时间时，表单默认勾选它。提交时会再次核对。没有重置点或取消勾选时仍可登记，但 OrbitRun 会把这条记录标为「受限」。点击「核对预约」后仍可返回修改。只有点击「确认发送预约」才写入，上游的比例字段用 0 至 1 的小数表示。
+当前 Codex 5 小时窗口存在可核对的近期重置时间时，表单默认勾选它。同次采样的 5 小时余额低于启动门槛或预留量时，核对页会提示这次预约可能受限。提交时会再次核对重置点。没有重置点或取消勾选时仍可登记，但 OrbitRun 会把这条记录标为「受限」。点击「核对预约」后仍可返回修改。只有点击「确认发送预约」才写入，上游的比例字段用 0 至 1 的小数表示。
 
 | 现象 | 如何处理 |
 | --- | --- |
@@ -43,7 +43,7 @@ EMIMAP 只读取 OrbitRun 已存储的数据，不会主动要求提供方刷新
 | HTTP 429 | 每分钟最多 10 次提交尝试，同一请求标识或相同内容 90 秒内限一次。先查看队列。多实例部署请使用共享缓存，单机内存缓存不能跨重启防重。 |
 | 结果未确认、网络中断 | 先检查队列，不要连续重试。页面展示、搜索和筛选最近 40 项，更早的记录请在 OrbitRun 核实。后台刷新失败会暂时锁定提交并保留当前核对内容或回执。管理会话过期则清空受保护的内容。 |
 
-EMIMAP 只在核对回执后对 `POST /api/admin/console` 返回 HTTP 201。实测两个上游版本使用 HTTP 200；兼容的 201 响应也要通过同一校验。旧服务须出现新的匹配记录，仅凭成功状态码无法确认写入。支持请求标识的配套分支还会校验 UUID v4、项目及预约参数。同一标识的重复写入在记录仍存在时只产生一条记录。跨进程写入保护要求所有写入方使用配套版本的队列锁，手改文件和旧进程不受保护。
+EMIMAP 只在核对回执后对 `POST /api/admin/console` 返回 HTTP 201。实测两个上游版本使用 HTTP 200，兼容的 201 响应也要通过同一校验。旧服务须出现新的匹配记录，仅凭成功状态码无法确认写入。支持请求标识的配套分支还会校验 UUID v4、项目及预约参数。同一标识的重复写入在记录仍存在时只产生一条记录。跨进程写入保护要求所有写入方使用配套版本的队列锁，手改文件和旧进程不受保护。
 
 ## 已验证的接口版本
 
@@ -57,15 +57,24 @@ EMIMAP 只在核对回执后对 `POST /api/admin/console` 返回 HTTP 201。实�
 
 ## 本机复验
 
-使用 Node.js 24、仓库指定的 pnpm 及 Playwright Chromium。OrbitRun 使用对应提交的 Go 工具链，本次主线构建使用 Go 1.26.11。以下命令假设两个独立仓库并列放置，在 EMIMAP 根目录运行。运行目录 `out/orbit-runtime` 必须尚不存在，重复构建可更换名称。若已有系统 Chromium，可通过 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` 指定路径。
+使用 Node.js 24、仓库指定的 pnpm 及 Playwright Chromium。OrbitRun 使用对应提交的 Go 工具链，本次主线构建使用 Go 1.26.11。以下命令假设两个独立仓库并列放置，在 EMIMAP 根目录运行。运行目录 `out/orbit-runtime` 必须尚不存在，重复构建可更换名称。默认用 Chromium。可通过 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` 指定系统 Chromium 的路径。设置 `ORBIT_TEST_BROWSER=firefox` 或 `ORBIT_TEST_BROWSER=webkit` 可用 Playwright 配套浏览器复验同一流程。生产环境的管理会话使用 Secure Cookie，部署时请确保浏览器通过 HTTPS 访问。WebKit 测试依赖 OpenSSL 1.1.1 或更新版本的命令行工具，仅在回环地址临时生成自签名证书，浏览器上下文限制在本次测试源。
 
 ```sh
 (cd ../OrbitRun && ./app.sh --build)
 pnpm install --frozen-lockfile
+node --test apps/web/tests/loopback-https.test.mjs
 pnpm --filter @omnikit/web exec vitest run tests/unit/orbit-integration.test.ts tests/unit/console.test.ts
 EMIMAP_STANDALONE=1 pnpm build
 node scripts/assemble-runtime.mjs out/orbit-runtime
 node apps/web/tests/orbit-live.mjs ../OrbitRun/onwatch out/orbit-runtime
+```
+
+可单独复验只读、停用、未开启实验队列、未设置服务凭据和配置错误。每种情况都会检查页面上没有提交入口，直接向管理接口写入也无法生成记录。
+
+```sh
+for mode in --read-only --disabled --no-queue --no-credentials --invalid-config; do
+  node apps/web/tests/orbit-live.mjs ../OrbitRun/onwatch out/orbit-runtime "$mode" || exit 1
+done
 ```
 
 仅对支持队列请求标识的配套分支追加压力测试。
@@ -74,4 +83,10 @@ node apps/web/tests/orbit-live.mjs ../OrbitRun/onwatch out/orbit-runtime
 node apps/web/tests/orbit-live.mjs ../OrbitRun/onwatch out/orbit-runtime --stress
 ```
 
-脚本只接受显式传入的本地可执行文件与构建目录。它在 `out/` 下创建临时主目录，在回环随机端口运行两个服务，使用随机测试凭据、离线数据和临时 SQLite 配额样本，结束时关闭服务并清理样本。需要截图时可设置 `ORBIT_TEST_CAPTURES` 为输出目录。测试不使用真实账号、外部模型或命令派发。压力测试以 8 路并发提交 24 次 CLI 写入和 24 对重复 HTTP 预约，核对 48 个独立项目，且每项均为未授权、无命令的手动记录。
+脚本只接受显式传入的本地可执行文件与构建目录。它在 `out/` 下创建临时主目录，在回环随机端口运行两个服务，使用随机测试凭据、离线数据和临时 SQLite 配额样本，结束时关闭服务并清理样本。需要截图时可设置 `ORBIT_TEST_CAPTURES` 为输出目录。测试不使用真实账号、外部模型或命令派发。压力测试先追加 26.4 万条乱序历史快照（52.8 万个配额值），核对当前的双窗口余额和队列状态，再以 8 路并发提交 24 次 CLI 写入和 24 对重复 HTTP 预约，核对 48 个独立项目，且每项均为未授权、无命令的手动记录。
+
+## 本次联调结果
+
+Linux x86-64 上，Chromium 分别连接上表三个 OrbitRun 实例，Firefox 与 WebKit 连接配套分支。三款浏览器均通过登录、余额核对、确认与取消、重复提交、任务隐私、掉线保留回执、读数过期和会话失效检查。检查了浅色和深色主题，以及 320、375、768、1024 和 1366 像素宽的页面布局。五种受限配置均未写入队列。
+
+配套分支在 26.4 万条历史快照下仍返回 64% 和 10.5% 两个最新余额。8 路混合写入获得 48 条不同预约，未发现覆盖或重复。作为查询性能对照，在配套分支优化历史查询前后分别生成同规模的连续两分钟采样，同时读取工具摘要、Codex 短周期和队列摘要。取每轮最慢接口的响应时间，三轮中位数从 3.89 秒降至 0.54 秒。该结果仅反映本机合成数据的表现，会随硬件、并发负载和历史分布变化。

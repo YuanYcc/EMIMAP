@@ -8,14 +8,33 @@ import { createServer } from "node:net";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
-import { chromium, expect as check } from "@playwright/test";
+import { createLoopbackHttps } from "./loopback-https.mjs";
+import { chromium, firefox, webkit, expect as check } from "@playwright/test";
 
-const expect = check.configure({ timeout: 12000 });
+const expect = check.configure({ timeout: 15000 });
+const engine = process.env.ORBIT_TEST_BROWSER || "chromium";
+const browsers = { chromium, firefox, webkit };
+if (!Object.hasOwn(browsers, engine))
+  throw Error("ORBIT_TEST_BROWSER must be chromium, firefox or webkit");
 
+// These configurations must never offer or store a reservation, even when
+// a caller posts directly to the administrator route.
+const accessCases = {
+  "--read-only": ["ready", "ready", 403, "只读连接"],
+  "--disabled": ["disabled", "disabled", 403, "未配置"],
+  "--no-queue": ["ready", "unsupported", 502, "未开放队列"],
+  "--no-credentials": ["denied", "denied", 403, "访问被拒绝"],
+  "--invalid-config": ["invalid", "invalid", 403, "配置无效"],
+};
 const [binary, runtime, option] = process.argv.slice(2);
-if (!binary || !runtime || (option && option !== "--stress"))
+const accessCase = Object.hasOwn(accessCases, option)
+  ? accessCases[option]
+  : undefined;
+if (!binary || !runtime || (option && option !== "--stress" && !accessCase))
   throw Error(
-    "node apps/web/tests/orbit-live.mjs PATH_TO_ORBITRUN PATH_TO_RUNTIME [--stress]",
+    "node apps/web/tests/orbit-live.mjs PATH_TO_ORBITRUN PATH_TO_RUNTIME [--stress|" +
+      Object.keys(accessCases).join("|") +
+      "]",
   );
 const executable = path.resolve(binary);
 const entry = path.resolve(runtime, "start.cjs");
@@ -109,6 +128,31 @@ function seedWindows() {
   }
 }
 
+// Roughly one year of two-minute polling. Insert older data after the four
+// current samples to catch implementations that trust IDs over timestamps.
+function seedLongHistory() {
+  const db = new DatabaseSync(dbPath, { readOnly: false });
+  try {
+    db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
+    const last = db
+      .prepare("SELECT MAX(id) AS id FROM codex_snapshots")
+      .get().id;
+    db.exec(`
+   WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<264000)
+   INSERT INTO codex_snapshots (captured_at,account_id,quota_count)
+   SELECT strftime('%Y-%m-%dT%H:%M:%SZ','now',printf('-%d seconds',i*120+1200)),1,2 FROM n;
+  `);
+    const insert =
+      db.prepare(`INSERT INTO codex_quota_values(snapshot_id,quota_name,utilization,resets_at)
+    SELECT id,?,99,captured_at FROM codex_snapshots WHERE id>?`);
+    for (const name of ["five_hour", "seven_day"])
+      assert.equal(insert.run(name, last).changes, 264000);
+    db.exec("COMMIT");
+  } finally {
+    db.close();
+  }
+}
+
 async function stress(url) {
   // 24 CLI writers and 24 HTTP reservations submitted twice. Each HTTP pair
   // uses a distinct request ID and must yield exactly one stored job.
@@ -185,21 +229,21 @@ async function stress(url) {
   console.log("8 路并发、72 次混合写入得到 48 个独立手动项目");
 }
 
-let browser;
-try {
+let browser, tls, context;
+async function verify() {
   const orbitPort = await port();
   const orbitURL = "http://127.0.0.1:" + orbitPort;
   const orbit = start(executable, ["--test", "--debugstdout"], {
     ONWATCH_HOST: "127.0.0.1",
     ONWATCH_PORT: orbitPort,
     ONWATCH_DB_PATH: dbPath,
-    ONWATCH_EXPERIMENTAL: "1",
+    ONWATCH_EXPERIMENTAL: option === "--no-queue" ? "0" : "1",
     ONWATCH_ADMIN_USER: "runner",
     ONWATCH_ADMIN_PASS: password,
   });
   await ready(orbit, orbitURL + "/api/v1/health");
   const webPort = await port();
-  const baseURL = "http://127.0.0.1:" + webPort;
+  const upstream = "http://127.0.0.1:" + webPort;
   const web = start(process.execPath, [entry], {
     PORT: webPort,
     EMIMAP_BIND: "127.0.0.1",
@@ -209,23 +253,40 @@ try {
     ORBITRUN_BASE_URL: orbitURL,
     ORBITRUN_USER: "runner",
     ORBITRUN_PASSWORD: password,
-    ORBITRUN_QUEUE_WRITE: "1",
+    ORBITRUN_QUEUE_WRITE: option === "--read-only" ? "0" : "1",
+    ...(option === "--no-credentials"
+      ? { ORBITRUN_USER: "", ORBITRUN_PASSWORD: "" }
+      : {}),
+    ...(option === "--disabled" ? { ORBITRUN_BASE_URL: "" } : {}),
+    ...(option === "--invalid-config"
+      ? { ORBITRUN_BASE_URL: "http://nonlocal.invalid" }
+      : {}),
   });
-  await ready(web, baseURL + "/api/health");
-  const chromiumPath =
-    process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ||
-    (await access("/usr/bin/chromium").then(
-      () => "/usr/bin/chromium",
-      () => undefined,
-    ));
-  browser = await chromium.launch({
-    executablePath: chromiumPath,
-    args: ["--disable-dev-shm-usage"],
-  });
-  const page = await browser.newPage({
-    baseURL,
+  await ready(web, upstream + "/api/health");
+  if (engine === "webkit")
+    tls = await createLoopbackHttps(upstream, { tmpRoot: home });
+  const baseURL = tls?.origin ?? upstream;
+  if (engine === "chromium") {
+    const chromiumPath =
+      process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ||
+      (await access("/usr/bin/chromium").then(
+        () => "/usr/bin/chromium",
+        () => undefined,
+      ));
+    browser = await chromium.launch({
+      executablePath: chromiumPath,
+      args: ["--disable-dev-shm-usage"],
+    });
+  } else browser = await browsers[engine].launch();
+  const options = {
+    colorScheme: "light",
     viewport: { width: 1366, height: 900 },
-  });
+  };
+  context = tls
+    ? await tls.newContext(browser, options)
+    : await browser.newContext({ ...options, baseURL });
+  const page = await context.newPage();
+  page.setDefaultTimeout(45000);
   const errors = [];
   page.on("pageerror", (err) => errors.push(err.name));
   const api = "/api/admin/console";
@@ -314,6 +375,31 @@ try {
   await button("登录").click();
   await page.waitForURL("**/admin");
   await page.locator("#console-orbit").click();
+  if (accessCase) {
+    const [state, queue, status, label] = accessCase;
+    const got = await snapshot();
+    assert.equal(got.state, state);
+    assert.equal(got.queue.state, queue);
+    assert.equal(got.queue.writable, false);
+    await expect(page.locator(".ops")).toContainText(label);
+    await expect(button("手动预约")).toHaveCount(0);
+    const response = await post({
+      project: "只读测试",
+      priority: 3,
+      reserved: 10,
+      minRemaining: 30,
+      type: "test",
+    });
+    assert.equal(response.status(), status);
+    const records = await board().catch((error) => {
+      if (error.code === "ENOENT") return [];
+      throw error;
+    });
+    assert.equal(records.length, 0);
+    assert.deepEqual(errors, []);
+    console.log(label, "· 已确认写入受限，队列为空");
+    return;
+  }
   await expect(page.getByText(/暂无用量样本/)).toBeVisible({ timeout: 15000 });
   await page.getByLabel("30 秒自动刷新").uncheck();
   await expect(button("刷新服务状态")).toBeEnabled();
@@ -451,6 +537,19 @@ try {
       source.queue.idempotent,
       "--stress 需要支持预约标识的 OrbitRun 开发分支",
     );
+    seedLongHistory();
+    const started = performance.now();
+    const large = await snapshot();
+    const latest = large.agents.find((a) => a.name === "Codex CLI");
+    assert.equal(large.state, "ready");
+    assert.equal(latest?.windows?.five_hour?.remaining, 64);
+    assert.equal(latest?.windows?.seven_day?.remaining, 10.5);
+    assert.equal(large.queue.jobs[0]?.status, "ready");
+    console.log(
+      "追加 26.4 万条历史快照后，读取控制台耗时",
+      Math.round(performance.now() - started),
+      "ms",
+    );
     await stress(orbitURL);
     const result = await snapshot();
     assert.equal(result.queue.total, 50);
@@ -475,6 +574,11 @@ try {
   await button("保存任务").click();
   await button("预约 OrbitRun 队列").click();
   await expect(modal.getByLabel("项目简称")).toHaveValue("任务侧验收");
+  if (dual) {
+    await button("核对预约").click();
+    await expect(modal).toContainText("低于最低剩余");
+    await button("返回修改").click();
+  }
   await modal.getByRole("checkbox").uncheck();
   await button("核对预约").click();
   await expect(modal).toContainText("未提供重置时间");
@@ -529,9 +633,18 @@ try {
   await expect(page.locator(".orbit-queue")).toHaveCount(0);
   assert.deepEqual(errors, []);
   console.log("已核对掉线保护、历史读数与会话过期");
-  console.log("OrbitRun 与 EMIMAP 本机联调通过，数据仅来自隔离测试样本");
+  console.log(
+    engine,
+    "· OrbitRun 与 EMIMAP 本机联调通过，数据仅来自隔离测试样本",
+  );
+}
+
+try {
+  await verify();
 } finally {
+  await context?.close();
   await browser?.close();
+  await tls?.close();
   for (const child of children.reverse()) {
     if (!child.pid || child.exitCode !== null || child.signalCode !== null)
       continue;

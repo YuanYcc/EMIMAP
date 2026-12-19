@@ -1,4 +1,9 @@
-import type { Integration, OrbitReading, OrbitWindow } from "./model";
+import type {
+  Integration,
+  ManualJob,
+  OrbitReading,
+  OrbitWindow,
+} from "./model";
 
 const maxAgeMs = 15 * 60_000;
 
@@ -40,6 +45,31 @@ export function confirmedReset(
     Date.parse(reading.reset) > now
   )
     return reading.reset;
+}
+
+// A warning may only use a named Codex reading from the very same sample
+// as the reset reference. Older undated or unlabelled windows stay unknown.
+export function reviewLimit(
+  data: Integration | undefined,
+  job: ManualJob,
+  now: number,
+) {
+  if (
+    !job.resetsAt ||
+    data?.agentState !== "ready" ||
+    job.resetsAt !== confirmedReset(data.codexWindow, now)
+  )
+    return;
+  const reading = data.agents.find((a) => a.name === "Codex CLI")?.windows
+    ?.five_hour;
+  if (
+    !isCurrent(reading, now) ||
+    reading.reset !== job.resetsAt ||
+    reading.updated !== data.codexWindow?.updated
+  )
+    return;
+  if (reading.remaining < job.minRemaining) return "threshold";
+  if (reading.remaining < job.reserved) return "capacity";
 }
 
 // Each cost is a percentage of its own window. Missing observations and
