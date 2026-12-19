@@ -51,7 +51,7 @@ EMIMAP 只在核对回执后对 `POST /api/admin/console` 返回 HTTP 201。实�
 | --- | --- |
 | [主线 44c09bd](https://github.com/YuanYcc/OrbitRun/commit/44c09bd) · `VERSION` 为 2.15.0 | 9 个工具。单窗口读数，使用独立的 Codex 配额接口核对重置时间。 |
 | [Preview 2 ae5b73c](https://github.com/YuanYcc/OrbitRun/commit/ae5b73c) · `preview/orbitrun-v1.4.2-preview.2` | 10 个工具。命名双窗口有独立采样时间和新鲜标记，主窗口重置点只匹配同名、同次采样。此提交的 `VERSION` 文件仍写 1.4.0，建议按提交核对。 |
-| 配套开发分支 `dev/emimap-workspace-upgrade`，基于 44c09bd | 9 个工具。增加同账号的命名窗口、独立重置时间、摘要响应、请求标识回执和跨进程队列锁。 |
+| 配套开发分支 `dev/emimap-workspace-upgrade` 的本地提交 `40548ce`，基于 44c09bd | 9 个工具。增加同账号的命名窗口、独立重置时间、摘要响应、请求标识回执和跨进程队列锁。 |
 
 旧接口保留上游实际给出的百分比与决策，无法从摘要反推出原始样本或识别混合账号。尤其主线旧版对接近 1% 的低用量有量纲误判风险。配套分支按百分数读取样本，预估时排除其他账号、其他重置周期和无效样本。
 
@@ -67,6 +67,12 @@ pnpm --filter @omnikit/web exec vitest run tests/unit/orbit-integration.test.ts 
 EMIMAP_STANDALONE=1 pnpm build
 node scripts/assemble-runtime.mjs out/orbit-runtime
 node apps/web/tests/orbit-live.mjs ../OrbitRun/onwatch out/orbit-runtime
+```
+
+在 Linux x86-64 上需要独立静态程序时，可将第一条命令换成以下命令。此构建保留 OrbitRun 原版号，核对 `git rev-parse HEAD` 可以区分不同开发提交。
+
+```sh
+(cd ../OrbitRun && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOFLAGS=-trimpath ./app.sh --build)
 ```
 
 可单独复验只读、停用、未开启实验队列、未设置服务凭据和配置错误。每种情况都会检查页面上没有提交入口，直接向管理接口写入也无法生成记录。
@@ -92,3 +98,5 @@ Linux x86-64 上，Chromium 分别连接上表三个 OrbitRun 实例，Firefox �
 配套分支的 Linux x86-64 静态构建在三款浏览器上分别通过了 `--stress`。追加 26.4 万条历史快照后仍返回 64% 和 10.5% 两个最新余额。8 路混合写入获得 48 条不同预约，未发现覆盖或重复。重启后原请求返回同一回执，修改后返回 HTTP 409，两次均未新增记录。
 
 作为查询性能对照，在配套分支优化历史查询前后分别生成同规模的连续两分钟采样，同时读取工具摘要、Codex 短周期和队列摘要。取每轮最慢接口的响应时间，三轮中位数从 3.89 秒降至 0.54 秒。该结果仅反映本机合成数据的表现，会随硬件、并发负载和历史分布变化。
+
+在配套 OrbitRun 仓库执行 `./app.sh --smoke` 和 `./app.sh --test-frontend`，构建检查、Go 静态检查、全部短测试及 89 项仪表盘前端测试通过。全量 `./app.sh --test` 的 29 个包通过竞态检测，`internal/web` 在共享四核环境触发单包 20 分钟上限。保留竞态检测和覆盖率，按测试名分三组复验，逐一核对 1427 个常规测试。另在仅有回环网络的环境启用仪表盘、Mistral 和 ZenMux 三个合成夹具，1430 个顶层测试均已通过。仪表盘在 Chrome 下生成 42 张截图，未报告页面错误。ZenMux 的虚拟时间测试使用 Playwright 配套的 Chrome Headless Shell。
