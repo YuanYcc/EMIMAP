@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { portableLink } from "@/lib/client/portable-link";
 import type { CountryBrief } from "@omnikit/shared";
 import { manualJobSchema } from "@/lib/console/model";
 import { metricSchema } from "@/lib/bench/protocol";
@@ -18,24 +19,7 @@ const instant = z.iso.datetime();
 const text = (max: number) => z.string().trim().min(1).max(max);
 const single = (max: number) =>
   text(max).regex(/^[^\p{Cc}\p{Bidi_Control}\u2028\u2029]+$/u);
-const webLink = text(4096).refine((raw) => {
-  if (!/^https?:\/\//i.test(raw) || /[\s\\<>\p{Cc}\p{Bidi_Control}]/u.test(raw))
-    return false;
-  try {
-    const url = new URL(raw);
-    return (
-      !url.username &&
-      !url.password &&
-      ![...url.searchParams.keys()].some((key) =>
-        /^(api[-_]?key|access[-_]?token|password|token|secret|signature|x-amz-signature)$/i.test(
-          key,
-        ),
-      )
-    );
-  } catch {
-    return false;
-  }
-}, "请使用不含凭据的完整网页地址");
+const webLink = text(4096).refine(portableLink, "请使用不含凭据的完整网页地址");
 const region = z.string().regex(/^[A-Z]{2}$/);
 const article = z.object({
   title: text(720),
