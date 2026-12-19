@@ -7,6 +7,14 @@ final class Sites {
 
   private Sites() {}
 
+  // The Next.js 16 bundle targets Chromium 111 or newer. Unknown vendor
+  // version schemes are not evidence that a provider is out of date.
+  static int olderEngine(String version) {
+    if (version == null || !version.matches("[1-9][0-9]{1,2}\\.[0-9]+(?:\\.[0-9]+){0,2}")) return 0;
+    int major = Integer.parseInt(version.substring(0, version.indexOf('.')));
+    return major < 111 ? major : 0;
+  }
+
   static String origin(String raw) {
     URI uri = URI.create(raw.trim());
     if (

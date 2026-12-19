@@ -50,6 +50,11 @@ public final class CoreTests {
       }
     }
     String site = "https://map.example.org";
+    check(Sites.olderEngine("83.0.4103.120") == 83);
+    check(Sites.olderEngine("110.0.1.35") == 110);
+    for (String value : new String[] { "111.0.1.54", "143.0.12.9", "0.0", "vendor-release", "", null, "84.dev", "999999999999999.3" }) {
+      check(Sites.olderEngine(value) == 0);
+    }
     check(Sites.origin("  HTTPS://MAP.EXAMPLE.ORG:443/ ").equals(site));
     check(Sites.origin(site + ":8443/").equals(site + ":8443"));
     check(Sites.sameOrigin(site, site + "/map?countries=CN,JP"));

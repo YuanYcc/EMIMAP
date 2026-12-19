@@ -137,6 +137,35 @@ public final class OnlineActivity extends UiActivity {
   }
 
   private void startBrowser() {
+    int older = 0;
+    try {
+      android.content.pm.PackageInfo current = WebView.getCurrentWebViewPackage();
+      if (current != null) older = Sites.olderEngine(current.versionName);
+    } catch (RuntimeException | LinkageError ignored) {
+      // The constructor below handles unavailable WebView providers.
+    }
+    if (older == 0) {
+      openBrowser();
+      return;
+    }
+    new AlertDialog.Builder(this)
+      .setTitle("系统网页组件较旧")
+      .setMessage(
+        "当前 WebView " + older + " 可能无法显示工作台或响应操作。建议更新到 111 或更高版本，" +
+        "也可在系统浏览器打开 " + startUrl + "。浏览器与应用内网页的本机记录各自独立。"
+      )
+      .setNegativeButton("返回本机", (d, i) -> finish())
+      .setNeutralButton("仍在应用内尝试", (d, i) -> openBrowser())
+      .setPositiveButton("系统浏览器", (d, i) -> {
+        external(startUrl);
+        finish();
+      })
+      .setOnCancelListener(d -> finish())
+      .show();
+  }
+
+  private void openBrowser() {
+    if (isFinishing() || isDestroyed() || web != null || unavailable) return;
     try {
       web = new WebView(this);
       frame.addView(web, 0, new FrameLayout.LayoutParams(MATCH, MATCH));
