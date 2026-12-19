@@ -8,7 +8,7 @@ internal sealed partial class MainForm
     private bool measuredDisk, benchCancelled;
     private DateTimeOffset completed;
     private int? benchStage;
-    private AppButton startTest = null!, diskChoice = null!, rateDetails = null!, graphics = null!;
+    private AppButton startTest = null!, diskChoice = null!, rateDetails = null!, exportRates = null!, graphics = null!;
     private readonly bool winSatAvailable = File.Exists(Path.Combine(Environment.SystemDirectory, "WinSAT.exe"));
     private SurfacePanel testHeader = null!, ratesPanel = null!, optionsPanel = null!;
 
@@ -18,12 +18,15 @@ internal sealed partial class MainForm
         testHeader = new SurfacePanel { Scene = DrawTestHeader, AccessibleName = "原生性能测试" };
         startTest = ActionButton(testHeader, "开始测试", Symbol.Play, Tone.White, 142, () => Inspect("原生基准测试", RunBenchmark));
         rateDetails = new AppButton("完整报告", Symbol.Note, Tone.Glass, 128, () => ShowReport("原生基准测试"));
-        testHeader.Controls.Add(rateDetails);
+        exportRates = new AppButton("导出读数", Symbol.Download, Tone.Glass, 130, ExportRates);
+        hints.SetToolTip(exportRates, "仅保存本次测试读数 JSON，可在 EMIMAP 项目资料库导入比较");
+        testHeader.Controls.AddRange([rateDetails, exportRates]);
         testHeader.Arrange = (w, h) =>
         {
             float y = h / 2 + (h < 165 ? 10 : 26);
             startTest.Place(32, y, 140, 43);
             rateDetails.Place(182, y, 131, 43);
+            exportRates.Place(323, y, 130, 43);
         };
         ratesPanel = new SurfacePanel { Card = true, Scene = DrawRates, AccessibleName = "性能测试结果" };
         optionsPanel = new SurfacePanel { Card = true, Scene = DrawOptions, AccessibleName = "测试选项" };
@@ -101,6 +104,29 @@ internal sealed partial class MainForm
             result.Details + "\n\n" + lastRates.Compare(previousRates);
     }
 
+    private void ExportRates()
+    {
+        if (busy || lastRates == null) return;
+        try
+        {
+            if (!Confirm("导出原生读数", $"测试时间 {completed:G}\n\nJSON 仅包含时间、测试套件、是否为兼容环境、并发数和读数。可在 EMIMAP 的项目资料库导入比较。无需上传或登录。")) return;
+            string json = lastRates.ToPortableJson(completed, compatibility);
+            using var dialog = new SaveFileDialog
+            {
+                Title = "保存原生读数",
+                Filter = "EMIMAP 原生读数|*.json",
+                FileName = $"EMIMAP-Jimi-{completed:yyyyMMdd-HHmmss}.json",
+            };
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            File.WriteAllText(dialog.FileName, json, new System.Text.UTF8Encoding(false));
+            status.Text = "已保存读数 JSON，可在项目资料库导入比较";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
+        {
+            MessageBox.Show(this, e.Message, "导出失败");
+        }
+    }
+
     private void UpdatePerformance()
     {
         startTest.Text = lastRates == null ? "开始测试" : "再次测试";
@@ -112,6 +138,7 @@ internal sealed partial class MainForm
         diskChoice.Text = includeDisk ? "已开启" : "已关闭";
         diskChoice.AccessibleName = "临时卷读写" + diskChoice.Text;
         rateDetails.Enabled = lastRates != null && !busy;
+        exportRates.Enabled = lastRates != null && !busy;
         ratesPanel.AccessibleDescription = sections.GetValueOrDefault("原生基准测试", "尚无结果。");
     }
 

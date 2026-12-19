@@ -1,6 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
+import {
+  canCompareNative,
+  nativeCaption,
+  nativeRows,
+  type NativeSample,
+} from "@/lib/bench/native";
 import {
   ArrowUpRight,
   ChevronRight,
@@ -121,6 +128,79 @@ function BriefDetails({ brief, previous }: { brief: Brief; previous?: Brief }) {
       {brief.articles.map((a) => (
         <ArticleDetails key={a.url} item={a} added={diff?.added.includes(a)} />
       ))}
+    </>
+  );
+}
+
+function NativeDetails({
+  entry,
+  sample,
+  items,
+}: {
+  entry: Entry;
+  sample: NativeSample;
+  items: Entry[];
+}) {
+  const [selected, select] = useState("");
+  const peers = items
+    .flatMap((row) =>
+      row.id !== entry.id &&
+      row.project === entry.project &&
+      row.source.kind === "native" &&
+      canCompareNative(sample, row.source.sample)
+        ? [{ id: row.id, title: row.title, sample: row.source.sample }]
+        : [],
+    )
+    .sort((a, b) => b.sample.at - a.sample.at);
+  const reference = peers.find((row) => row.id === selected)?.sample;
+  return (
+    <>
+      <div className="library-callout">
+        <strong>{nativeCaption(sample)}</strong>
+        {peers.length > 0 ? (
+          <label className="em-label">
+            同项目参照
+            <select
+              className="em-control"
+              value={reference ? selected : ""}
+              onChange={(e) => select(e.target.value)}
+            >
+              <option value="">仅看本次</option>
+              {peers.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.title} · {nativeCaption(row.sample)}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <p>在此项目中再导入一份同套件、同运行环境的读数，即可选择参照。</p>
+        )}
+        {reference && <span>参照 · {nativeCaption(reference)}</span>}
+        <span>
+          来自本机导入文件，未经站点验证。请自行确认设备、运行环境、温度和负载适合比较。未完成和跳过的项都显示为无读数。
+        </span>
+      </div>
+      <ul className="library-scores library-native" aria-live="polite">
+        {nativeRows(sample, reference).map((row) => (
+          <li key={row.key}>
+            <div>
+              {row.label}
+              {row.previous && <small>参照 {row.previous}</small>}
+            </div>
+            <b>
+              {row.value}
+              {row.delta && <small>{row.delta}</small>}
+            </b>
+          </li>
+        ))}
+      </ul>
+      <p className="library-why">
+        {sample.suite === "Android-1"
+          ? "离屏图形为 256 × 256，临时文件写入为 8 MiB。"
+          : "临时文件为 32 MiB，读取可能命中系统缓存。"}{" "}
+        原生读数与浏览器测试独立，不参与榜单。
+      </p>
     </>
   );
 }
@@ -249,6 +329,15 @@ export function EntrySource({
         </>
       );
     }
+    case "native":
+      return (
+        <NativeDetails
+          key={entry.id}
+          entry={entry}
+          sample={source.sample}
+          items={items}
+        />
+      );
     case "benchmark":
       return (
         <>

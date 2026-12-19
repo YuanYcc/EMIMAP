@@ -5,6 +5,7 @@ import { degrees } from "@/lib/geo/drawing";
 import { dateUTC } from "@/lib/client/api";
 import { kindNames, type Article, type Brief, type Entry } from "./model";
 import { metricLabels } from "@/lib/bench/labels";
+import { nativeCaption, nativeName, nativeRows } from "@/lib/bench/native";
 
 export const regionNames = (codes: string[]) =>
   codes.map((c) => regionByCode.get(c)?.name || c).join("、");
@@ -129,6 +130,13 @@ function searchText(entry: Entry) {
     case "benchmark":
       parts.push(...s.results.map((r) => metricLabels[r.metric].label));
       break;
+    case "native":
+      parts.push(
+        nativeCaption(s.sample),
+        nativeName(s.sample),
+        ...nativeRows(s.sample).map((r) => r.label + " " + r.value),
+      );
+      break;
   }
   const normalized = parts.join(" ").normalize("NFKC").toLowerCase();
   searchCache.set(entry, normalized);
@@ -227,6 +235,14 @@ export function describeSource(entry: Entry) {
         plain(source.summary),
         "",
         ...source.articles.flatMap(articleLines),
+      ];
+    case "native":
+      return [
+        "来自原生测试文件，读数未经站点验证。仅在相同负载和环境下比较。",
+        nativeCaption(source.sample),
+        ...nativeRows(source.sample).map(
+          (r) => "- " + r.label + " · " + r.value,
+        ),
       ];
     case "benchmark":
       return [

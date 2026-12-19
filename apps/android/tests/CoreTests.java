@@ -14,6 +14,41 @@ public final class CoreTests {
   }
 
   public static void main(String[] args) throws Exception {
+    double[] example = { 120.25, 320.5, 2200, 13.5, 0 };
+    String json = NativeExport.encode(1782921600000L, 4, example);
+    if (args.length == 1 && args[0].equals("--sample")) {
+      System.out.println(json);
+      return;
+    }
+    check(json.equals(
+      "{\"format\":\"emimap.native-bench\",\"version\":1,\"suite\":\"Android-1\",\"at\":1782921600000," +
+      "\"workers\":4,\"compatibility\":null,\"rates\":{\"cpu\":120.25,\"parallel\":320.5," +
+      "\"memory\":2200.0,\"graphics\":13.5,\"write\":null,\"read\":null}}"
+    ));
+    check(NativeExport.encode(77, 0, example).contains("\"workers\":null"));
+    check(NativeExport.canCompare(0, 0, 0));
+    check(!NativeExport.canCompare(1, 0, 0));
+    check(!NativeExport.canCompare(1, 3, 4));
+    check(NativeExport.canCompare(1, 3, 3));
+    for (double[] bad : new double[][] {
+      null, new double[0], new double[5], {0, 0, 0, 0, Double.NaN}, {1, 2, Double.POSITIVE_INFINITY, 3, 0},
+      {1, 2, 3, -1, 0}, {1, 2, 3, 4, 5, 6}, {1e10, 2, 3, 4, 5}
+    }) {
+      try {
+        NativeExport.encode(1, 2, bad);
+        throw new AssertionError("invalid readings");
+      } catch (IllegalArgumentException rejected) {
+        passed++;
+      }
+    }
+    for (int n : new int[] { -1, 5 }) {
+      try {
+        NativeExport.encode(1, n, example);
+        throw new AssertionError("invalid workers");
+      } catch (IllegalArgumentException rejected) {
+        passed++;
+      }
+    }
     String site = "https://map.example.org";
     check(Sites.origin("  HTTPS://MAP.EXAMPLE.ORG:443/ ").equals(site));
     check(Sites.origin(site + ":8443/").equals(site + ":8443"));

@@ -30,7 +30,19 @@
 }
 .library-editor-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
+}
+.library-native-preview {
+  display: grid;
+  gap: 4px;
+  padding: 12px 15px;
+  background: var(--bg-subtle);
+  border-radius: 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
 }
 .library-editor-form .em-actions {
   margin-top: 2px;

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { FolderPlus, Pin, X } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { readTasks } from "@/lib/console/tasks";
+import { nativeCaption, nativeRows } from "@/lib/bench/native";
 import {
   entryKey,
   entrySchema,
@@ -128,6 +129,19 @@ export function EntryEditor({
           {kindNames[draft.source.kind]} ·
           仅保存在此设备的当前站点。清除站点数据前请先备份。
         </p>
+        {draft.source.kind === "native" && (
+          <section className="library-native-preview" aria-label="原生读数预览">
+            <strong>{nativeCaption(draft.source.sample)}</strong>
+            {nativeRows(draft.source.sample).map((row) => (
+              <span key={row.key}>
+                {row.label} · {row.value}
+              </span>
+            ))}
+            <p className="em-note">
+              读数由文件提供，未经验证。保存后可在同项目中选取参照记录。此处不会提交到榜单。
+            </p>
+          </section>
+        )}
         <label className="em-label">
           资料标题
           <input

@@ -235,7 +235,11 @@ public final class MainActivity extends UiActivity {
         prior = runs.value(1, i);
       if (current > 0 && prior > 0) place(
         key,
-        label(BenchEngine.compare(current, prior), 12, muted, false),
+        label(
+          NativeExport.canCompare(i, runs.workers(0), runs.workers(1))
+            ? BenchEngine.compare(current, prior) : "并发数不同或未知",
+          12, muted, false
+        ),
         3
       );
       numbers[i] = add(
@@ -265,15 +269,35 @@ public final class MainActivity extends UiActivity {
     if (runs.unreadable) note(content, "记录格式异常，暂不覆盖已有数据。", 14);
     LinearLayout history = panel(content);
     place(history, label("本机历史", 17, ink, true), 0);
-    note(history, "保留最近 12 次。原生成绩仅在本机比较，公开榜单请进入在线工作台运行统一的浏览器测试。", 7);
+    note(history, "保留最近 12 次。可将单次读数 JSON 导入网页的项目资料库比较，仅包含测试时间、套件、并发数和成绩。原生读数不参与榜单。", 7);
     if (runs.size() == 0) note(history, "完成测试后会在这里显示结果。", 12);
     for (int i = 0; i < runs.size(); i++) {
       divide(history, 14);
-      place(history, label(time(runs.time(i)) + "   ·   " + BenchEngine.SUITE, 14, ink, true), 14);
-      note(history, DeviceInfo.text(runs.values(i)).trim(), 7);
+      final int index = i;
+      String when = time(runs.time(i));
+      int workers = runs.workers(i);
+      place(history, label(when + "   ·   " + BenchEngine.SUITE, 14, ink, true), 14);
+      String readings = DeviceInfo.text(runs.values(i)).trim();
+      if (readings.isEmpty()) {
+        note(history, "该记录无兼容读数。", 7);
+        continue;
+      }
+      note(history, (workers > 0 ? workers + " 个并行任务" : "并发数未记录") + "\n" + readings, 7);
+      TextView single = place(history, action("导出读数 JSON", false, () -> {
+        if (active != null) {
+          toast("请等到测试结束");
+          return;
+        }
+        try {
+          saveText(runs.portable(index), "application/json", "EMIMAP-Android-" + runs.time(index) + ".json");
+        } catch (IllegalArgumentException e) {
+          toast("记录无效，无法导出");
+        }
+      }), 7);
+      single.setContentDescription(when + " 导出读数 JSON");
     }
     if (runs.size() > 0 || runs.unreadable) {
-      place(history, action("导出报告", false, this::exportReport), 12);
+      place(history, action("导出含设备配置的完整报告", false, this::exportReport), 12);
       TextView remove = place(
         history,
         action("清空本机记录", false, () -> {
@@ -386,11 +410,16 @@ public final class MainActivity extends UiActivity {
       .append(new java.util.Date(runs.time(i)))
       .append("\n")
       .append(DeviceInfo.text(runs.values(i)));
-    pending = data.toString();
+    saveText(data.toString(), "text/plain", "EMIMAP-Android.txt");
+  }
+
+  private void saveText(String text, String type, String filename) {
+    if (pending != null) return;
+    pending = text;
     Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT)
       .addCategory(Intent.CATEGORY_OPENABLE)
-      .setType("text/plain")
-      .putExtra(Intent.EXTRA_TITLE, "EMIMAP-Android.txt");
+      .setType(type)
+      .putExtra(Intent.EXTRA_TITLE, filename);
     try {
       startActivityForResult(save, SAVE);
     } catch (RuntimeException e) {
@@ -408,7 +437,11 @@ public final class MainActivity extends UiActivity {
     }
     final String text = pending;
     pending = null;
-    if (text == null || result != RESULT_OK || data == null || data.getData() == null) return;
+    if (result != RESULT_OK) return;
+    if (text == null || data == null || data.getData() == null) {
+      toast("记录或目标已失效，请重新导出");
+      return;
+    }
     Uri uri = data.getData();
     if (!"content".equals(uri.getScheme())) {
       toast("请选择系统文档目录");
@@ -423,7 +456,7 @@ public final class MainActivity extends UiActivity {
         runOnUiThread(() -> toast("保存失败，请检查目标目录"));
         return;
       }
-      runOnUiThread(() -> toast("已导出本机报告"));
+      runOnUiThread(() -> toast("已保存文件"));
     });
   }
 }

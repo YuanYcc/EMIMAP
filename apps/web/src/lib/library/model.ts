@@ -3,6 +3,7 @@ import { portableLink } from "@/lib/client/portable-link";
 import type { CountryBrief } from "@omnikit/shared";
 import { manualJobSchema } from "@/lib/console/model";
 import { metricSchema } from "@/lib/bench/protocol";
+import { nativeFile } from "@/lib/bench/native";
 import { regionByCode } from "@/lib/geo/regions";
 import {
   routeModeSchema,
@@ -40,6 +41,7 @@ export type Article = z.infer<typeof article>;
 // 对外部数据只取必要字段。不要持久化完整查询、API 响应、设备信息、Cookie 或服务设置。
 export const sourceSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("note") }),
+  z.object({ kind: z.literal("native"), sample: nativeFile }),
   z.object({ kind: z.literal("place"), point: routePointSchema }),
   z.object({
     kind: z.literal("route"),
@@ -106,6 +108,7 @@ export const kindNames: Record<Source["kind"], string> = {
   brief: "简报",
   resource: "网址与资源",
   benchmark: "跑分",
+  native: "原生测试",
 };
 
 export const entrySchema = z.object({
@@ -187,18 +190,30 @@ export function archiveText(items: Entry[]) {
     }),
   );
 }
-export function parseArchive(raw: string) {
+export function parseLibraryFile(
+  raw: string,
+): Entry[] | Extract<Source, { kind: "native" }> {
   checkSize(raw);
   try {
     const data = JSON.parse(raw.replace(/^\uFEFF/, ""));
+    if (data?.format === "emimap.native-bench") {
+      if (new TextEncoder().encode(raw).length > 8192) throw new Error();
+      return { kind: "native", sample: nativeFile.parse(data) };
+    }
     if (!Array.isArray(data?.items) || data.items.length > MAX_ITEMS)
       throw new Error();
     return archive.parse(data).items;
   } catch {
     throw new LibraryError(
-      "资料格式、版本或内容无效。请选择 EMIMAP 项目资料库的 JSON 备份。",
+      "资料格式、版本或内容无效。请选择 EMIMAP 资料库备份或原生测试的读数 JSON。",
     );
   }
+}
+
+export function parseArchive(raw: string) {
+  const file = parseLibraryFile(raw);
+  if (!Array.isArray(file)) throw new LibraryError("请选择资料库备份。");
+  return file;
 }
 
 // 保留不同项目对同一来源的独立批注。笔记按 ID 区分，简报按生成时刻保留多个快照。
@@ -217,7 +232,9 @@ export function entryKey(e: Pick<Entry, "id" | "project" | "source">) {
               ? [[...s.regions].sort(), s.range, s.generatedAt]
               : s.kind === "benchmark"
                 ? s.results.map((r) => [r.metric, r.at, r.value])
-                : e.id;
+                : s.kind === "native"
+                  ? s.sample
+                  : e.id;
   return JSON.stringify([e.project, s.kind, identity]);
 }
 

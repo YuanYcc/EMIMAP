@@ -33,13 +33,14 @@ import {
 } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { dateUTC, downloadText } from "@/lib/client/api";
+import { nativeName } from "@/lib/bench/native";
 import {
   archiveText,
   failureMessage,
   itemId,
   kindNames,
   MAX_BYTES,
-  parseArchive,
+  parseLibraryFile,
   planImport,
   type Entry,
   type Source,
@@ -59,6 +60,7 @@ const icons: Record<Source["kind"], LucideIcon> = {
   article: BookOpenText,
   resource: ExternalLink,
   benchmark: ChartNoAxesCombined,
+  native: ChartNoAxesCombined,
 };
 
 function EmptyLibrary({ create }: { create: () => void }) {
@@ -218,7 +220,17 @@ export function Library() {
         warn("请选择不超过 8 MiB 的资料备份。");
         return;
       }
-      show(planImport(rows, parseArchive(await input.text())));
+      const parsed = parseLibraryFile(await input.text());
+      if (Array.isArray(parsed)) show(planImport(rows, parsed));
+      else
+        open({
+          source: parsed,
+          title:
+            nativeName(parsed.sample) +
+            " · " +
+            dateUTC(new Date(parsed.sample.at).toISOString()),
+          project: project || "设备测试",
+        });
     } catch (e) {
       warn(failureMessage(e));
     } finally {
@@ -357,6 +369,7 @@ export function Library() {
           <button
             className="em-btn"
             disabled={locked}
+            title="导入资料备份或 Android、基米大师的原生读数 JSON"
             onClick={() => file.current?.click()}
           >
             <Upload />
@@ -642,6 +655,9 @@ export function Library() {
         </>
       )}
       <p className="em-note library-privacy">
+        「导入」支持资料备份、Android 和基米大师的读数
+        JSON。原生测试请存入同一项目后比较。
+        <br />
         备份包含资料原文、坐标、标签和备注，不包含模型设置或看板任务。清除站点数据、换设备前请导出
         JSON。分享前请检查内容。
       </p>

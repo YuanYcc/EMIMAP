@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import { android, windows } from "../native-samples";
 
 const project = "亚洲节点";
 async function save(page: Page, name?: string) {
@@ -301,6 +302,67 @@ test("保存单篇和同一选区的两次简报，可识别增减，分享和�
   await expect(
     page.getByText("仅读取公开索引", { exact: false }),
   ).toBeVisible();
+});
+
+test("原生读数先预览再收录，只能手动选同项目同套件的参照，数据留在本机", async ({
+  page,
+}) => {
+  const network: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() !== "GET" || r.url().includes("/api/bench/"))
+      network.push(r.method() + " " + new URL(r.url()).pathname);
+  });
+  await page.goto("/library");
+  await expect(page.locator(".library-start")).toBeVisible();
+  const preview = page.getByRole("region", { name: "原生读数预览" });
+  await upload(page, JSON.stringify({ ...android, deviceName: "private" }));
+  await expect(page.locator(".library [role=alert]")).toContainText("无效");
+  await expect(page.locator("#library-editor")).toHaveCount(0);
+  await upload(page, JSON.stringify(windows));
+  await expect(preview).toContainText("Jimi-1");
+  await expect(preview).toContainText("498.75 MiB/秒");
+  await page.getByRole("button", { name: "关闭编辑器" }).click();
+  await expect(page.locator(".library-start")).toBeVisible();
+  await upload(page, JSON.stringify(android));
+  await expect(preview).toContainText("Android-1");
+  await save(page, "维护前");
+  await follow(page);
+  const detail = page.locator(".library-detail");
+  await expect(detail).toContainText("同运行环境");
+  const firstId = new URL(page.url()).hash.slice(1);
+  const file = JSON.stringify({
+    ...android,
+    at: android.at + 10000,
+    workers: null,
+    rates: { ...android.rates, cpu: 240.5 },
+  });
+  await upload(page, file);
+  await expect(preview).toContainText("并发数未记录");
+  await save(page, "维护后");
+  await follow(page);
+  await expect(detail.locator("h2")).toHaveText("维护后");
+  const choice = detail.getByLabel("同项目参照");
+  await choice.selectOption(firstId);
+  const measurements = detail.locator(".library-native");
+  await expect(measurements).toContainText("+100.0%");
+  await expect(measurements).toContainText("并发数未知");
+  await expect(measurements).toContainText("缺少读数");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - innerWidth,
+    ),
+  ).toBeLessThanOrEqual(1);
+  await upload(page, JSON.stringify(windows));
+  await save(page, "Windows 读数");
+  await follow(page);
+  await expect(detail.locator("h2")).toHaveText("Windows 读数");
+  await expect(choice).toHaveCount(0);
+  await expect(detail).toContainText("系统缓存");
+  expect(await backup(page, "导出单条 Markdown")).toContain("Jimi-1");
+  const data = JSON.parse(await backup(page));
+  expect(data.items).toHaveLength(3);
+  expect(JSON.stringify(data)).not.toContain("private");
+  expect(network).toEqual([]);
 });
 
 test("无法访问 IndexedDB 时不显示虚假成功，其他模块仍可用", async ({

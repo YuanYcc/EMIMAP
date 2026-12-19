@@ -36,7 +36,8 @@ def test(directory):
     tests = directory / "tests"
     tests.mkdir()
     run("javac", "-encoding", "UTF-8", "--release", "8", "-Xlint:-options", "-d", tests,
-        SRC / "BenchEngine.java", SRC / "Sites.java", SRC / "WebDocument.java", HERE / "tests/CoreTests.java")
+        SRC / "BenchEngine.java", SRC / "NativeExport.java", SRC / "Sites.java", SRC / "WebDocument.java",
+        HERE / "tests/CoreTests.java")
     run("java", "-ea", "-cp", tests, "org.emimap.android.CoreTests")
 
 

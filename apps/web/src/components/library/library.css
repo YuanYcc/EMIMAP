@@ -403,6 +403,14 @@
   font: 600 14px var(--mono);
   text-align: right;
 }
+.library-native li > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.library-native + p {
+  margin-top: 14px;
+}
 .library-route + p {
   margin-top: 14px;
 }
