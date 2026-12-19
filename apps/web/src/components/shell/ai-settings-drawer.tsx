@@ -56,6 +56,7 @@ export function AISettingsDrawer() {
     setAiDrawerOpen,
     restoreAiDrawerTriggerFocus,
     aiSettings,
+    settingsWarning,
     updateAiSettings,
     bridgeState,
     probeLocalBridge,
@@ -318,13 +319,18 @@ export function AISettingsDrawer() {
           </button>
         </header>
         <div className="settings-content">
+          {settingsWarning && (
+            <p id="settings-storage-warning" className="em-alert" role="alert">
+              {settingsWarning}
+            </p>
+          )}
           <section>
             <h3>
               <KeyRound />
               个人 AI 模型
             </h3>
             <p className="em-note">
-              密钥仅保留在当前标签页会话。调用时经本站后端转发到所选服务，硬件解读只使用个人模型。
+              密钥和自定义端点仅在当前标签页会话使用。调用时经本站后端转发到所选服务，硬件解读只使用个人模型。
             </p>
             <div className="em-segments" aria-label="选择提供方">
               {provider("openai", "OpenAI")}
@@ -596,18 +602,23 @@ export function AISettingsDrawer() {
             <p className="em-note">
               减少透明度的系统偏好优先。低性能设备可关闭此效果。
             </p>
+            <p className="em-note">
+              清除会同时移除本标签页的模型密钥、搜索密钥和自定义端点，并恢复公共检索。
+            </p>
             <button
               className="em-btn"
               onClick={() => {
                 updateAiSettings({
                   openaiApiKey: "",
+                  openaiBaseUrl: "",
                   geminiApiKey: "",
                   compatibleApiKey: "",
+                  compatibleBaseUrl: "",
                   braveKey: "",
                   tavilyKey: "",
                   searchProvider: "public",
                 });
-                setProbeMsg("本标签页的模型及搜索密钥已清除。");
+                setProbeMsg("当前页面的个人密钥和自定义端点已清空。");
               }}
             >
               清除个人密钥
