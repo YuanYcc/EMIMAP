@@ -3,7 +3,12 @@ name: CI & Optional Server Auto-Deploy
 on:
   push:
     branches: ["main"]
+  pull_request:
+    branches: ["main"]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   verify:
@@ -36,6 +41,7 @@ jobs:
   deploy:
     name: Auto-Deploy to Custom Server (if Secrets configured)
     needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
       DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
@@ -43,6 +49,7 @@ jobs:
       DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
       DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
       DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      DEPLOY_HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
     steps:
       - name: Check deployment secrets and deploy via SSH
         run: |
@@ -50,24 +57,35 @@ jobs:
             echo "未配置 DEPLOY_HOST / DEPLOY_USER / DEPLOY_SSH_KEY，跳过自动服务器部署（仅执行 CI 验证）。"
             exit 0
           fi
+          if [ -z "$DEPLOY_HOST_KEY" ]; then
+            echo "未配置 DEPLOY_HOST_KEY（固定 SSH 主机公钥），为防止中间人攻击已跳过自动部署。"
+            exit 0
+          fi
 
           PORT="${DEPLOY_PORT:-22}"
           TARGET_DIR="${DEPLOY_PATH:-/opt/omnikit-ai}"
 
           mkdir -p ~/.ssh
-          echo "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy
           chmod 600 ~/.ssh/id_deploy
-          ssh-keyscan -p "$PORT" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+          printf '%s\n' "$DEPLOY_HOST_KEY" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
 
-          ssh -i ~/.ssh/id_deploy -p "$PORT" "${DEPLOY_USER}@${DEPLOY_HOST}" "
-            set -e
-            if [ ! -d '${TARGET_DIR}/.git' ]; then
-              echo '目标目录 ${TARGET_DIR} 尚未克隆仓库，请先在服务器上首次 git clone 后再由 Actions 自动更新。'
-              exit 1
-            fi
-            cd '${TARGET_DIR}'
-            git fetch origin main
-            git reset --hard origin/main
-            docker compose up -d --build
-            docker image prune -f
-          "
+          TARGET_ARG="$(printf '%q' "$TARGET_DIR")"
+          ssh -i ~/.ssh/id_deploy -p "$PORT" \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile=~/.ssh/known_hosts \
+            "${DEPLOY_USER}@${DEPLOY_HOST}" "bash -s -- ${TARGET_ARG}" <<'EOF'
+          set -euo pipefail
+          TARGET_DIR="$1"
+          if [ ! -d "${TARGET_DIR}/.git" ]; then
+            echo "目标目录 ${TARGET_DIR} 尚未克隆仓库，请先在服务器上首次 git clone 后再由 Actions 自动更新。"
+            exit 1
+          fi
+          cd "${TARGET_DIR}"
+          git fetch origin main
+          git reset --hard origin/main
+          docker compose up -d --build
+          docker image prune -f
+          EOF

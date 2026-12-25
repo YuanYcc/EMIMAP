@@ -93,7 +93,13 @@ export class DeviceGate {
       return;
     this.saving = true;
     if (this.link.newDevice) {
-      await this.storage.save({ ...this.state.device, key: this.link.key });
+      await this.storage.save({
+        ...this.state.device,
+        key: this.link.key,
+        ...(this.link.rendezvousKey
+          ? { rendezvousKey: this.link.rendezvousKey }
+          : {}),
+      });
       this.stored = true;
     } else {
       await this.storage.load(this.link.id);

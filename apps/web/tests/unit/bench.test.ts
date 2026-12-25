@@ -9,6 +9,8 @@ import {
 } from "@/lib/bench/hardware";
 import { osFamily, resultSchema, submissionSchema } from "@/lib/bench/protocol";
 import { POST as interpret } from "@/app/api/bench/interpret/route";
+import { POST as submitLeaderboard } from "@/app/api/bench/leaderboard/route";
+import { getCacheStore } from "@/lib/cache/store";
 
 describe("个人硬件解读和成绩校验", () => {
   it("分段校验与初版 CPU-1 负载一致，错误校验值和取消信号无法通过", async () => {
@@ -100,5 +102,37 @@ describe("个人硬件解读和成绩校验", () => {
         value: 0,
       }).success,
     ).toBe(false);
+  });
+  it("提交校验时原子消费挑战，失败后不可重复重放", async () => {
+    const cache = getCacheStore();
+    const id = crypto.randomUUID();
+    const clientId = "wk_benchreplaytest01";
+    const challengeKey = "bench:challenge:" + id;
+    await cache.set(
+      challengeKey,
+      { clientId, seed: 12345, started: Date.now() - 5000 },
+      180,
+    );
+    const makeReq = () =>
+      new Request("http://test.invalid/api/bench/leaderboard", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-omnikit-client-id": clientId,
+          "x-real-ip": "198.51.100.77",
+        },
+        body: JSON.stringify({
+          id,
+          durationMs: 100,
+          logicalCores: 4,
+          proof: 42,
+        }),
+      });
+    const first = await submitLeaderboard(makeReq());
+    expect(first.status).toBe(422);
+    expect(await cache.get(challengeKey)).toBeNull();
+    const second = await submitLeaderboard(makeReq());
+    expect(second.status).toBe(422);
+    expect((await second.json()).error).toContain("挑战无效或已过期");
   });
 });

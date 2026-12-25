@@ -10,6 +10,7 @@ import {
 } from "@/lib/http/api-response";
 import {
   buildClientCookieHeader,
+  resolveClientIpKey,
   resolveClientWorkspaceId,
 } from "@/lib/session/client-id";
 
@@ -56,8 +57,9 @@ export async function POST(req: NextRequest) {
   const startedAt = Date.now();
   try {
     const { clientId, isNewCookie } = await resolveClientWorkspaceId();
+    const ipKey = await resolveClientIpKey(req);
     if (
-      !(await getCacheStore().checkRateLimit("hub:import:" + clientId, 30, 60))
+      !(await getCacheStore().checkRateLimit("hub:import:" + ipKey, 30, 60))
         .allowed
     )
       return apiError("RATE_LIMITED", "导入过于频繁，请稍后重试", {
@@ -67,7 +69,7 @@ export async function POST(req: NextRequest) {
     const parsed = ImportCustomSitesSchema.parse(body);
     if (
       (parsed.sites.length > 1 || parsed.favoriteUrls?.length) &&
-      !(await getCacheStore().checkRateLimit("hub:bulk:" + clientId, 4, 60))
+      !(await getCacheStore().checkRateLimit("hub:bulk:" + ipKey, 4, 60))
         .allowed
     ) {
       return apiError("RATE_LIMITED", "批量导入过于频繁，请稍后重试", {

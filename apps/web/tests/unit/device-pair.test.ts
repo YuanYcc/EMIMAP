@@ -3,6 +3,8 @@ import {
   confirmation,
   createDeviceKey,
   fingerprint,
+  RENDEZVOUS_WINDOW_MS,
+  rendezvousRoomId,
   sharedDeviceKey,
   verifyConfirmation,
   type Link,
@@ -13,6 +15,7 @@ import {
   digestText,
   invitation,
   manualPacket,
+  MAX_LINKED_SIGNAL_AGE_MS,
   newToken,
   readManual,
   signaling,
@@ -119,6 +122,49 @@ describe("本机设备密钥与加密信令", () => {
     expect(deviceName("  书房电脑 ")).toBe("书房电脑");
     for (const invalid of [" ", "一\n二", "a\u202Eb", "X".repeat(37)])
       expect(() => deviceName(invalid)).toThrow();
+  });
+  it("派生不可导出的轮换会面房间 ID，并拒绝过期或超前的重连信令", async () => {
+    const { host, guest } = await relationship();
+    expect(host.rendezvousKey).toBeDefined();
+    expect(guest.rendezvousKey).toBeDefined();
+    expect(host.rendezvousKey!.extractable).toBe(false);
+    expect(guest.rendezvousKey!.extractable).toBe(false);
+    await expect(
+      crypto.subtle.exportKey("jwk", host.rendezvousKey!),
+    ).rejects.toThrow();
+    expect(RENDEZVOUS_WINDOW_MS).toBeGreaterThan(0);
+    const roomA = await rendezvousRoomId(host, 100);
+    const roomB = await rendezvousRoomId(guest, 100);
+    const roomNext = await rendezvousRoomId(host, 101);
+    expect(roomA).toBe(roomB);
+    expect(roomA).not.toBe(host.id);
+    expect(roomA).not.toBe(roomNext);
+
+    const sender = signaling(roomA, host.key, true);
+    const receiver = signaling(roomA, guest.key, true);
+    const fresh = await sender.seal("offer", {
+      direction: "both",
+      sdp,
+      client: "browser",
+    });
+    expect(await receiver.read("offer", fresh)).toMatchObject({
+      direction: "both",
+      client: "browser",
+    });
+    const staleOld = await sender.seal("offer", {
+      direction: "both",
+      sdp,
+      client: "browser",
+      issuedAt: Date.now() - MAX_LINKED_SIGNAL_AGE_MS - 1000,
+    });
+    await expect(receiver.read("offer", staleOld)).rejects.toThrow("stale");
+    const staleFuture = await sender.seal("offer", {
+      direction: "both",
+      sdp,
+      client: "browser",
+      issuedAt: Date.now() + MAX_LINKED_SIGNAL_AGE_MS + 1000,
+    });
+    await expect(receiver.read("offer", staleFuture)).rejects.toThrow("stale");
   });
 });
 

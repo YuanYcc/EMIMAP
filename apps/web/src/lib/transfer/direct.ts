@@ -23,6 +23,8 @@ import { Duplex, type Both } from "./duplex";
 import { DeviceGate, type Verification } from "./gate";
 import {
   createDeviceKey,
+  RENDEZVOUS_WINDOW_MS,
+  rendezvousRoomId,
   sharedDeviceKey,
   type Link,
   type PendingKey,
@@ -438,6 +440,7 @@ export class DirectSession {
     this.link = {
       id: record.id,
       key: record.key,
+      ...(record.rendezvousKey ? { rendezvousKey: record.rendezvousKey } : {}),
       client: other.client,
       newDevice: !this.known,
       transcript,
@@ -455,8 +458,13 @@ export class DirectSession {
         throw new TransferError("桌面工作台请使用手动交换。");
       const code = opts.device ? "" : creator ? newToken() : opts.join;
       if (opts.device) this.known = await loadDevice(opts.device.id);
-      const keys = this.known
-        ? signaling(this.known.id, this.known.key)
+      const slot = Math.floor(Date.now() / RENDEZVOUS_WINDOW_MS);
+      const roomId =
+        this.known && !manual
+          ? await rendezvousRoomId(this.known, slot)
+          : this.known?.id;
+      let keys = this.known
+        ? signaling(roomId!, this.known.key)
         : await invitation(code);
       this.signal.throwIfAborted();
       this.id = keys.id;
@@ -536,7 +544,22 @@ export class DirectSession {
           if (!packet) throw new TransferError("请粘贴完整的邀请密文。");
         } else {
           this.leaveRoom = true;
-          const response = await this.http({ ...base, op: "join" });
+          let response: PairResponse;
+          try {
+            response = await this.http({ ...base, op: "join" });
+          } catch (err) {
+            if (
+              !(err instanceof RequestFailure) ||
+              err.status !== 404 ||
+              !this.known?.rendezvousKey
+            )
+              throw err;
+            const prevId = await rendezvousRoomId(this.known, slot - 1);
+            this.id = prevId;
+            base.id = prevId;
+            keys = signaling(prevId, this.known.key);
+            response = await this.http({ ...base, op: "join" });
+          }
           if (response.state !== "offer") throw Error();
           packet = response.packet;
         }

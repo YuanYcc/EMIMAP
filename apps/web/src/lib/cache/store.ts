@@ -32,56 +32,86 @@ interface MemoryEntry {
 export class MemoryLruCacheAdapter implements CacheAdapter {
   public readonly driver = "memory-lru" as const;
   private readonly store = new Map<string, MemoryEntry>();
+  private readonly protectedStore = new Map<string, MemoryEntry>();
   private readonly counters = new Map<
     string,
     { count: number; expiresAt: number }
   >();
   private readonly maxItems: number;
+  private readonly maxProtectedItems: number;
 
   constructor(maxItems = 2000) {
     this.maxItems = maxItems;
+    this.maxProtectedItems = Math.max(maxItems, 4096);
+  }
+
+  private isProtectedKey(key: string): boolean {
+    return (
+      key.startsWith("admin:session:") ||
+      key.startsWith("news:pass:") ||
+      key.startsWith("pair:v1:") ||
+      key.startsWith("bench:challenge:")
+    );
+  }
+
+  private bucketFor(key: string): Map<string, MemoryEntry> {
+    return this.isProtectedKey(key) ? this.protectedStore : this.store;
   }
 
   async get<T>(key: string): Promise<T | null> {
-    const item = this.store.get(key);
+    const bucket = this.bucketFor(key);
+    const item = bucket.get(key);
     if (!item) return null;
     if (Date.now() >= item.expiresAt) {
-      this.store.delete(key);
+      bucket.delete(key);
       return null;
     }
     // 刷新 LRU 顺序
-    this.store.delete(key);
-    this.store.set(key, item);
+    bucket.delete(key);
+    bucket.set(key, item);
     return JSON.parse(item.raw) as T;
   }
 
   async set<T>(key: string, value: T, ttlSeconds: number): Promise<void> {
-    this.store.delete(key);
+    const bucket = this.bucketFor(key);
+    bucket.delete(key);
     if (ttlSeconds <= 0) return;
-    if (this.store.size >= this.maxItems) {
-      const oldestKey = this.store.keys().next().value;
+    const now = Date.now();
+    if (bucket === this.protectedStore) {
+      if (bucket.size >= this.maxProtectedItems) {
+        for (const [k, entry] of bucket) {
+          if (entry.expiresAt <= now) bucket.delete(k);
+        }
+        if (bucket.size >= this.maxProtectedItems) {
+          const oldestKey = bucket.keys().next().value;
+          if (oldestKey !== undefined) bucket.delete(oldestKey);
+        }
+      }
+    } else if (bucket.size >= this.maxItems) {
+      const oldestKey = bucket.keys().next().value;
       if (oldestKey !== undefined) {
-        this.store.delete(oldestKey);
+        bucket.delete(oldestKey);
       }
     }
-    this.store.set(key, {
+    bucket.set(key, {
       raw: JSON.stringify(value),
-      expiresAt: Date.now() + ttlSeconds * 1000,
+      expiresAt: now + ttlSeconds * 1000,
     });
   }
 
   async del(key: string): Promise<void> {
-    this.store.delete(key);
+    this.bucketFor(key).delete(key);
   }
 
   async compareExchange<T extends object>(
     key: string, expected: T | null, next: T | null, ttlSeconds: number
   ): Promise<boolean> {
-    const current = this.store.get(key);
+    const bucket = this.bucketFor(key);
+    const current = bucket.get(key);
     const valid = current && current.expiresAt > Date.now() ? current : undefined;
     if ((valid?.raw ?? null) !== (expected === null ? null : JSON.stringify(expected)))
       return false;
-    if (next === null) this.store.delete(key);
+    if (next === null) bucket.delete(key);
     else if (valid) valid.raw = JSON.stringify(next);
     else {
       // set mutates this Map synchronously, with no yield between check and insert.

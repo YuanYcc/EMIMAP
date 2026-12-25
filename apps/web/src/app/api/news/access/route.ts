@@ -13,7 +13,7 @@ import {
   readJsonBody,
 } from "@/lib/http/api-response";
 import { getCacheStore } from "@/lib/cache/store";
-import { resolveClientWorkspaceId } from "@/lib/session/client-id";
+import { resolveClientIpKey } from "@/lib/session/client-id";
 
 export const dynamic = "force-dynamic";
 export async function GET() {
@@ -36,12 +36,11 @@ export async function GET() {
 export async function POST(req: Request) {
   const start = Date.now();
   try {
-    const { clientId } = await resolveClientWorkspaceId();
+    const ipKey = await resolveClientIpKey(req);
     const cache = getCacheStore();
     if (
-      !(await cache.checkRateLimit("news:access:" + clientId, 6, 300))
-        .allowed ||
-      !(await cache.checkRateLimit("news:access:global", 80, 300)).allowed
+      !(await cache.checkRateLimit("news:access:" + ipKey, 10, 300)).allowed ||
+      !(await cache.checkRateLimit("news:access:global", 240, 300)).allowed
     ) {
       return apiError("RATE_LIMITED", "尝试过多，请稍后重试", { status: 429 });
     }
