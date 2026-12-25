@@ -12,6 +12,7 @@ import {
 } from "@/lib/http/api-response";
 import {
   buildClientCookieHeader,
+  resolveClientIpKey,
   resolveClientWorkspaceId,
 } from "@/lib/session/client-id";
 
@@ -26,8 +27,9 @@ export async function POST(req: Request) {
         startedAt,
       });
     const { clientId, isNewCookie } = await resolveClientWorkspaceId();
+    const ipKey = await resolveClientIpKey(req);
     const limit = await getCacheStore().checkRateLimit(
-      "news:brief:" + clientId,
+      "news:brief:" + ipKey,
       20,
       60,
     );

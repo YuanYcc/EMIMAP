@@ -2,17 +2,19 @@ import { randomInt, randomUUID } from "node:crypto";
 import { getCacheStore } from "@/lib/cache/store";
 import {
   buildClientCookieHeader,
+  resolveClientIpKey,
   resolveClientWorkspaceId,
 } from "@/lib/session/client-id";
 
 const headers = { "Cache-Control": "private, no-store" };
-export async function POST() {
+export async function POST(req?: Request) {
   try {
     const { clientId, isNewCookie } = await resolveClientWorkspaceId();
+    const ipKey = await resolveClientIpKey(req);
     const cache = getCacheStore();
     const limited = await cache.checkRateLimit(
-      "bench:issue:" + clientId,
-      8,
+      "bench:issue:" + ipKey,
+      12,
       60,
     );
     if (

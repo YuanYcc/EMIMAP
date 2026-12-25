@@ -4,6 +4,7 @@ import { UnifiedAIChatRequestSchema } from "@omnikit/shared";
 import { getCacheStore } from "@/lib/cache/store";
 import {
   buildClientCookieHeader,
+  resolveClientIpKey,
   resolveClientWorkspaceId,
 } from "@/lib/session/client-id";
 import {
@@ -22,8 +23,9 @@ export async function POST(req: NextRequest) {
   const startedAt = Date.now();
   try {
     const { clientId, isNewCookie } = await resolveClientWorkspaceId();
+    const ipKey = await resolveClientIpKey(req);
     const limiter = await getCacheStore().checkRateLimit(
-      `ai_chat:${clientId}`,
+      `ai_chat:${ipKey}`,
       24,
       60
     );

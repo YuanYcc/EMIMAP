@@ -11,6 +11,7 @@ import {
 } from "@/lib/http/api-response";
 import {
   buildClientCookieHeader,
+  resolveClientIpKey,
   resolveClientWorkspaceId,
 } from "@/lib/session/client-id";
 
@@ -20,8 +21,9 @@ export async function POST(req: NextRequest) {
   const startedAt = Date.now();
   try {
     const { clientId, isNewCookie } = await resolveClientWorkspaceId();
+    const ipKey = await resolveClientIpKey(req);
     const rl = await getCacheStore().checkRateLimit(
-      `geo:analyze:${clientId}`,
+      `geo:analyze:${ipKey}`,
       20,
       60
     );

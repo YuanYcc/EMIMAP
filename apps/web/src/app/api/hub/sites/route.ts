@@ -14,6 +14,7 @@ import {
 } from "@/lib/http/api-response";
 import {
   buildClientCookieHeader,
+  resolveClientIpKey,
   resolveClientWorkspaceId,
 } from "@/lib/session/client-id";
 
@@ -57,9 +58,10 @@ export async function POST(req: NextRequest) {
   const startedAt = Date.now();
   try {
     const { clientId, isNewCookie } = await resolveClientWorkspaceId();
+    const ipKey = await resolveClientIpKey(req);
 
     const cache = getCacheStore();
-    const rl = await cache.checkRateLimit(`hub:create:${clientId}`, 30, 60);
+    const rl = await cache.checkRateLimit(`hub:create:${ipKey}`, 30, 60);
     if (!rl.allowed) {
       return apiError(
         "RATE_LIMITED",

@@ -14,7 +14,7 @@ import {
 import { candidatePool } from "@/lib/news/association";
 import { unrank } from "@/lib/news/rank";
 import { rankedPublicArticles } from "@/lib/news/snapshots";
-import { resolveClientWorkspaceId } from "@/lib/session/client-id";
+import { resolveClientIpKey } from "@/lib/session/client-id";
 
 export const dynamic = "force-dynamic";
 
@@ -30,11 +30,11 @@ export async function POST(req: Request) {
         status: 400,
         startedAt,
       });
-    const { clientId } = await resolveClientWorkspaceId();
+    const ipKey = await resolveClientIpKey(req);
     const store = getCacheStore();
     if (
-      !(await store.checkRateLimit("news:index:" + clientId, 20, 60)).allowed ||
-      !(await store.checkRateLimit("news:index:all", 240, 60)).allowed
+      !(await store.checkRateLimit("news:index:" + ipKey, 30, 60)).allowed ||
+      !(await store.checkRateLimit("news:index:all", 600, 60)).allowed
     )
       return apiError("RATE_LIMITED", "索引请求过于频繁，请稍后重试", {
         status: 429,

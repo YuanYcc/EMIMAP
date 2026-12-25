@@ -49,7 +49,9 @@ export type DeviceSetup = {
   // Only first contact includes an ECDH public key. Answers bind the whole offer.
   publicKey?: string;
   replyTo?: string;
+  issuedAt?: number;
 };
+export const MAX_LINKED_SIGNAL_AGE_MS = 5 * 60 * 1000;
 type Setup = { direction: Direction; sdp: string } | DeviceSetup;
 export const digestText = (text: string) => sha256(utf8.encode(text).buffer);
 export function manualPacket(purpose: Purpose, packet: string) {
@@ -90,7 +92,11 @@ export function signaling(id: string, key: CryptoKey, linked = true) {
   return {
     id,
     async seal(purpose: Purpose, setup: Setup) {
-      const text = utf8.encode(JSON.stringify(setup));
+      const payload =
+        linked && setup.direction === "both"
+          ? { ...setup, issuedAt: setup.issuedAt ?? Date.now() }
+          : setup;
+      const text = utf8.encode(JSON.stringify(payload));
       if (text.length > 17500) throw Error("oversized description");
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const body = await crypto.subtle.encrypt(
@@ -155,12 +161,23 @@ export function signaling(id: string, key: CryptoKey, linked = true) {
               !/^[a-f0-9]{64}$/.test(data.replyTo))
         )
           throw Error("invalid device description");
+        if (linked && data.issuedAt !== undefined) {
+          if (
+            typeof data.issuedAt !== "number" ||
+            !Number.isFinite(data.issuedAt) ||
+            Math.abs(Date.now() - data.issuedAt) > MAX_LINKED_SIGNAL_AGE_MS
+          )
+            throw Error("stale device description");
+        }
         return {
           direction: "both",
           sdp,
           client: data.client,
           publicKey: data.publicKey,
           replyTo: data.replyTo,
+          ...(typeof data.issuedAt === "number"
+            ? { issuedAt: data.issuedAt }
+            : {}),
         };
       }
       if (linked) throw Error("invalid device direction");
