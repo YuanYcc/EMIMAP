@@ -7,7 +7,7 @@ import {
   readJsonBody,
   handleUnexpectedApiError,
 } from "@/lib/http/api-response";
-import { resolveClientWorkspaceId } from "@/lib/session/client-id";
+import { resolveClientIpKey } from "@/lib/session/client-id";
 import { headlineSchema, translateHeadlines } from "@/lib/news/headlines";
 
 export const dynamic = "force-dynamic";
@@ -17,11 +17,11 @@ export async function POST(req: Request) {
   try {
     const data = headlineSchema.parse(await readJsonBody(req, 16_384));
     requirePersonalModel(data);
-    const { clientId } = await resolveClientWorkspaceId();
+    const ipKey = await resolveClientIpKey(req);
     if (
       !(
         await getCacheStore().checkRateLimit(
-          "news:headlines:" + clientId,
+          "news:headlines:" + ipKey,
           6,
           60,
         )

@@ -12,8 +12,10 @@ import {
   apiOk,
   handleUnexpectedApiError,
 } from "@/lib/http/api-response";
+import { getCacheStore } from "@/lib/cache/store";
 import {
   buildClientCookieHeader,
+  resolveClientIpKey,
   resolveClientWorkspaceId,
 } from "@/lib/session/client-id";
 
@@ -27,6 +29,16 @@ export async function PATCH(
 ) {
   const startedAt = Date.now();
   try {
+    const ipKey = await resolveClientIpKey(req);
+    if (
+      !(await getCacheStore().checkRateLimit(`hub:mutate:${ipKey}`, 60, 60))
+        .allowed
+    ) {
+      return apiError("RATE_LIMITED", "操作过于频繁，请稍后重试", {
+        status: 429,
+        startedAt,
+      });
+    }
     const { id } = await context.params;
     const validId = SiteIdSchema.parse(id);
     const { clientId, isNewCookie } = await resolveClientWorkspaceId();
@@ -52,11 +64,21 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   const startedAt = Date.now();
   try {
+    const ipKey = await resolveClientIpKey(req);
+    if (
+      !(await getCacheStore().checkRateLimit(`hub:mutate:${ipKey}`, 60, 60))
+        .allowed
+    ) {
+      return apiError("RATE_LIMITED", "操作过于频繁，请稍后重试", {
+        status: 429,
+        startedAt,
+      });
+    }
     const { id } = await context.params;
     const validId = SiteIdSchema.parse(id);
     const { clientId, isNewCookie } = await resolveClientWorkspaceId();

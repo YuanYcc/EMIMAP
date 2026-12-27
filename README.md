@@ -2,11 +2,13 @@
 
 **在一张世界地图上规划多站行程、找跨时区会议时间、追踪沿途国家的新闻。** 可以自己部署，地图测距和排期无需账号或 AI 密钥。
 
-[English](README.en.md) · **[下载 0.5.1 预览版](https://github.com/YuanYcc/EMIMAP/releases/tag/v0.5.1-preview.1)** · [0.5.0 正式版](https://github.com/YuanYcc/EMIMAP/releases/tag/v0.5.0) · [预览版源码](https://github.com/YuanYcc/EMIMAP/releases/download/v0.5.1-preview.1/EMIMAP-0.5.1-preview.1-source.tar.gz) · [使用手册](docs/user-guide.md) · [MIT](LICENSE)
+[English](README.en.md) · **[下载 0.5.1 Preview 2](https://github.com/YuanYcc/EMIMAP/releases/tag/v0.5.1-preview.2)** · [0.5.0 正式版](https://github.com/YuanYcc/EMIMAP/releases/tag/v0.5.0) · [预览版源码](https://github.com/YuanYcc/EMIMAP/releases/download/v0.5.1-preview.2/EMIMAP-0.5.1-preview.2-source.tar.gz) · [使用手册](docs/user-guide.md) · [MIT](LICENSE)
+
+**Preview 2 更新服务端**，运行包不含客户端安装文件。Windows、Android 与基米大师沿用 [Preview 1 客户端及校验值](https://github.com/YuanYcc/EMIMAP/releases/tag/v0.5.1-preview.1)。
 
 **免注册传文件**　手机和电脑打开「玩机器 → [设备直传](docs/transfer.md)」，核对校验码后即可双向收发。两台设备可在本地记住彼此，也能随时撤销。桌面工作台支持手动交换连接信息。
 
-**在电脑上看 Agent 额度**　安装 [OrbitRun 1.5.0 预览版](https://github.com/YuanYcc/OrbitRun/releases/tag/orbitrun-v1.5.0-preview.1)，在 OrbitRun 打开本机授权，再到 EMIMAP「项目控制台 → OrbitRun」[确认配对](docs/orbitrun.md)。默认只读，不用注册。
+**在电脑上看 Agent 额度**　安装 [OrbitRun 1.6.0 Preview 2](https://github.com/YuanYcc/OrbitRun/releases/tag/orbitrun-v1.6.0-preview.2)，在 OrbitRun 打开本机授权，再到 EMIMAP「项目控制台 → OrbitRun」[确认配对](docs/orbitrun.md)。默认只读，不用注册。
 
 ![从东京经新加坡、珀斯、悉尼、奥克兰和苏瓦回到东京。地图与右侧列表同步显示路线、顺序和每段大圆距离](https://raw.githubusercontent.com/YuanYcc/EMIMAP/v0.5.0/docs/images/distance.png)
 
@@ -23,11 +25,11 @@ Windows 和 Android 预填 `https://agentmapqa.xyz`。可以换成自己的 HTTP
 | 你想做什么 | 从这里开始 |
 | --- | --- |
 | 在 Windows 电脑本地使用 | [Windows x64 完整包](https://github.com/YuanYcc/EMIMAP/releases/download/v0.5.1-preview.1/EMIMAP-0.5.1-windows-x64.zip) · 解压后运行 `EMIMAP.exe` |
-| 在浏览器中使用或自托管 | [预编译服务器](https://github.com/YuanYcc/EMIMAP/releases/download/v0.5.1-preview.1/EMIMAP-0.5.1-server.tar.gz) · 需要 Node.js 24，启动方法见下方 |
+| 在浏览器中使用或自托管 | [预编译服务器](https://github.com/YuanYcc/EMIMAP/releases/download/v0.5.1-preview.2/EMIMAP-0.5.1-preview.2-server-runtime.tar.gz) · 需要 Node.js 24，启动方法见下方 |
 | 在手机上测试设备 | [Android 8+ APK](https://github.com/YuanYcc/EMIMAP/releases/download/v0.5.1-preview.1/EMIMAP-0.5.1-android.apk) · 原生检测可独立运行，在线工作台需连接 HTTPS 站点 |
 | 只用 Windows 检测工具 | [基米大师](https://github.com/YuanYcc/EMIMAP/releases/download/v0.5.1-preview.1/JimiMaster-0.5.1-win-x64.zip) · 需要 .NET 10 Desktop Runtime x64 |
 
-> Windows 包未签名。本次 Android 包沿用正式版签名与包名，安装会升级 0.5.0。早期 dev.2 与它使用不同包名，数据不自动互通。部分模拟器的内置网页无法启动，可改用系统浏览器。升级前先备份，下载后核对 [SHA-256](https://github.com/YuanYcc/EMIMAP/releases/download/v0.5.1-preview.1/SHA256SUMS)。
+> Windows 包未签名。本次 Android 包沿用正式版签名与包名，安装会升级 0.5.0。早期 dev.2 与它使用不同包名，数据不自动互通。部分模拟器的内置网页无法启动，可改用系统浏览器。升级前先备份，下载后核对 [Preview 2 服务端 SHA-256](https://github.com/YuanYcc/EMIMAP/releases/download/v0.5.1-preview.2/SHA256SUMS)。
 
 **已有服务器**　沿用原域名、数据库和配置，按[升级与回滚说明](deploy/agentmapqa.md)替换 web 服务。手机在线工作台的新功能需要站点同步升级。
 
@@ -36,8 +38,8 @@ Windows 和 Android 预填 `https://agentmapqa.xyz`。可以换成自己的 HTTP
 下载上表的服务器包，在下载目录执行以下命令。
 
 ```sh
-tar -xzf EMIMAP-0.5.1-server.tar.gz
-cd EMIMAP-0.5.1-server
+mkdir EMIMAP-preview-2 && cd EMIMAP-preview-2
+tar -xzf ../EMIMAP-0.5.1-preview.2-server-runtime.tar.gz
 node runtime/start.cjs
 ```
 
@@ -58,7 +60,7 @@ node runtime/start.cjs
 
 ## 开发与反馈
 
-下方示例获取最新的 `main`。如需复现安装包，请选择[对应的源码标签](https://github.com/YuanYcc/EMIMAP/tree/v0.5.1-preview.1)。可查看 [正式版源码](https://github.com/YuanYcc/EMIMAP/tree/v0.5.0) 和 [服务器部署指南](deploy/agentmapqa.md)。
+下方示例获取最新的 `main`。如需复现服务端运行包，请选择[对应的源码标签](https://github.com/YuanYcc/EMIMAP/tree/v0.5.1-preview.2)。可查看 [正式版源码](https://github.com/YuanYcc/EMIMAP/tree/v0.5.0) 和 [服务器部署指南](deploy/agentmapqa.md)。
 
 ```sh
 git clone --branch main --depth 1 https://github.com/YuanYcc/EMIMAP.git

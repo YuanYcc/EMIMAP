@@ -6,6 +6,7 @@ import {
 } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { getCacheStore } from "@/lib/cache/store";
+import { resolveClientIpKey } from "@/lib/session/client-id";
 
 const COOKIE = "omnikit_admin_session";
 const LIFETIME = 8 * 60 * 60;
@@ -58,7 +59,11 @@ export async function signInAdmin(username: string, suppliedPassword: string) {
   if (!password || username !== "Admin" || suppliedPassword.length > 1024)
     return false;
   const cache = getCacheStore();
-  if (!(await cache.checkRateLimit("admin:login:attempts", 12, 300)).allowed)
+  const ipKey = await resolveClientIpKey();
+  if (
+    !(await cache.checkRateLimit("admin:login:ip:" + ipKey, 12, 300)).allowed ||
+    !(await cache.checkRateLimit("admin:login:global", 240, 300)).allowed
+  )
     return false;
   const digest = (s: string) => createHash("sha256").update(s).digest();
   if (!timingSafeEqual(digest(password), digest(suppliedPassword)))

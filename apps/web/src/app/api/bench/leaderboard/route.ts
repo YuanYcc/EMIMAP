@@ -7,7 +7,10 @@ import {
 import { getCacheStore } from "@/lib/cache/store";
 import { getReadyDb } from "@/lib/db/client";
 import { benchmarkRuns } from "@/lib/db/schema";
-import { resolveClientWorkspaceId } from "@/lib/session/client-id";
+import {
+  resolveClientIpKey,
+  resolveClientWorkspaceId,
+} from "@/lib/session/client-id";
 import { osFamily, submissionSchema } from "@/lib/bench/protocol";
 import { matchesProof } from "@/lib/bench/verify";
 
@@ -52,10 +55,11 @@ export async function POST(req: Request) {
       await readJsonBody(req, 2048).catch(() => null),
     );
     if (!input.success) return fail("成绩格式无效", 400);
-    const { clientId } = await resolveClientWorkspaceId();
+    const { clientId } = await resolveClientWorkspaceId(req);
+    const ipKey = await resolveClientIpKey(req);
     const cache = getCacheStore();
     const allowed = await cache.checkRateLimit(
-      "bench:submit:" + clientId,
+      "bench:submit:" + ipKey,
       8,
       60,
     );
@@ -76,6 +80,8 @@ export async function POST(req: Request) {
       return fail("挑战无效或已过期，请重新运行榜单测试。", 422);
     if (!(await cache.checkRateLimit("bench:proof:global", 180, 60)).allowed)
       return fail("榜单校验繁忙，请稍后重试。", 429);
+    const consumed = await cache.compareExchange(key, challenge, null, 1);
+    if (!consumed) return fail("挑战无效或已过期，请重新运行榜单测试。", 422);
     if (!(await matchesProof(challenge.seed, input.data.proof, req.signal)))
       return fail("校验值与固定负载不符，请重新测试。", 422);
 

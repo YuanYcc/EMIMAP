@@ -8,6 +8,7 @@ import {
 } from "@/lib/http/api-response";
 import {
   buildClientCookieHeader,
+  resolveClientIpKey,
   resolveClientWorkspaceId,
 } from "@/lib/session/client-id";
 import { exchange, PairRequest } from "@/lib/transfer/rooms";
@@ -32,19 +33,35 @@ export async function POST(req: NextRequest) {
         status: 403,
         startedAt,
       });
+    const origin = req.headers.get("origin");
+    const host = req.headers.get("host");
+    if (origin && host) {
+      let originHost = "";
+      try {
+        originHost = new URL(origin).host;
+      } catch {
+        originHost = "";
+      }
+      if (originHost !== host) {
+        return apiError("FORBIDDEN_OPERATION", "请在同一站点打开两端页面。", {
+          status: 403,
+          startedAt,
+        });
+      }
+    }
     const input = PairRequest.parse(await readJsonBody(req, MAX_PACKET + 256));
     const db = getCacheStore();
     const { clientId, isNewCookie } = await resolveClientWorkspaceId();
+    const ipKey = await resolveClientIpKey(req);
     const initiating = input.op === "open" || input.op === "join";
     const action = initiating ? "start" : "signal";
-    // Workspace IDs are not authenticated identities. Keep a site-wide cap as
-    // well, including for clients that decline cookies. No counters per room.
+    // Keep both per-IP and high site-wide ceilings. No counters per room.
     const allowed = async (key: string, limit: number) =>
       (await db.checkRateLimit("pair:" + action + ":" + key, limit, 60))
         .allowed;
     if (
-      !(await allowed("site", initiating ? 240 : 10000)) ||
-      !(await allowed("client:" + clientId, initiating ? 18 : 240))
+      !(await allowed("site", initiating ? 600 : 12000)) ||
+      !(await allowed("ip:" + ipKey, initiating ? 24 : 300))
     )
       return apiError("RATE_LIMITED", "设备配对请求过于频繁，请稍后再试。", {
         status: 429,

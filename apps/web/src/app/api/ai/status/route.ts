@@ -10,6 +10,7 @@ import {
   AIConnectionCheckError,
   runAIConnectionCheck,
 } from "@/lib/ai/connection-check";
+import { resolveClientIpKey } from "@/lib/session/client-id";
 import {
   apiError,
   apiOk,
@@ -51,8 +52,12 @@ export async function POST(req: NextRequest) {
     if (!input.apiKey && !(await isAdmin())) {
       return apiError("FORBIDDEN_OPERATION", "连接测试需要你自己的模型密钥", {status:403, startedAt});
     }
-    const limit = await getCacheStore().checkRateLimit("api:models:status", 120, 60);
-    if (!limit.allowed) return apiError("RATE_LIMITED", "测试过于频繁，请稍后重试", {status:429, startedAt});
+    const ipKey = await resolveClientIpKey(req);
+    const cache = getCacheStore();
+    if (
+      !(await cache.checkRateLimit(`api:models:status:${ipKey}`, 60, 60)).allowed ||
+      !(await cache.checkRateLimit("api:models:status:global", 360, 60)).allowed
+    ) return apiError("RATE_LIMITED", "测试过于频繁，请稍后重试", {status:429, startedAt});
     const result = await runAIConnectionCheck(input, { startedAt, env: input.apiKey ? {} : undefined });
     return apiOk(result, { startedAt });
   } catch (err) {

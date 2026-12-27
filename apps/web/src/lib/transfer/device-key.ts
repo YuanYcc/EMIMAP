@@ -2,8 +2,28 @@ import { digestText, type DeviceKind } from "./protection";
 
 const utf8 = new TextEncoder();
 const curve = { name: "ECDH", namedCurve: "P-256" } as const;
-export type DeviceKey = { id: string; key: CryptoKey };
+export type DeviceKey = {
+  id: string;
+  key: CryptoKey;
+  rendezvousKey?: CryptoKey;
+};
 export type PendingKey = { privateKey: CryptoKey; publicKey: string };
+export const RENDEZVOUS_WINDOW_MS = 5 * 60 * 1000;
+
+export async function rendezvousRoomId(
+  device: DeviceKey,
+  slot = Math.floor(Date.now() / RENDEZVOUS_WINDOW_MS),
+): Promise<string> {
+  if (!device.rendezvousKey) return device.id;
+  const mac = await crypto.subtle.sign(
+    "HMAC",
+    device.rendezvousKey,
+    utf8.encode(`EMIMAP/2/room/${slot}`),
+  );
+  return Array.from(new Uint8Array(mac), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+}
 
 // Generate a new relationship, never a reusable global device identifier.
 export async function createDeviceKey(): Promise<PendingKey> {
@@ -41,11 +61,12 @@ export async function sharedDeviceKey(
     const base = await crypto.subtle.importKey("raw", bytes, "HKDF", false, [
       "deriveKey",
     ]);
+    const salt = utf8.encode(id);
     const key = await crypto.subtle.deriveKey(
       {
         name: "HKDF",
         hash: "SHA-256",
-        salt: utf8.encode(id),
+        salt,
         info: utf8.encode("EMIMAP/2/link"),
       },
       base,
@@ -53,7 +74,19 @@ export async function sharedDeviceKey(
       false,
       ["encrypt", "decrypt"],
     );
-    return { id, key };
+    const rendezvousKey = await crypto.subtle.deriveKey(
+      {
+        name: "HKDF",
+        hash: "SHA-256",
+        salt,
+        info: utf8.encode("EMIMAP/2/rendezvous"),
+      },
+      base,
+      { name: "HMAC", hash: "SHA-256", length: 256 },
+      false,
+      ["sign"],
+    );
+    return { id, key, rendezvousKey };
   } finally {
     new Uint8Array(bytes).fill(0);
   }

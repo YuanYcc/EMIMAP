@@ -6,16 +6,30 @@ import {
   apiOk,
   handleUnexpectedApiError,
 } from "@/lib/http/api-response";
-import { resolveClientWorkspaceId } from "@/lib/session/client-id";
+import { getCacheStore } from "@/lib/cache/store";
+import {
+  resolveClientIpKey,
+  resolveClientWorkspaceId,
+} from "@/lib/session/client-id";
 
 export const dynamic = "force-dynamic";
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   const startedAt = Date.now();
   try {
+    const ipKey = await resolveClientIpKey(req);
+    if (
+      !(await getCacheStore().checkRateLimit(`geo:mutate:${ipKey}`, 60, 60))
+        .allowed
+    ) {
+      return apiError("RATE_LIMITED", "操作过于频繁，请稍后重试", {
+        status: 429,
+        startedAt,
+      });
+    }
     const { clientId } = await resolveClientWorkspaceId();
     const id = z.string().uuid("地点编号无效").parse((await context.params).id);
     const removed = await deleteSavedPlace(clientId, id);

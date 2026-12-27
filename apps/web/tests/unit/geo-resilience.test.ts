@@ -62,6 +62,19 @@ describe("缓存与来源时效", () => {
     expect(await store.get("b")).toBe(2);
     expect((await store.checkRateLimit("c",1,1)).allowed).toBe(true);
   });
+  it("普通缓存淘汰不会驱逐会话、配对房间和榜单挑战", async () => {
+    const store = new MemoryLruCacheAdapter(2);
+    await store.set("admin:session:abc", "Admin", 60);
+    await store.set("pair:v1:room1", { owner: "a" }, 60);
+    await store.set("bench:challenge:id1", { seed: 1 }, 60);
+    for (let i = 0; i < 10; i++) {
+      await store.set(`public:v2:${i}`, { i }, 60);
+    }
+    expect(await store.get("admin:session:abc")).toBe("Admin");
+    expect(await store.get("pair:v1:room1")).toEqual({ owner: "a" });
+    expect(await store.get("bench:challenge:id1")).toEqual({ seed: 1 });
+    expect(await store.get("public:v2:0")).toBeNull();
+  });
   it("相同在途请求合并，命中、过期和最终失效有独立标志", async () => {
     vi.useFakeTimers();
     const get = vi.fn(async()=>({status:200,body:'{"ok":true}',contentType:"application/json"}));

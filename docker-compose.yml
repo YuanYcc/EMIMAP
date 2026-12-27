@@ -51,7 +51,7 @@ services:
         umask 077
         printf 'requirepass %s\n' "$${REDISCLI_AUTH}" > /tmp/redis-emimap.conf
         chown redis:redis /tmp/redis-emimap.conf
-        exec /usr/local/bin/docker-entrypoint.sh redis-server /tmp/redis-emimap.conf --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
+        exec /usr/local/bin/docker-entrypoint.sh redis-server /tmp/redis-emimap.conf --appendonly yes --maxmemory 256mb --maxmemory-policy volatile-lru
     volumes:
       - omnikit_redisdata:/data
     healthcheck:

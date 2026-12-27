@@ -106,6 +106,16 @@ function validKey(key: CryptoKey) {
   );
 }
 
+function validRendezvousKey(key: unknown): key is CryptoKey {
+  return (
+    key instanceof CryptoKey &&
+    !key.extractable &&
+    key.type === "secret" &&
+    key.algorithm.name === "HMAC" &&
+    key.usages.includes("sign")
+  );
+}
+
 export async function listDevices() {
   const rows = await transaction<DeviceRecord[]>("readonly", (store, done) => {
     const read = store.getAll(null, MAX_DEVICES);
@@ -122,13 +132,26 @@ export async function loadDevice(id: string) {
       read.onsuccess = () => done(read.result);
     },
   );
-  if (!row || row.id !== id || !validKey(row.key))
+  if (
+    !row ||
+    row.id !== id ||
+    !validKey(row.key) ||
+    (row.rendezvousKey !== undefined && !validRendezvousKey(row.rendezvousKey))
+  )
     throw new TransferError("本机已撤销或无法使用这把密钥，请重新配对。");
-  return { ...summary(row), key: row.key };
+  return {
+    ...summary(row),
+    key: row.key,
+    ...(row.rendezvousKey ? { rendezvousKey: row.rendezvousKey } : {}),
+  };
 }
 export async function rememberDevice(row: DeviceRecord) {
   const info = summary(row);
-  if (!validKey(row.key)) throw unavailable();
+  if (
+    !validKey(row.key) ||
+    (row.rendezvousKey !== undefined && !validRendezvousKey(row.rendezvousKey))
+  )
+    throw unavailable();
   await transaction<void>("readwrite", (store, done, fail) => {
     const count = store.count();
     count.onsuccess = () => {
@@ -138,10 +161,18 @@ export async function rememberDevice(row: DeviceRecord) {
         );
       try {
         // Store a structured-cloned, non-extractable Web Crypto key, never JSON.
-        store.add({ ...info, key: row.key });
+        store.add({
+          ...info,
+          key: row.key,
+          ...(row.rendezvousKey ? { rendezvousKey: row.rendezvousKey } : {}),
+        });
         const read = store.get(row.id);
         read.onsuccess = () =>
-          validKey(read.result?.key) ? done() : fail(unavailable());
+          validKey(read.result?.key) &&
+          (row.rendezvousKey === undefined ||
+            validRendezvousKey(read.result?.rendezvousKey))
+            ? done()
+            : fail(unavailable());
       } catch {
         fail(unavailable());
       }

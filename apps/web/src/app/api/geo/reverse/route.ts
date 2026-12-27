@@ -7,7 +7,7 @@ import {
   apiOk,
   handleUnexpectedApiError,
 } from "@/lib/http/api-response";
-import { buildClientCookieHeader, resolveClientWorkspaceId } from "@/lib/session/client-id";
+import { buildClientCookieHeader, resolveClientIpKey, resolveClientWorkspaceId } from "@/lib/session/client-id";
 
 export const dynamic = "force-dynamic";
 
@@ -15,8 +15,9 @@ export async function GET(req: NextRequest) {
   const startedAt = Date.now();
   try {
     const { clientId, isNewCookie } = await resolveClientWorkspaceId();
+    const ipKey = await resolveClientIpKey(req);
     const rl = await getCacheStore().checkRateLimit(
-      `geo:reverse:${clientId}`,
+      `geo:reverse:${ipKey}`,
       60,
       60
     );
