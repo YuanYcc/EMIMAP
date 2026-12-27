@@ -12,7 +12,8 @@ permissions:
 
 jobs:
   verify:
-    name: Typecheck, Unit Test & Build
+    name: Web, desktop and OrbitRun integration
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -35,12 +36,51 @@ jobs:
       - name: Run unit & PostgreSQL integration tests
         run: pnpm test
 
-      - name: Build production bundle
-        run: pnpm build
+      - name: Run desktop tests
+        run: pnpm test:desktop
+
+      - name: Build standalone server
+        run: EMIMAP_STANDALONE=1 pnpm build && pnpm build:runtime
+
+      - name: Install Chromium
+        run: |
+          pnpm --filter @omnikit/web exec playwright install --with-deps chromium
+          browser=$(pnpm --filter @omnikit/web exec node -p "require('@playwright/test').chromium.executablePath()")
+          test -x "$browser"
+          echo "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=$browser" >> "$GITHUB_ENV"
+
+      - name: Check scheduling on desktop and mobile
+        env:
+          PUBLIC_DATA_OFFLINE: '1'
+          DATABASE_URL: memory://
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
+        run: |
+          node out/runtime/start.cjs &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 12 --retry-connrefused --retry-delay 2 "$PLAYWRIGHT_BASE_URL/api/health"
+          pnpm --filter @omnikit/web exec playwright test meeting.spec.ts
+
+      - name: Check out OrbitRun 1.6.0 Preview 2
+        uses: actions/checkout@v4
+        with:
+          repository: YuanYcc/OrbitRun
+          ref: 1149512a1b472717f55e59872aae90442845cde8
+          path: out/orbitrun
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: out/orbitrun/go.mod
+          cache-dependency-path: out/orbitrun/go.sum
+      - name: Check read-only integration over loopback
+        run: |
+          (cd out/orbitrun && CGO_ENABLED=0 ./app.sh --build)
+          node apps/web/tests/orbit-live.mjs out/orbitrun/onwatch out/runtime --read-only
 
   deploy:
     name: Auto-Deploy to Custom Server (if Secrets configured)
     needs: verify
+    concurrency: emimap-main-deploy
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
@@ -76,7 +116,7 @@ jobs:
           ssh -i ~/.ssh/id_deploy -p "$PORT" \
             -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile=~/.ssh/known_hosts \
-            "${DEPLOY_USER}@${DEPLOY_HOST}" "bash -s -- ${TARGET_ARG}" <<'EOF'
+            "${DEPLOY_USER}@${DEPLOY_HOST}" "bash -s -- ${TARGET_ARG} ${GITHUB_SHA}" <<'EOF'
           set -euo pipefail
           TARGET_DIR="$1"
           if [ ! -d "${TARGET_DIR}/.git" ]; then
@@ -85,7 +125,11 @@ jobs:
           fi
           cd "${TARGET_DIR}"
           git fetch origin main
-          git reset --hard origin/main
+          if [ "$(git rev-parse origin/main)" != "$2" ]; then
+            echo "main 已更新，跳过旧提交的部署"
+            exit 0
+          fi
+          git reset --hard "$2"
           docker compose up -d --build
           docker image prune -f
           EOF

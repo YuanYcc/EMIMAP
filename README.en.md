@@ -2,11 +2,13 @@
 
 **Plan a multi-city trip, find a meeting time across time zones, and follow news from the countries on your route.** Run the map on your computer or host it yourself. Measuring distances and comparing time zones require no account or AI key.
 
-[中文](README.md) · **[0.5.1 Preview 1](https://github.com/YuanYcc/EMIMAP/releases/tag/v0.5.1-preview.1)** · [Stable 0.5.0](https://github.com/YuanYcc/EMIMAP/releases/tag/v0.5.0) · [Preview source](https://github.com/YuanYcc/EMIMAP/releases/download/v0.5.1-preview.1/EMIMAP-0.5.1-preview.1-source.tar.gz) · [MIT license](LICENSE)
+[中文](README.md) · **[0.5.1 Preview 2](https://github.com/YuanYcc/EMIMAP/releases/tag/v0.5.1-preview.2)** · [Stable 0.5.0](https://github.com/YuanYcc/EMIMAP/releases/tag/v0.5.0) · [Preview source](https://github.com/YuanYcc/EMIMAP/releases/download/v0.5.1-preview.2/EMIMAP-0.5.1-preview.2-source.tar.gz) · [MIT license](LICENSE)
 
-[Pair a phone and a computer](docs/transfer.md) for two-way file transfers without an account. To read agent quotas locally, start [OrbitRun 1.5.0 Preview 1](https://github.com/YuanYcc/OrbitRun/releases/tag/orbitrun-v1.5.0-preview.1) on the same computer and [approve access in both apps](docs/orbitrun.md). Pairing starts in read-only mode.
+**Preview 2** updates the server. Windows, Android and JimiMaster still use the [Preview 1 clients and checksums](https://github.com/YuanYcc/EMIMAP/releases/tag/v0.5.1-preview.1). The server archive contains only the runtime.
 
-[Windows x64](https://github.com/YuanYcc/EMIMAP/releases/download/v0.5.1-preview.1/EMIMAP-0.5.1-windows-x64.zip) · [Android 8+](https://github.com/YuanYcc/EMIMAP/releases/download/v0.5.1-preview.1/EMIMAP-0.5.1-android.apk) · [Server](https://github.com/YuanYcc/EMIMAP/releases/download/v0.5.1-preview.1/EMIMAP-0.5.1-server.tar.gz) · [JimiMaster](https://github.com/YuanYcc/EMIMAP/releases/download/v0.5.1-preview.1/JimiMaster-0.5.1-win-x64.zip)
+[Pair a phone and a computer](docs/transfer.md) for two-way file transfers without an account. To read agent quotas locally, start [OrbitRun 1.6.0 Preview 2](https://github.com/YuanYcc/OrbitRun/releases/tag/orbitrun-v1.6.0-preview.2) on the same computer and [approve access in both apps](docs/orbitrun.md). Pairing starts in read-only mode.
+
+[Windows x64](https://github.com/YuanYcc/EMIMAP/releases/download/v0.5.1-preview.1/EMIMAP-0.5.1-windows-x64.zip) · [Android 8+](https://github.com/YuanYcc/EMIMAP/releases/download/v0.5.1-preview.1/EMIMAP-0.5.1-android.apk) · [Server](https://github.com/YuanYcc/EMIMAP/releases/download/v0.5.1-preview.2/EMIMAP-0.5.1-preview.2-server-runtime.tar.gz) · [JimiMaster](https://github.com/YuanYcc/EMIMAP/releases/download/v0.5.1-preview.1/JimiMaster-0.5.1-win-x64.zip)
 
 This APK uses the stable application ID and signing certificate. It upgrades 0.5.0 in place. Older dev.2 builds have separate storage. Export your data before installing.
 
@@ -22,21 +24,21 @@ The interface is primarily in Chinese. Try Tokyo, London and New York in **地�
 
 Windows and Android suggest `https://agentmapqa.xyz` by default. You can enter your own HTTPS server instead. Neither client connects to the suggested site until you confirm. Android maps use the selected online service, whose version may differ from the client.
 
-On Windows x64, extract the [desktop ZIP](https://github.com/YuanYcc/EMIMAP/releases/download/v0.5.1-preview.1/EMIMAP-0.5.1-windows-x64.zip) and run `EMIMAP.exe`. For the web app, download the [prebuilt server](https://github.com/YuanYcc/EMIMAP/releases/download/v0.5.1-preview.1/EMIMAP-0.5.1-server.tar.gz), install Node.js 24 and run these commands from your download folder.
+On Windows x64, extract the [desktop ZIP](https://github.com/YuanYcc/EMIMAP/releases/download/v0.5.1-preview.1/EMIMAP-0.5.1-windows-x64.zip) and run `EMIMAP.exe`. For the web app, download the [prebuilt server](https://github.com/YuanYcc/EMIMAP/releases/download/v0.5.1-preview.2/EMIMAP-0.5.1-preview.2-server-runtime.tar.gz), install Node.js 24 and run these commands from your download folder.
 
 ```sh
-tar -xzf EMIMAP-0.5.1-server.tar.gz
-cd EMIMAP-0.5.1-server
+mkdir EMIMAP-preview-2 && cd EMIMAP-preview-2
+tar -xzf ../EMIMAP-0.5.1-preview.2-server-runtime.tar.gz
 node runtime/start.cjs
 ```
 
-Open <http://127.0.0.1:3000>. A local database is created on first use. Check the [SHA-256 manifest](https://github.com/YuanYcc/EMIMAP/releases/download/v0.5.1-preview.1/SHA256SUMS) before running the app. The Windows build is unsigned. The signed Android release can coexist with the preview. Export your records before switching as app data is separate. If its embedded WebView fails, use your system browser.
+Open <http://127.0.0.1:3000>. A local database is created on first use. Check the [server SHA-256 manifest](https://github.com/YuanYcc/EMIMAP/releases/download/v0.5.1-preview.2/SHA256SUMS) before running the app. The Windows build is unsigned. If its embedded WebView fails, use your system browser.
 
 Project notes and tasks live in the current browser. Export them before switching devices or domains. News updates, online searches and street tiles need network access. Optional AI requests can pass through the server you choose. See the [deployment guide in Chinese](https://github.com/YuanYcc/EMIMAP/blob/v0.5.0/deploy/README.md) before exposing a service.
 
 ## Build and contribute
 
-Use Node.js 24 with the default branch below. The [preview tag](https://github.com/YuanYcc/EMIMAP/tree/v0.5.1-preview.1) contains the source for the published binaries.
+Use Node.js 24 with the default branch below. The [preview tag](https://github.com/YuanYcc/EMIMAP/tree/v0.5.1-preview.2) contains the source for the server runtime.
 
 ```sh
 git clone --branch main --depth 1 https://github.com/YuanYcc/EMIMAP.git
