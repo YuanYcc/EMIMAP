@@ -30,6 +30,8 @@ import {
 
 export type NotebookTab = "saved" | "history" | "compare";
 interface Props {
+  planning?: boolean;
+  onRouteBrief?: (codes: string[]) => void;
   tab: NotebookTab;
   onTab: (tab: NotebookTab) => void;
   place: ReverseGeocodeResult;
@@ -101,6 +103,8 @@ function RemoveButton({
   );
 }
 export function PlaceNotebook({
+  planning,
+  onRouteBrief,
   tab,
   onTab,
   place,
@@ -167,7 +171,7 @@ export function PlaceNotebook({
   }
   return (
     <section id="geo-notebook" className="inspector-block">
-      <div className="em-segments">
+      <div className="em-segments" hidden={planning}>
         {(
           [
             ["saved", "收藏", Bookmark, saved.length],
@@ -248,6 +252,7 @@ export function PlaceNotebook({
           saved={saved}
           onSelect={select}
           onFit={fitRoute}
+          onRouteBrief={onRouteBrief}
           onSave={onSave}
           onChange={(next) => {
             changeCompare(next.points);

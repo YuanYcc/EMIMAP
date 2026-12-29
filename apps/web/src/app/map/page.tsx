@@ -5,6 +5,7 @@ import { PLATFORM_MODULES } from "@omnikit/shared";
 import { listGeoQueryHistory, listSavedPlaces } from "@/lib/geo/service";
 import { resolveClientWorkspaceId } from "@/lib/session/client-id";
 import { atlasPlace } from "@/lib/geo/atlas";
+import { samplePlan } from "@/lib/geo/sample-routes";
 import { MapWorkspace } from "@/components/map/map-workspace";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,7 @@ type MapQuery = {
   q?: string;
   countries?: string;
   panel?: string;
+  sample?: string;
   range?: string;
   public?: string;
 };
@@ -53,11 +55,28 @@ export default async function GlobalMapPage({
   const range = params.range === "7" ? 7 : params.range === "90" ? 90 : 30;
   const shared = params.public === "1";
 
+  const planning = !news && !query && params.panel === "route";
+  const sample = typeof params.sample === "string" ? params.sample : undefined;
+  const itinerary = planning ? samplePlan(sample) : undefined;
+  const start = itinerary?.points[0];
+
   return (
     <MapWorkspace
-      key={JSON.stringify([query, regions, news, range, shared])}
+      key={JSON.stringify([
+        query,
+        regions,
+        news,
+        range,
+        shared,
+        planning,
+        planning && sample,
+      ])}
       initialRange={range}
-      initialPlace={atlasPlace(31.2304, 121.4737)}
+      initialItinerary={itinerary}
+      initialPlace={atlasPlace(
+        start?.latitude ?? 31.2304,
+        start?.longitude ?? 121.4737,
+      )}
       initialSavedPlaces={saved.status === "fulfilled" ? saved.value : []}
       initialHistory={history.status === "fulfilled" ? history.value : []}
       storageError={

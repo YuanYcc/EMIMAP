@@ -31,7 +31,7 @@ test.describe("第一阶段：平台基座、悬停回缩导航与常用网址�
 
     await page.goto("/");
     await expect(page.locator("h1")).toContainText(
-      "AI 驱动的跨平台工程与硬件工具中枢"
+      "全球地图与行程规划"
     );
 
     const quickLinks = page.locator("[data-home-site]");

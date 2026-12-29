@@ -21,6 +21,7 @@ const paths = [
   "/",
   "/hub",
   "/map",
+  "/map?panel=route&sample=europe",
   "/map?countries=CN,JP,US&range=90&public=1",
   "/library",
   "/discover",
@@ -132,6 +133,17 @@ async function inspect(width, theme) {
           .first()
           .click();
         await audit("跨时区排期");
+      } else if (path.includes("panel=route")) {
+        await page.locator("#geo-optimize").click();
+        await page.locator("#geo-optimizer").waitFor();
+        await audit("行程优化");
+        await page.keyboard.press("Escape");
+        await page.locator("#geo-timeline").click();
+        await page.locator("#geo-trip-timeline").waitFor();
+        await audit("行程时间轴");
+        await page.keyboard.press("Escape");
+        await page.locator("#geo-compare-matrix summary").click();
+        await audit("沿途简报选区");
       } else if (path === "/discover") {
         await page.getByRole("button", { name: "仅查本机目录" }).click();
         await page.locator("#discover-query-input").fill("地图引擎");

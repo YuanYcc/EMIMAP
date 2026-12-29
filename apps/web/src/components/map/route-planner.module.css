@@ -246,3 +246,49 @@ dialog.importDialog[open] {
     padding-inline: 8px;
   }
 }
+
+.tripActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tripActions button {
+  flex: 1;
+  padding-inline: 8px;
+  font-size: 13px;
+  white-space: nowrap;
+  min-height: 38px;
+}
+.brief {
+  border: 1px solid var(--border-subtle);
+  padding: 10px 12px;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.brief summary {
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.brief summary svg {
+  display: inline-block;
+  margin: 0 4px;
+}
+.brief summary span {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--fg-secondary);
+  margin-left: 10px;
+}
+.brief p {
+  margin-top: 10px;
+}
+.regions {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 10px 0;
+  gap: 6px;
+}
+.brief > button {
+  width: 100%;
+}

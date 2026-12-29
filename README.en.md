@@ -14,6 +14,16 @@ This APK uses the stable application ID and signing certificate. It upgrades 0.5
 
 ![A six-stop loop across the Pacific with the stops and great-circle distances listed alongside the map](https://raw.githubusercontent.com/YuanYcc/EMIMAP/v0.5.0/docs/images/distance.png)
 
+## Multi-stop planner in the source build
+
+Choose **东亚环线** on the home page, then **优化行程顺序** in the **行程** panel. With Shanghai as the start and finish, the sample loop drops from 6,969.91 km to 5,952.87 km. Lock any required stops to their positions before applying a new order. Distances follow great-circle arcs.
+
+[Route examples](docs/routes.md) · [Travel timeline and calendar export](docs/trip-timeline.md)
+
+![An East Asia loop with the original stop numbers, proposed positions and distance savings](docs/images/route-optimizer.png)
+
+Run this branch or connect to a site running it to use these features. The release downloads above are unchanged.
+
 The interface is primarily in Chinese. Try Tokyo, London and New York in **地点分析** (location analysis).
 
 - **Measure a route.** Add up to 12 stops, reorder them, close the loop or export GeoJSON. Distances follow great-circle arcs. Actual driving and flight distances vary.

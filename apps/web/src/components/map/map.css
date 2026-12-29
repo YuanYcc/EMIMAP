@@ -1485,3 +1485,54 @@
 .news-translate .em-link {
   font-size: 12px;
 }
+
+.geo-route-selection {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px var(--geo-pad);
+  background: var(--bg-subtle);
+}
+.geo-route-selection > div {
+  min-width: 0;
+}
+.geo-route-selection small {
+  color: var(--fg-secondary);
+  font-size: 12px;
+}
+.geo-route-selection strong {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.geo-route-selection button {
+  flex: none;
+}
+.geo-route-selection button:disabled {
+  opacity: 1;
+  color: var(--fg-secondary);
+  background: transparent;
+}
+.geo-route-selection ~ #geo-notebook #geo-compare-matrix {
+  margin-top: 0;
+}
+@media (max-width: 480px), (min-width: 1051px) and (max-width: 1280px), (max-height: 525px) {
+  .geo-inspector-head {
+    gap: 6px;
+    padding-inline: 9px;
+  }
+  .geo-inspector-head > button:not(.geo-view-toggle) {
+    gap: 4px;
+    padding-inline: 2px;
+  }
+  #geo-route-mode {
+    flex: 0.75;
+  }
+}
+@media (max-width: 365px) {
+  .geo-inspector-head > button:not(.geo-view-toggle) svg {
+    display: none;
+  }
+}

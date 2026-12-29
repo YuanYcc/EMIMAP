@@ -6,12 +6,14 @@ import {
   ArrowUpDown,
   Bookmark,
   Clock3,
+  CalendarClock,
   FileDown,
   FileUp,
   MoveUp,
   Pencil,
   Plus,
   Scan,
+  Route,
   Trash2,
   Undo2,
   X,
@@ -36,8 +38,17 @@ import {
   type DistanceUnit,
 } from "@/lib/geo/route-metrics";
 import type { RoutePlan } from "@/lib/geo/route-io";
+import { RouteBrief } from "./route-brief";
 import { EditStation, ImportRoute } from "./route-dialogs";
 import styles from "./route-planner.module.css";
+
+const TripTimeline = dynamic(() => import("./trip-timeline"), {
+  ssr: false,
+});
+
+const RouteOptimizer = dynamic(() => import("./route-optimizer"), {
+  ssr: false,
+});
 
 const MeetingPlanner = dynamic(() => import("./meeting-planner"), {
   ssr: false,
@@ -99,6 +110,7 @@ interface PlannerProps extends RoutePlan {
   onFit?: () => void;
   onSave?: (points: ComparePlace[], mode: RouteMode) => void;
   onExport: () => void;
+  onRouteBrief?: (codes: string[]) => void;
 }
 
 export function RoutePlanner({
@@ -111,8 +123,12 @@ export function RoutePlanner({
   onFit,
   onSave,
   onExport,
+  onRouteBrief,
 }: PlannerProps) {
   const [editor, setEditor] = useState<number | null>(null);
+  const [tripDialog, setTripDialog] = useState<"timeline" | "optimize" | null>(
+    null,
+  );
   const [importing, setImporting] = useState(false);
   const [schedule, setSchedule] = useState<ComparePlace[] | null>(null);
   const [error, setError] = useState("");
@@ -250,8 +266,32 @@ export function RoutePlanner({
         </div>
       ) : (
         <p className="muted">
-          选择地点后点「加入对比」，也可在地图上开启「连点测距」。
+          点「添加点」选择内置地点或填写坐标，也可用地图上的尺子连续选点。
         </p>
+      )}
+      {(points.length >= 3 || (points.length > 1 && !base)) && (
+        <div className={styles.tripActions}>
+          {points.length >= 3 && (
+            <button
+              className="em-btn em-primary"
+              id="geo-optimize"
+              onClick={() => setTripDialog("optimize")}
+            >
+              <Route />
+              优化行程顺序
+            </button>
+          )}
+          {!base && points.length > 1 && (
+            <button
+              className="em-btn em-soft"
+              id="geo-timeline"
+              onClick={() => setTripDialog("timeline")}
+            >
+              <CalendarClock />
+              行程时间轴
+            </button>
+          )}
+        </div>
       )}
       <div className={styles.tools}>
         <button
@@ -400,6 +440,7 @@ export function RoutePlanner({
           跨时区排期
         </button>
       )}
+      {onRouteBrief && <RouteBrief points={points} open={onRouteBrief} />}
       <div className={styles.share}>
         {onSave && (
           <button
@@ -439,6 +480,24 @@ export function RoutePlanner({
           </div>
           <RouteMatrix points={points} unit={unit} />
         </>
+      )}
+      {tripDialog === "timeline" && !base && points.length > 1 && (
+        <TripTimeline
+          key={mode + points.map(routePointKey).join(";")}
+          current={current}
+          onClose={() => setTripDialog(null)}
+        />
+      )}
+      {tripDialog === "optimize" && points.length >= 3 && (
+        <RouteOptimizer
+          key={points.map(routePointKey).join(";")}
+          current={current}
+          onClose={() => setTripDialog(null)}
+          onApply={(next) => {
+            setTripDialog(null);
+            apply(next);
+          }}
+        />
       )}
       {schedule && (
         <MeetingPlanner points={schedule} onClose={() => setSchedule(null)} />

@@ -14,6 +14,8 @@ import {
   ChevronDown,
   ChevronUp,
   Newspaper,
+  Route,
+  Plus,
 } from "lucide-react";
 import {
   resolveClientAIRequestParams,
@@ -32,6 +34,7 @@ import {
   type Point,
 } from "@/lib/geo/drawing";
 import { replayQuestion } from "@/lib/geo/reports";
+import type { RoutePlan } from "@/lib/geo/route-io";
 import type { DistanceUnit } from "@/lib/geo/route-metrics";
 import {
   MAX_ROUTE_POINTS,
@@ -75,6 +78,7 @@ const SHORTCUTS = [
 
 interface WorkspaceProps {
   initialPlace: ReverseGeocodeResult;
+  initialItinerary?: RoutePlan;
   initialSavedPlaces: SavedPlaceItem[];
   initialHistory: GeoQueryHistoryItem[];
   initialQuery?: string;
@@ -88,6 +92,7 @@ interface WorkspaceProps {
 
 export function MapWorkspace({
   initialPlace,
+  initialItinerary,
   initialSavedPlaces,
   initialHistory,
   initialQuery,
@@ -104,12 +109,18 @@ export function MapWorkspace({
   const [focus, setFocus] = useState<Point>();
   const [savedPlaces, setSavedPlaces] = useState(initialSavedPlaces);
   const [historyList, setHistoryList] = useState(initialHistory);
-  const [compareList, setCompareList] = useState<ComparePlace[]>([
-    initialPlace,
-  ]);
-  const [routeMode, setRouteMode] = useState<RouteMode>("base");
-  const [unit, setUnit] = useState<DistanceUnit>("km");
-  const [fitRevision, setFitRevision] = useState(0);
+  const [compareList, setCompareList] = useState<ComparePlace[]>(
+    initialItinerary?.points ?? [initialPlace],
+  );
+  const [routeMode, setRouteMode] = useState<RouteMode>(
+    initialItinerary?.mode ?? "base",
+  );
+  const [unit, setUnit] = useState<DistanceUnit>(
+    initialItinerary?.unit ?? "km",
+  );
+  const [fitRevision, setFitRevision] = useState(
+    initialItinerary?.points.length ? 1 : 0,
+  );
   const [loadingReverse, setLoadingReverse] = useState(false);
   const [savingPlace, setSavingPlace] = useState(false);
   const [notice, setNotice] = useState("");
@@ -119,9 +130,16 @@ export function MapWorkspace({
   const [analysisResult, setAnalysisResult] =
     useState<GeoAnalyzeResponse | null>(null);
   const [historical, setHistorical] = useState(false);
-  const [activeBottomTab, setActiveBottomTab] = useState<NotebookTab>("saved");
+  const [activeBottomTab, setActiveBottomTab] = useState<NotebookTab>(
+    initialItinerary ? "compare" : "saved",
+  );
   const [countries, setCountries] = useState(initialCountries);
-  const [news, setNews] = useState(initialNews);
+  const [panel, setPanel] = useState<"place" | "news" | "route">(
+    initialNews ? "news" : initialItinerary ? "route" : "place",
+  );
+  const news = panel === "news";
+  const planning = panel === "route";
+  const [briefRevision, setBriefRevision] = useState(0);
   const [interactive, setInteractive] = useState(sameOrigin);
   const [extended, setExtended] = useState(false);
   const scroll = useRef<HTMLDivElement>(null);
@@ -146,6 +164,7 @@ export function MapWorkspace({
   );
   function showTab(type: NotebookTab) {
     setActiveBottomTab(type);
+    if (planning && type === "compare") return;
     requestAnimationFrame(() => {
       const panel = scroll.current,
         node = document.getElementById("geo-notebook");
@@ -226,13 +245,12 @@ export function MapWorkspace({
           displayName: first.name,
           receipt: { source: "项目资料库 · 已保存坐标", state: "local" },
         });
-        switchMode(false);
+        switchMode(source.kind === "route" ? "route" : "place");
         if (source.kind === "route") {
           setCompareList(source.points);
           setRouteMode(source.mode);
           setUnit(source.unit);
           fitRoute();
-          showTab("compare");
           setNotice("已恢复 " + source.points.length + " 个测距点。");
         } else {
           setCompareList([first]);
@@ -276,11 +294,13 @@ export function MapWorkspace({
         ?.focus({ preventScroll: true });
     });
   }
-  function switchMode(next: boolean) {
-    setNews(next);
+  function switchMode(next: "news" | "place" | "route" | "selection") {
+    setPanel((current) =>
+      next === "selection" ? (current === "route" ? "route" : "place") : next,
+    );
     setErrorBanner("");
     setNotice("");
-    if (!next) regionLookups.current.forEach((c) => c.abort());
+    if (next !== "news") regionLookups.current.forEach((c) => c.abort());
     if (scroll.current) scroll.current.scrollTop = 0;
   }
   const selectCoordinates = useCallback(
@@ -298,7 +318,7 @@ export function MapWorkspace({
         setSelectedPlace(atlasPlace(p.latitude, p.longitude));
       if (fly) setFocus(p);
       setLoadingReverse(true);
-      switchMode(false);
+      switchMode("selection");
       try {
         const result = await requestData<ReverseGeocodeResult>(
           "/api/geo/reverse?lat=" +
@@ -322,6 +342,15 @@ export function MapWorkspace({
     [historical],
   );
 
+  function openRouteBrief(codes: string[]) {
+    // A previous brief may have opted in to personal providers. Remount
+    // the panel for an explicitly public selection without losing the route.
+    setBriefRevision((revision) => revision + 1);
+    setInteractive(false);
+    setCountries(codes);
+    switchMode("news");
+  }
+
   function changeCountries(next: string[], toggle = false) {
     const valid = next.filter((c) => regionByCode.has(c));
     if (!valid.length) {
@@ -329,7 +358,7 @@ export function MapWorkspace({
       return;
     }
     setInteractive(true);
-    switchMode(true);
+    switchMode("news");
     setCountries((old) => {
       const merged = new Set(old);
       for (const code of valid) {
@@ -479,7 +508,7 @@ export function MapWorkspace({
     setAnalysisResult(record);
     setQuestion(item.prompt);
     setFocus(record.place);
-    switchMode(false);
+    switchMode("place");
   }
   return (
     <div className={"geo-workspace" + (extended ? " extended" : "")}>
@@ -552,16 +581,27 @@ export function MapWorkspace({
         <div className="geo-inspector-head">
           <button
             id="geo-place-mode"
-            aria-pressed={!news}
-            onClick={() => switchMode(false)}
+            aria-pressed={panel === "place"}
+            onClick={() => switchMode("place")}
           >
             <MapPin />
             地点分析
           </button>
           <button
+            id="geo-route-mode"
+            aria-pressed={planning}
+            onClick={() => {
+              switchMode("route");
+              if (compareList.length) fitRoute();
+            }}
+          >
+            <Route />
+            行程
+          </button>
+          <button
             id="geo-news-mode"
             aria-pressed={news}
-            onClick={() => switchMode(true)}
+            onClick={() => switchMode("news")}
           >
             <Newspaper />
             国家简报{!!countries.length && <span>{countries.length}</span>}
@@ -600,6 +640,7 @@ export function MapWorkspace({
             </p>
           )}
           <CountryPanel
+            key={briefRevision}
             initialRange={initialRange}
             read={readBrief}
             codes={countries}
@@ -615,27 +656,51 @@ export function MapWorkspace({
             }}
           />
           <div hidden={news}>
-            <PlaceInspector
-              key={keyFor(selectedPlace)}
-              place={selectedPlace}
-              refreshing={loadingReverse}
-              refresh={() => void selectCoordinates(selectedPlace, false, true)}
-              select={selectCoordinates}
-              region={(code) => changeCountries([code])}
-              saving={savingPlace}
-              save={save}
-              added={alreadyCompared}
-              add={addCompare}
-              busy={analyzing}
-              question={question}
-              setQuestion={setQuestion}
-              ask={analyze}
-              answer={analysisResult}
-              historical={historical}
-            />
+            {planning && (
+              <div className="geo-route-selection">
+                <div>
+                  <small>地图选点</small>
+                  <strong title={selectedPlace.name}>
+                    {selectedPlace.name}
+                  </strong>
+                </div>
+                <button
+                  className="em-btn em-small em-soft"
+                  onClick={addCompare}
+                  disabled={alreadyCompared}
+                >
+                  {alreadyCompared ? <CheckCircle2 /> : <Plus />}
+                  {alreadyCompared ? "已在行程" : "加入行程"}
+                </button>
+              </div>
+            )}
+            <div hidden={planning}>
+              <PlaceInspector
+                key={keyFor(selectedPlace)}
+                place={selectedPlace}
+                refreshing={loadingReverse}
+                refresh={() =>
+                  void selectCoordinates(selectedPlace, false, true)
+                }
+                select={selectCoordinates}
+                region={(code) => changeCountries([code])}
+                saving={savingPlace}
+                save={save}
+                added={alreadyCompared}
+                add={addCompare}
+                busy={analyzing}
+                question={question}
+                setQuestion={setQuestion}
+                ask={analyze}
+                answer={analysisResult}
+                historical={historical}
+              />
+            </div>
             <PlaceNotebook
+              planning={planning}
+              onRouteBrief={planning ? openRouteBrief : undefined}
               {...routeControls}
-              tab={activeBottomTab}
+              tab={planning ? "compare" : activeBottomTab}
               onTab={setActiveBottomTab}
               place={selectedPlace}
               saved={savedPlaces}

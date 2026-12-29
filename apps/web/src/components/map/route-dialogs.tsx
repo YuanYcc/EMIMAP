@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { FileUp } from "lucide-react";
 import { GeoCoordinateSchema, type SavedPlaceItem } from "@omnikit/shared";
 import { Dialog } from "@/components/ui/dialog";
+import { WORLD_ATLAS_GAZETTEER } from "@/lib/geo/world-atlas-data";
 import { atlasPlace } from "@/lib/geo/atlas";
 import { degrees, type ComparePlace } from "@/lib/geo/drawing";
 import {
@@ -79,6 +80,38 @@ export function EditStation({
       </h2>
       <form onSubmit={submit}>
         <div className={styles.form}>
+          {!original && (
+            <label className="em-label">
+              离线地点
+              <select
+                className="em-control"
+                value=""
+                onChange={(event) => {
+                  const entry = WORLD_ATLAS_GAZETTEER.find(
+                    (row) => row.id === event.target.value,
+                  );
+                  if (!entry) return;
+                  setLabel(entry.name);
+                  setLat(String(entry.latitude));
+                  setLon(String(entry.longitude));
+                  setError("");
+                }}
+              >
+                <option value="">选择内置地点或手动填写坐标</option>
+                {WORLD_ATLAS_GAZETTEER.map((entry) => (
+                  <option
+                    key={entry.id}
+                    value={entry.id}
+                    disabled={points.some(
+                      (p) => routePointKey(entry) === routePointKey(p),
+                    )}
+                  >
+                    {entry.name} · {entry.country}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {!original && saved.length > 0 && (
             <label className="em-label">
               从收藏选取

@@ -7,6 +7,7 @@ import {
   Download,
   Globe2,
   LibraryBig,
+  Route,
   Search,
   Settings2,
   SquareArrowOutUpRight,
@@ -113,6 +114,17 @@ export function CommandPalette() {
         href: "/map?countries=" + r.code,
         icon: <Globe2 />,
       })),
+    ...(kw &&
+    matches("新建行程 行程规划 优化行程 测距 行程时间轴 route itinerary")
+      ? [
+          {
+            title: "新建行程",
+            detail: "测距 · 优化顺序 · 行程时间轴",
+            href: "/map?panel=route",
+            icon: <Route />,
+          },
+        ]
+      : []),
     ...visibleModules(platform)
       .filter((m) => matches(m.name, m.englishTag, m.summary))
       .map((m) => ({
