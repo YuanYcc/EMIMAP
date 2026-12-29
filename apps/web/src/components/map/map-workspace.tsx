@@ -344,9 +344,9 @@ export function MapWorkspace({
 
   function openRouteBrief(codes: string[]) {
     // A previous brief may have opted in to personal providers. Remount
-    // the panel for an explicitly public selection without losing the route.
+    // the panel each time. Like a shared link, a route brief must keep
+    // requiring explicit opt-in even after the user edits the selection.
     setBriefRevision((revision) => revision + 1);
-    setInteractive(false);
     setCountries(codes);
     switchMode("news");
   }
@@ -645,7 +645,7 @@ export function MapWorkspace({
             read={readBrief}
             codes={countries}
             active={news}
-            interactive={!shared && interactive}
+            interactive={!shared && briefRevision === 0 && interactive}
             selectRegions={changeCountries}
             remove={(code) => {
               setInteractive(true);
