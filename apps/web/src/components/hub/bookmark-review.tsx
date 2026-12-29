@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Loader2, Star } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { BATCH_LIMIT, selectionBody, type Preview } from "@/lib/hub/bookmarks";
-import { describeFailure, requestData } from "@/lib/client/api";
+import { describeFailure, requestData, RequestFailure } from "@/lib/client/api";
 
 type Receipt = {
   importedCount: number;
@@ -38,6 +38,19 @@ export function BookmarkReview({
   const [favorite, star] = useState(false);
   const [busy, pending] = useState(false);
   const [error, fail] = useState("");
+  const [cooldown, setCooldown] = useState<{
+    until: number;
+    seconds: number;
+  } | null>(null);
+  const waiting = (cooldown?.seconds ?? 0) > 0;
+  useEffect(() => {
+    if (!cooldown?.seconds) return;
+    const timer = window.setTimeout(() => {
+      const seconds = Math.ceil((cooldown.until - Date.now()) / 1000);
+      setCooldown({ ...cooldown, seconds: Math.max(0, seconds) });
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
   const html = preview.format === "html";
   const known = new Set(existing);
   const words = search.toLowerCase().trim().split(/\s+/).filter(Boolean);
@@ -66,9 +79,10 @@ export function BookmarkReview({
     choose(next);
   }
   async function confirm() {
-    if (busy || !selected.length) return;
+    if (busy || waiting || !selected.length) return;
     pending(true);
     fail("");
+    setCooldown(null);
     try {
       const res = await requestData<Receipt>("/api/hub/export", {
         body: selectionBody(selected, favorite),
@@ -93,6 +107,10 @@ export function BookmarkReview({
       go(0);
     } catch (e) {
       fail(describeFailure(e));
+      if (e instanceof RequestFailure && e.retryAfterSeconds > 0) {
+        const seconds = e.retryAfterSeconds;
+        setCooldown({ seconds, until: Date.now() + seconds * 1000 });
+      }
     } finally {
       pending(false);
     }
@@ -216,10 +234,22 @@ export function BookmarkReview({
           </label>
         )}
       </fieldset>
-      {error && (
-        <p className="em-alert" role="alert">
-          {error}
+      {cooldown?.seconds === 0 ? (
+        <p className="em-info" role="status">
+          等待结束，可再次点击「确认导入」。
         </p>
+      ) : (
+        error && (
+          <p className="em-alert" role="alert">
+            {error}
+            {waiting && (
+              <>
+                。已保留选择，请在 <span role="timer">{cooldown?.seconds}</span>{" "}
+                秒后手动确认。
+              </>
+            )}
+          </p>
+        )
       )}
       <div className="em-actions">
         <button
@@ -232,7 +262,7 @@ export function BookmarkReview({
         </button>
         <button
           className="em-btn em-primary"
-          disabled={busy || !selected.length}
+          disabled={busy || waiting || !selected.length}
           onClick={confirm}
         >
           {busy && <Loader2 className="animate-spin" />}确认导入

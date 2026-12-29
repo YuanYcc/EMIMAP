@@ -48,14 +48,41 @@ test("网址备份可在新工作区预览、取消、合并和恢复收藏", as
       404,
     );
     const upload = async () => {
-      await second
-        .locator("input[type=file]")
-        .setInputFiles({
-          name: "test.json",
-          mimeType: "application/json",
-          buffer: bundle,
-        });
+      await second.locator("input[type=file]").setInputFiles({
+        name: "test.json",
+        mimeType: "application/json",
+        buffer: bundle,
+      });
       await expect(second.locator("#hub-confirm")).toContainText("example.org");
+    };
+    const confirmImport = async () => {
+      const dialog = second.locator("#hub-confirm");
+      const button = dialog.getByRole("button", { name: "确认导入" });
+      const submit = async () => {
+        const response = second.waitForResponse(
+          (res) =>
+            res.request().method() === "POST" &&
+            res.url().endsWith("/api/hub/export"),
+        );
+        await button.click();
+        return response;
+      };
+      let result = await submit();
+      if (result.status() === 429) {
+        // 同一服务上的书签导入测试可能已用完本分钟的批量配额。
+        const retry = result.headers()["retry-after"] ?? "";
+        expect(retry).toMatch(/^[1-9]\d*$/);
+        expect(Number(retry)).toBeLessThanOrEqual(60);
+        const timeout = Number(retry) * 1000 + 5000;
+        test.setTimeout(test.info().timeout + timeout);
+        await expect(dialog.getByRole("alert")).toContainText("导入过于频繁");
+        await expect(dialog.getByRole("timer")).toHaveText(retry);
+        await expect(dialog).toContainText("已选 2");
+        await expect(button).toBeDisabled();
+        await expect(button).toBeEnabled({ timeout });
+        result = await submit();
+      }
+      expect(result.status()).toBe(200);
     };
     await upload();
     await second.keyboard.press("Escape");
@@ -63,14 +90,14 @@ test("网址备份可在新工作区预览、取消、合并和恢复收藏", as
       entry.name,
     );
     await upload();
-    await second.getByRole("button", { name: "确认导入" }).click();
+    await confirmImport();
     await expect(second.locator("#hub-banner-notice")).toContainText(
       "恢复 2 个收藏",
     );
     await second.locator("#hub-filter-favorites").click();
     await expect(second.locator("#hub-sites-grid article")).toHaveCount(2);
     await upload();
-    await second.getByRole("button", { name: "确认导入" }).click();
+    await confirmImport();
     await expect(second.locator("#hub-banner-notice")).toContainText("跳过 1");
     await second.getByRole("button", { name: "删除 参考文档" }).click();
     await second.getByRole("button", { name: "确认删除" }).click();

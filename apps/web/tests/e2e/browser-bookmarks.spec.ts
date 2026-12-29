@@ -103,6 +103,7 @@ test("大备份分批确认、限流保留进度，网址目录按页显示且�
     if (batches.length === 2)
       return r.fulfill({
         status: 429,
+        headers: { "Retry-After": "3" },
         json: { ok: false, error: { message: "请稍后导入下一批" } },
       });
     return r.continue();
@@ -122,7 +123,13 @@ test("大备份分批确认、限流保留进度，网址目录按页显示且�
   await dialog.getByRole("button", { name: "只选匹配的 3 项" }).click();
   await confirm.click();
   await expect(dialog.getByRole("alert")).toContainText("稍后导入");
+  await expect(dialog.getByRole("timer")).toHaveText("3");
+  await expect(confirm).toBeDisabled();
   await expect(dialog).toContainText("已选 3");
+  await expect(dialog.getByRole("timer")).toHaveText(/^[12]$/);
+  await expect(confirm).toBeEnabled();
+  await expect(dialog).toContainText("等待结束");
+  expect(batches).toEqual([100, 3]);
   await confirm.click();
   await expect(page.locator("#hub-banner-notice")).toContainText(
     "恢复 2 个收藏",
