@@ -156,7 +156,7 @@ export default function RouteOptimizer({
                 <button
                   key={i}
                   className={styles.row}
-                  aria-label={`固定第 ${i + 1} 站 ${point.name}`}
+                  aria-label={`固定原站次 ${i + 1} ${point.name} → ${to + 1}`}
                   aria-pressed={fixed}
                   disabled={!i}
                   onClick={() => toggle(i)}

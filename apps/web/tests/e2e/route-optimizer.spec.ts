@@ -36,7 +36,7 @@ test("从首页试用闭合行程，预览、固定站次、应用与撤销都�
     "stroke-dasharray",
     "6 5",
   );
-  await dialog.getByRole("button", { name: "固定第 3 站 北京" }).click();
+  await dialog.getByRole("button", { name: "固定原站次 3 北京 → 5" }).click();
   await expect(dialog.getByLabel("建议顺序")).toHaveText(
     /^上海 → .*? → 北京 → /,
   );
@@ -68,7 +68,7 @@ test("单程和闭合行程的末站约束互不干扰，换算和基准对比�
   const launch = page.locator("#geo-optimize");
   await launch.click();
   const dialog = page.locator("#geo-optimizer");
-  const last = dialog.getByRole("button", { name: "固定第 5 站 华沙" });
+  const last = dialog.getByRole("button", { name: "固定原站次 5 华沙" });
   await expect(last).toHaveAttribute("aria-pressed", "true");
   await expect(dialog.getByRole("status")).toContainText("nmi");
   await last.click();
