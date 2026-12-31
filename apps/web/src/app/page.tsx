@@ -1,5 +1,11 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { WorldClocks } from "@/components/home/world-clocks";
+import { cities } from "@/lib/home/cities";
+import { tripScope } from "@/lib/geo/trip-scope";
+import { AtlasSearch } from "@/components/home/atlas-search";
+import { LocalTrips } from "@/components/home/local-trips";
+import { sampleRoutes } from "@/lib/geo/sample-routes";
 import { ContinueWork } from "@/components/home/continue-work";
 import { listHomeSites } from "@/lib/hub/service";
 import { resolveClientWorkspaceId } from "@/lib/session/client-id";
@@ -8,8 +14,8 @@ import {
   ArrowUpRight,
   ChevronRight,
   Globe2,
-  Search,
   MapPinned,
+  Route,
   AppWindow,
   Star,
 } from "lucide-react";
@@ -42,7 +48,7 @@ const compact: Record<string, string> = {
 const emphasis: Record<string, string> = {
   console: "OrbitRun、项目任务与服务状态",
   hub: "分类、收藏和管理网址",
-  map: "国家简报、工程节点与测距",
+  map: "规划行程、跨区排期与国家简报",
   "windows-bench": "查看本机配置与性能表现",
   andmore: "查看设备参数、性能及历史记录",
   "jimi-master": "Windows 原生检测与诊断",
@@ -51,45 +57,24 @@ const emphasis: Record<string, string> = {
 };
 
 export default async function HomePage() {
-  const platform = await clientPlatform();
+  const [platform, { clientId }] = await Promise.all([
+    clientPlatform(),
+    resolveClientWorkspaceId(),
+  ]);
+  const scope = tripScope(clientId);
   const tools = visibleModules(platform).filter(
     (m) => !["overview", "hub", "library"].includes(m.id),
   );
   return (
     <div className="workspace-frame em-home">
       <section className="home-atlas">
-        <div className="home-globe" role="group" aria-label="地图快捷地点">
-          <Link className="globe-label globe-lon" href="/map?q=伦敦">
-            伦敦
-          </Link>
-          <Link className="globe-label globe-tyo" href="/map?q=东京">
-            东京
-          </Link>
-          <Link className="globe-label globe-sha" href="/map?q=上海">
-            上海
-          </Link>
-        </div>
+        <div className="home-globe" aria-hidden />
         <div className="home-copy">
           <div className="home-kicker">
-            <Globe2 size={15} /> EMIMAP <b /> WORKSPACE
+            <Globe2 size={15} /> EMIMAP <b /> WORLD ATLAS
           </div>
-          <h1>
-            AI 驱动的跨平台
-            <br />
-            工程与硬件工具中枢
-          </h1>
-          <form action="/map" role="search" className="home-search">
-            <Search size={18} />
-            <input
-              name="q"
-              aria-label="输入国家、城市或经纬度"
-              placeholder="输入国家、城市或经纬度"
-              maxLength={120}
-            />
-            <button>
-              打开地图 <ArrowRight size={16} />
-            </button>
-          </form>
+          <h1>全球地图与行程规划</h1>
+          <AtlasSearch cities={cities} />
           <div className="home-regions">
             <span>国家简报</span>
             {(
@@ -108,15 +93,34 @@ export default async function HomePage() {
               多选 <ChevronRight size={13} />
             </Link>
           </div>
+          <div className="home-itineraries">
+            <Link href="/map?panel=route" prefetch={false}>
+              <Route size={16} /> 新建行程
+            </Link>
+            <LocalTrips key={scope} scope={scope} />
+            <div role="group" aria-label="示例行程">
+              <span>试一试</span>
+              {sampleRoutes.map((sample) => (
+                <Link
+                  key={sample.id}
+                  href={"/map?panel=route&sample=" + sample.id}
+                  prefetch={false}
+                >
+                  {sample.name}
+                </Link>
+              ))}
+            </div>
+          </div>
         </div>
-        <Link className="atlas-corner" href="/map">
+        <WorldClocks cities={cities} key={scope} scope={scope} />
+        <Link prefetch={false} className="atlas-corner" href="/map">
           <MapPinned size={15} />
           全球地图 <ArrowUpRight size={14} />
         </Link>
       </section>
       <ContinueWork />
       <Suspense fallback={<PendingDirectory />}>
-        <HomeSites />
+        <HomeSites clientId={clientId} />
       </Suspense>
       <section aria-labelledby="home-tools">
         <div className="em-section-title">
@@ -157,8 +161,7 @@ type Shortcut = {
   isFavorite?: boolean;
 };
 
-async function HomeSites() {
-  const { clientId } = await resolveClientWorkspaceId();
+async function HomeSites({ clientId }: { clientId: string }) {
   try {
     const { count, favorites } = await listHomeSites(clientId);
     return <Directory favorites={favorites} count={count} />;

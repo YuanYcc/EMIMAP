@@ -1,6 +1,6 @@
 .work-resume {
   display: grid;
-  grid-template-columns: auto minmax(0, 1.15fr) minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1.15fr) minmax(0, 1fr) auto auto auto;
   align-items: center;
   gap: 14px;
   padding: 10px 14px;
@@ -105,7 +105,10 @@
     font-size: 13px;
   }
   .work-task:not(:has(small)) {
-    display: none;
+    grid-column: 1;
+  }
+  .work-task:not(:has(small)) + .work-orbit {
+    grid-column: 2 / -1;
   }
 }
 @media (max-width: 355px) {

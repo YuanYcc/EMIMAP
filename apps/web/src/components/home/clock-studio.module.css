@@ -1,0 +1,266 @@
+dialog.dialog {
+  margin: auto;
+  padding: 0;
+  width: min(732px, calc(100vw - 20px));
+  border-radius: 18px;
+  overflow: auto;
+  font-size: 14px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+  scroll-padding-block: 70px 16px;
+}
+.head,
+.head h2,
+.legend,
+.legend span,
+.date,
+.date div,
+.preference,
+.actions,
+.shift,
+.scale div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.head,
+.date,
+.legend,
+.preference,
+.scale div {
+  justify-content: space-between;
+}
+.head {
+  position: sticky;
+  top: 0;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 12px 20px;
+  z-index: 2;
+}
+.head h2 {
+  font-size: 18px;
+  font-weight: 650;
+}
+.head svg,
+.legend strong {
+  color: var(--accent-primary);
+}
+.body,
+.chart {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.body {
+  padding: 18px 22px 20px;
+  gap: 14px;
+}
+.date strong {
+  font-size: 17px;
+  font-weight: 650;
+}
+.chart {
+  padding: 0 16px;
+  background: var(--bg-subtle);
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+}
+.legend,
+.body p,
+.stamp small,
+.place small,
+.shift span,
+.scale div {
+  font-size: 12px;
+  color: var(--fg-secondary);
+}
+.body p {
+  font-size: 13px;
+}
+.legend {
+  padding: 13px 0;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.legend i {
+  background: var(--status-measured-fg);
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.row,
+.adjust {
+  display: grid;
+  grid-template-columns: 125px minmax(0, 1fr) 90px;
+  align-items: center;
+  border-top: 1px solid var(--border-subtle);
+  gap: 16px;
+  padding: 13px 0;
+}
+.place,
+.stamp {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.place select {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding-inline: 8px;
+}
+.place small {
+  padding-left: 8px;
+}
+.stamp {
+  text-align: right;
+  grid-column: 3;
+}
+.stamp b {
+  font-size: 23px;
+  line-height: 1.24;
+  font-weight: 600;
+}
+.band {
+  display: flex;
+  position: relative;
+  grid-row: 1;
+  grid-column: 2;
+  height: 26px;
+}
+.band i {
+  background: var(--border-strong);
+  flex: 1;
+  margin-block: 3px;
+}
+.band i[data-work="true"] {
+  background: var(--status-measured-fg);
+}
+.band i[data-hour="true"] {
+  box-shadow: inset 1px 0 var(--bg-subtle);
+}
+.band i[data-day="true"] {
+  box-shadow: inset 2px 0 var(--fg-secondary);
+}
+.band i[data-selected="true"] {
+  margin-block: -3px;
+  background: var(--accent-primary);
+  box-shadow: 0 0 0 2px var(--bg-subtle);
+  z-index: 1;
+  border-radius: 2px;
+}
+.adjust {
+  grid-template-columns: 125px minmax(0, 1fr) 90px;
+}
+.shift {
+  gap: 3px;
+  justify-content: space-between;
+}
+.shift span {
+  white-space: nowrap;
+}
+.scale input {
+  width: 100%;
+  accent-color: var(--accent-primary);
+  height: 32px;
+  display: block;
+  cursor: pointer;
+}
+.scale div {
+  font-size: 11px;
+}
+.actions {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 16px;
+  justify-content: flex-end;
+}
+.actions :is(a, button) {
+  min-height: 41px;
+}
+@media (max-width: 660px) {
+  .body {
+    padding: 12px;
+    gap: 9px;
+  }
+  .head {
+    padding: 8px 14px;
+  }
+  .date,
+  .date div,
+  .actions,
+  .preference {
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .date strong {
+    font-size: 14px;
+  }
+  .date div {
+    margin-left: auto;
+  }
+  .chart {
+    padding: 0 10px;
+  }
+  .row,
+  .adjust {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 7px 0;
+  }
+  .place {
+    grid-template-columns: minmax(0, 125px) auto;
+    align-items: center;
+  }
+  .stamp {
+    grid-column: 2;
+    gap: 0;
+  }
+  .stamp b {
+    font-size: 19px;
+  }
+  .band {
+    grid-row: 2;
+    grid-column: 1/-1;
+    height: 18px;
+  }
+  .scale {
+    grid-row: 1;
+    grid-column: 1/-1;
+  }
+  .shift {
+    grid-column: 1/-1;
+    gap: 12px;
+    justify-content: center;
+  }
+  .band i[data-selected="true"] {
+    margin-block: -1px;
+  }
+  .actions :is(a, button) {
+    flex: 1;
+    white-space: nowrap;
+    font-size: 12px;
+    padding-inline: 4px;
+    gap: 5px;
+  }
+  .date button,
+  .preference button {
+    font-size: 12px;
+    padding-inline: 7px;
+  }
+  .legend,
+  .stamp small {
+    font-size: 11px;
+  }
+  .legend span {
+    gap: 4px;
+  }
+}
+@media (max-width: 365px) {
+  .place {
+    grid-template-columns: minmax(0, 120px);
+    gap: 1px;
+  }
+  .place small {
+    font-size: 11px;
+  }
+}

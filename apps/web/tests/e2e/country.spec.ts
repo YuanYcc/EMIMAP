@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 test("国家名称、互斥的地图模式、最多五个选区和响应归属", async ({ page }) => {
   const errors: string[] = [];
@@ -34,7 +34,7 @@ test("国家名称、互斥的地图模式、最多五个选区和响应归属",
   expect(errors).toEqual([]);
 });
 
-test("搜索密钥只保留在标签页会话内，外部链接无权自动使用", async ({ page }) => {
+async function withPersonalSearch(page: Page) {
   const key = "example-fixture-credential";
   const requests: Array<Record<string, unknown>> = [];
   await page.route("**/api/news/brief", async (route) => {
@@ -70,6 +70,11 @@ test("搜索密钥只保留在标签页会话内，外部链接无权自动使�
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(
     key,
   );
+  return { key, requests };
+}
+
+test("搜索密钥只保留在标签页会话内，外部链接无权自动使用", async ({ page }) => {
+  const { key, requests } = await withPersonalSearch(page);
   await page.goto("/map?countries=DE");
   await page.waitForSelector("#country-brief");
   expect(requests[0]?.useAI).toBe(false);
@@ -82,6 +87,34 @@ test("搜索密钥只保留在标签页会话内，外部链接无权自动使�
   await page.locator("#geo-news-mode").click();
   await page.waitForTimeout(1100);
   expect(requests).toHaveLength(2);
+});
+
+test("沿途公开简报调整地区后仍需主动启用个人服务，每次从行程打开都重置授权", async ({
+  page,
+}) => {
+  const { key, requests } = await withPersonalSearch(page);
+  await page.getByRole("link", { name: "跨太平洋" }).click();
+  const preview = page.locator("#geo-compare-matrix details");
+  await preview.locator("summary").click();
+  const open = preview.getByRole("button", { name: "查看公开简报" });
+  await open.click();
+  await expect.poll(() => requests.length).toBe(1);
+  const original = { regions: ["JP", "SG", "US"], range: 30, useAI: false };
+  expect(requests[0]).toEqual(original);
+  await page.getByRole("button", { name: "移除日本" }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests[1]).toEqual({ ...original, regions: ["SG", "US"] });
+  await page.locator("[data-country-shortcut=GB]").click();
+  await expect.poll(() => requests.length).toBe(3);
+  expect(requests[2]).toEqual({ ...original, regions: ["SG", "US", "GB"] });
+  await page.getByRole("button", { name: "按个人设置重新筛选" }).click();
+  await expect.poll(() => requests.length).toBe(4);
+  expect(requests[3]?.search).toEqual({ provider: "brave", apiKey: key });
+  await page.locator("#geo-route-mode").click();
+  await preview.locator("summary").click();
+  await open.click();
+  await expect.poll(() => requests.length).toBe(5);
+  expect(requests[4]).toEqual(original);
 });
 
 test("地图标注能直接选国家，坐标输入校验带符号经纬度", async ({ page }) => {

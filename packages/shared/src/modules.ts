@@ -127,11 +127,12 @@ export const PLATFORM_MODULES: PlatformModuleMeta[] = [
     status: "active",
     iconName: "Globe2",
     executionBoundary: "Web 全功能",
-    summary: "选择国家生成要闻简报，检索地点、测量距离与分析空间信息。",
+    summary: "检索地点、测量距离、规划行程，查看国家简报与空间分析。",
     webCapabilities: [
       "地图缩放平移、地名检索、坐标选点和逆地理编码",
       "个人模型地点问答、多国关联判断与至多十条要闻简报",
       "地点收藏、查询历史、多点对比矩阵与 GeoJSON/Markdown 导出",
+      "多站行程优化、跨时区排期、逐段时间轴与 ICS 导出",
     ],
     nativeCapabilities: ["桌面端可使用本机模型处理所选站点的公开候选"],
     techStackNotes: [

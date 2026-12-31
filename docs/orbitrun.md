@@ -1,6 +1,6 @@
 # OrbitRun 配额与手动预约
 
-EMIMAP 把本地任务看板与独立的 [OrbitRun](https://github.com/YuanYcc/OrbitRun) 对接。管理员在 `/admin` 或有管理权限的 `/console` 中打开「OrbitRun」，可以查看工具状态、核对额度、试算一次工作的消耗，并决定是否登记手动预约。任务标题、备注、关联资料、截止日期留在本机浏览器。预约不会执行命令、启动模型或自动派发任务。
+EMIMAP 把本地任务看板与独立的 [OrbitRun](https://github.com/YuanYcc/OrbitRun) 对接。管理员在 `/admin` 中打开「OrbitRun」，也可直达 `/console?tab=orbit`，按剩余额度筛选工具、查看即将重置的周期、试算一次工作的消耗，并决定是否登记手动预约。任务标题、备注、关联资料、截止日期留在本机浏览器。预约不会执行命令、启动模型或自动派发任务。
 
 两者独立部署，EMIMAP 仅由服务端访问固定的 v1 HTTP 接口。EMIMAP 的 MIT 分发包不包含 OrbitRun 的源码、前端或可执行文件。部署与修改 OrbitRun 时请单独遵循其 AGPL-3.0 及上游许可，见[第三方声明](../THIRD_PARTY_NOTICES.md)。
 
@@ -33,10 +33,29 @@ EMIMAP 把本地任务看板与独立的 [OrbitRun](https://github.com/YuanYcc/O
 
 EMIMAP 只读取 OrbitRun 已存储的数据，不会主动要求提供方刷新。每次检查并行请求 `health`、`agents?view=summary`、`quota?provider=codex&quota=five_hour` 与 `queue?view=summary`，每个请求超时约 3.8 秒，单个响应上限 512 KiB。相同配置的并发读取共用正在进行的请求。管理接口禁止缓存。开启「30 秒自动刷新」时，只在页面可见时轮询。
 
+## 筛选工具和核对重置时间
+
+![OrbitRun 只读连接下的额度筛选和重置时间清单（演示数据）](images/orbit-planning.png)
+
+图中使用演示数据。点选「额度达标」后，五个工具中有两个符合 20% 的门槛。未来 24 小时内的两次重置都来自 Codex CLI，分别对应 5 小时和 7 天周期。
+
+1. 在「按额度筛选」中输入工具名称，或开启「仅已检测」隐藏未检测到的工具。四个按钮显示当前搜索范围内的工具数。点选一种状态会同时筛选工具明细和「即将重置」，再次点击即可取消。
+2. 拖动「最低剩余额度」调整门槛，默认值为 20%。例如，短周期剩余 64%、长周期剩余 10.5% 的工具归在「不足或用尽」。把门槛降至 10%，如果两个读数都有效，这个工具就会出现在「额度达标」中。
+3. 在「即将重置」中查看未来 6 小时、24 小时或 7 天的重置时间。清单按设备本地时间排序，优先展示最近三项。点击「展开全部」查看其余项目，点击其中一项可定位到工具对应的周期。只有近期读数中明确给出的未来重置点才会列入。同一工具可能有两项，只知道一个周期时也会单独列出该周期。
+
+| 状态 | 判定方式 |
+| --- | --- |
+| 额度达标 | 每个适用周期都有近期读数，余额达到门槛且大于 1%。 |
+| 不足或用尽 | 任一有效读数低于门槛或不超过 1%，即使另一周期未知也会提示。 |
+| 数据不足 | 没有已知的不足，但有适用周期缺少近期读数，或旧接口仅给出单窗口摘要。 |
+| 不适用 | 两个周期均明确标为不适用。 |
+
+这些操作只使用本页已获取的摘要。筛选门槛不会修改手动预约的启动条件，达标也不能保证模型请求成功。点击「重置筛选」可恢复默认门槛和 24 小时范围。
+
 ## 如何读数和试算
 
-- 「仅已检测」可隐藏未检测到的工具。未采集、读数过期、提供方不可用、接口拒绝访问分别显示。无样本时不会假定还剩 100%。
-- 数字是**剩余额度**。5 小时与 7 天的采样时间、余额、重置时间独立显示。所有时间均为 UTC。超过 15 分钟、来自未来、已重置或被上游标为历史的读数不会作为当前余额参与试算。即使暂停轮询，页面仍会检查读数是否过期。
+- 未采集、读数过期、提供方不可用、接口拒绝访问分别显示。无样本时不会假定还剩 100%。
+- 数字是**剩余额度**。5 小时与 7 天的采样时间、余额、重置时间独立显示，明细和队列中的时间均为 UTC。超过 15 分钟、来自未来、已重置或被上游标为历史的读数不参与额度判定、重置清单或试算。暂停轮询或刷新失败后，页面仍会检查已有读数是否过期。
 - 展开「额度试算」，按各自周期总额度的百分比填写预计消耗。若短周期剩 64%、长周期剩 10.5%，分别填写 10 和 4，预计剩 54% 和 6.5%。长周期改成 11 时，该周期就会超额。不同周期的百分比不能相加。缺失或未填写的适用周期保持未知，明确不适用的周期可跳过。
 - 试算仅做当前余额减法，不计其他预约及后续用量，输入不会提交到服务。OrbitRun 的队列还要检查自己的样本、预估用量、优先级及项目预算。
 - 兼容上游旧接口时，未注明周期的单窗口按原样显示。上游只给出采样时间和新鲜标记时，页面显示「未报告重置时间」，不会借用另一周期的日期。
@@ -75,13 +94,19 @@ EMIMAP 只在核对回执后对 `POST /api/admin/console` 返回 HTTP 201。实�
 (cd ../OrbitRun && ./app.sh --build)
 pnpm install --frozen-lockfile
 node --test apps/web/tests/loopback-https.test.mjs
-pnpm --filter @omnikit/web exec vitest run tests/unit/orbit-integration.test.ts tests/unit/console.test.ts
+pnpm --filter @omnikit/web exec vitest run tests/unit/orbit-integration.test.ts tests/unit/console.test.ts tests/unit/orbit-planning.test.ts
 EMIMAP_STANDALONE=1 pnpm build
 node scripts/assemble-runtime.mjs out/orbit-runtime
 node apps/web/tests/orbit-live.mjs ../OrbitRun/onwatch out/orbit-runtime
 ```
 
-在 Linux x86-64 上需要独立静态程序时，可将第一条命令换成以下命令。此构建保留 OrbitRun 原版号，核对 `git rev-parse HEAD` 可以区分不同开发提交。
+单独验证筛选、定位、只读权限、试算草稿、断线后读数过期和管理会话失效后的数据清除时，可以使用模拟的 OrbitRun 摘要。启动隔离的 EMIMAP 测试服务，在测试进程中设置相同的临时 `ADMIN_PASSWORD` 和对应的 `PLAYWRIGHT_BASE_URL`，再运行以下命令。未设置测试密码时该用例会跳过。
+
+```sh
+pnpm --filter @omnikit/web exec playwright test tests/e2e/orbit-planning.spec.ts
+```
+
+在 Linux x86-64 上需要独立静态程序时，可将上方的 OrbitRun 构建命令换成以下命令。此构建保留 OrbitRun 原版号，核对 `git rev-parse HEAD` 可以区分不同开发提交。
 
 ```sh
 (cd ../OrbitRun && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOFLAGS=-trimpath ./app.sh --build)

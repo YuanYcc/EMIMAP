@@ -21,6 +21,7 @@ const paths = [
   "/",
   "/hub",
   "/map",
+  "/map?panel=route&sample=europe",
   "/map?countries=CN,JP,US&range=90&public=1",
   "/library",
   "/discover",
@@ -95,6 +96,18 @@ async function inspect(width, theme) {
       await page.evaluate(axe.source);
       await audit(path);
       if (path === "/") {
+        const city = page.getByRole("combobox", {
+          name: "输入国家、城市或经纬度",
+        });
+        await city.fill("东");
+        await page.locator("#home-matches").waitFor();
+        await audit("首页地图建议");
+        await city.press("Escape");
+        await city.clear();
+        await page.getByRole("button", { name: "换算与排期" }).click();
+        await page.locator("#world-clocks").waitFor();
+        await audit("世界时钟与排期");
+        await page.keyboard.press("Escape");
         await page.locator("#header-search-trigger").click();
         await page.locator("#command-palette-modal input").fill("地图");
         await audit("全局搜索");
@@ -132,6 +145,21 @@ async function inspect(width, theme) {
           .first()
           .click();
         await audit("跨时区排期");
+      } else if (path.includes("panel=route")) {
+        await page.locator("#geo-open-trips").click();
+        await page.locator("#geo-local-trips").waitFor();
+        await audit("本机行程");
+        await page.keyboard.press("Escape");
+        await page.locator("#geo-optimize").click();
+        await page.locator("#geo-optimizer").waitFor();
+        await audit("行程优化");
+        await page.keyboard.press("Escape");
+        await page.locator("#geo-timeline").click();
+        await page.locator("#geo-trip-timeline").waitFor();
+        await audit("行程时间轴");
+        await page.keyboard.press("Escape");
+        await page.locator("#geo-compare-matrix summary").click();
+        await audit("沿途简报选区");
       } else if (path === "/discover") {
         await page.getByRole("button", { name: "仅查本机目录" }).click();
         await page.locator("#discover-query-input").fill("地图引擎");

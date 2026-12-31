@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { estimateSolarUtcOffset, pointKey } from "./atlas";
 import type { ComparePlace, Point } from "./drawing";
+import { MAX_ROUTE_POINTS } from "./route-limit";
 
-export const MAX_ROUTE_POINTS = 12;
+export { MAX_ROUTE_POINTS };
 export const routeModeSchema = z.enum(["base", "route", "loop"]);
 export type RouteMode = z.infer<typeof routeModeSchema>;
 export const routeModeLabels: Record<RouteMode, string> = {

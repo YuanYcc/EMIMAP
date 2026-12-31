@@ -46,7 +46,10 @@ test("浏览器跑分、历史对比、延迟及一次性挑战", async ({ page 
   const replay = await page.request.post("/api/bench/leaderboard", {
     data: run.postDataJSON(),
   });
-  expect(replay.status()).toBe(409);
+  // The server consumes a challenge before saving the first score.
+  // A repeat submission is rejected before the database conflict check.
+  expect(replay.status()).toBe(422);
+  expect((await replay.json()).error).toContain("挑战无效或已过期");
 
   await page.locator(".bench-history input[type=checkbox]").nth(0).check();
   await page.locator(".bench-history input[type=checkbox]").nth(1).check();

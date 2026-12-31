@@ -14,6 +14,26 @@ This APK uses the stable application ID and signing certificate. It upgrades 0.5
 
 ![A six-stop loop across the Pacific with the stops and great-circle distances listed alongside the map](https://raw.githubusercontent.com/YuanYcc/EMIMAP/v0.5.0/docs/images/distance.png)
 
+## World clocks and saved trips in the source build
+
+Enter `Shanghai, Tokyo, New York, Shanghai` on the home page to plan a loop. Save up to 30 named trips in this browser per workspace, including stopovers and travel times. Clearing site data can remove them.
+
+Choose three of 26 cities in **换算与排期** and compare local dates, UTC offsets and working hours. Open the meeting planner at the selected instant, or start a route in the same city order. **OrbitRun 额度** opens the paired quota and reset view.
+
+![City search, route shortcuts and three live clocks on the home page](docs/images/atlas-home.png)
+
+[World clocks and city search](docs/world-clocks.md) · [Local quota view](docs/orbitrun.md)
+
+### Try the route optimizer
+
+Choose **东亚环线** on the home page, then **优化行程顺序** in the **行程** panel. With Shanghai as the start and finish, the sample loop drops from 6,969.91 km to 5,952.87 km. Lock any required stops to their positions before applying a new order. Distances follow great-circle arcs.
+
+[Route examples](docs/routes.md) · [Travel timeline and calendar export](docs/trip-timeline.md)
+
+![An East Asia loop with the original stop numbers, proposed positions and distance savings](docs/images/route-optimizer.png)
+
+Run this branch or connect to a site running it to use these features. The release downloads above are unchanged.
+
 The interface is primarily in Chinese. Try Tokyo, London and New York in **地点分析** (location analysis).
 
 - **Measure a route.** Add up to 12 stops, reorder them, close the loop or export GeoJSON. Distances follow great-circle arcs. Actual driving and flight distances vary.

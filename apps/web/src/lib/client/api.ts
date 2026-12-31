@@ -2,6 +2,7 @@ export class RequestFailure extends Error {
   constructor(
     message: string,
     readonly status = 0,
+    readonly retryAfterSeconds = 0,
   ) {
     super(message);
   }
@@ -43,12 +44,19 @@ export async function requestData<T>(
         typeof packet?.error?.message === "string"
           ? packet.error.message.slice(0, 260)
           : "";
+      const retry =
+        response.status === 429 ? response.headers.get("Retry-After") : null;
       throw new RequestFailure(
         message ||
           (response.status === 403
             ? "请检查访问权限"
             : "服务暂时不可用，请稍后重试"),
         response.status,
+        retry &&
+          /^\d+$/.test(retry) &&
+          Number.isSafeInteger(Number(retry) * 1000)
+          ? Number(retry)
+          : 0,
       );
     }
     return packet.data as T;

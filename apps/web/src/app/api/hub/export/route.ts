@@ -58,23 +58,24 @@ export async function POST(req: NextRequest) {
   try {
     const { clientId, isNewCookie } = await resolveClientWorkspaceId();
     const ipKey = await resolveClientIpKey(req);
-    if (
-      !(await getCacheStore().checkRateLimit("hub:import:" + ipKey, 30, 60))
-        .allowed
-    )
+    const cache = getCacheStore();
+    const general = await cache.checkRateLimit("hub:import:" + ipKey, 30, 60);
+    if (!general.allowed) {
       return apiError("RATE_LIMITED", "导入过于频繁，请稍后重试", {
         status: 429,
+        headers: { "Retry-After": String(general.resetInSeconds) },
       });
+    }
     const body = await readJsonBody(req, 512 * 1024);
     const parsed = ImportCustomSitesSchema.parse(body);
-    if (
-      (parsed.sites.length > 1 || parsed.favoriteUrls?.length) &&
-      !(await getCacheStore().checkRateLimit("hub:bulk:" + ipKey, 4, 60))
-        .allowed
-    ) {
-      return apiError("RATE_LIMITED", "批量导入过于频繁，请稍后重试", {
-        status: 429,
-      });
+    if (parsed.sites.length > 1 || parsed.favoriteUrls?.length) {
+      const bulk = await cache.checkRateLimit("hub:bulk:" + ipKey, 4, 60);
+      if (!bulk.allowed) {
+        return apiError("RATE_LIMITED", "批量导入过于频繁，请稍后重试", {
+          status: 429,
+          headers: { "Retry-After": String(bulk.resetInSeconds) },
+        });
+      }
     }
     const summary = await importCustomSites(
       clientId,

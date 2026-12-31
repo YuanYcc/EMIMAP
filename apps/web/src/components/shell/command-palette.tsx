@@ -7,6 +7,8 @@ import {
   Download,
   Globe2,
   LibraryBig,
+  Orbit,
+  Route,
   Search,
   Settings2,
   SquareArrowOutUpRight,
@@ -113,6 +115,31 @@ export function CommandPalette() {
         href: "/map?countries=" + r.code,
         icon: <Globe2 />,
       })),
+    ...(kw &&
+    matches("新建行程 行程规划 优化行程 测距 行程时间轴 route itinerary")
+      ? [
+          {
+            title: "新建行程",
+            detail: "测距 · 优化顺序 · 行程时间轴",
+            href: "/map?panel=route",
+            icon: <Route />,
+          },
+        ]
+      : []),
+    ...[
+      {
+        title: "本机行程",
+        detail: "我的行程 · 保存的路线与时间轴 · trips",
+        href: "/map?panel=route#trips",
+        icon: <Route />,
+      },
+      {
+        title: "OrbitRun 额度",
+        detail: "项目控制台 · 用量与重置时间 · quota",
+        href: "/console?tab=orbit",
+        icon: <Orbit />,
+      },
+    ].filter((m) => kw && matches(m.title, m.detail)),
     ...visibleModules(platform)
       .filter((m) => matches(m.name, m.englishTag, m.summary))
       .map((m) => ({
@@ -191,6 +218,27 @@ export function CommandPalette() {
       return requestAnimationFrame(() => setAiDrawerOpen(true));
     if (action.external)
       return void window.open(url, "_blank", "noopener,noreferrer");
+    // Keep the current sample, manually reordered stops and timeline mounted.
+    if (
+      url === "/map?panel=route#trips" &&
+      location.pathname === "/map" &&
+      new URLSearchParams(location.search).get("public") !== "1"
+    ) {
+      requestAnimationFrame(() => {
+        location.hash = "trips";
+      });
+      return;
+    }
+    if (url === "/console?tab=orbit" && location.pathname === "/console") {
+      const tab = document.getElementById("console-orbit");
+      if (tab) {
+        requestAnimationFrame(() => {
+          tab.click();
+          tab.focus();
+        });
+        return;
+      }
+    }
     if (url.startsWith("/console#task=") && location.pathname === "/console") {
       // 当前控制台消费片段，不刷新整页或丢弃监控样本。
       location.replace(url.slice(url.indexOf("#")));

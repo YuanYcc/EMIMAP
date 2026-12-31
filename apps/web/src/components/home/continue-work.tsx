@@ -9,6 +9,7 @@ import {
   EyeOff,
   FileText,
   LibraryBig,
+  Orbit,
   NotebookPen,
 } from "lucide-react";
 import { useCapture } from "@/components/library/capture";
@@ -161,6 +162,14 @@ export function ContinueWork() {
             <b>项目任务</b>
           )}
         </span>
+      </Link>
+      <Link
+        href="/console?tab=orbit"
+        className="work-current work-orbit"
+        prefetch={false}
+      >
+        <Orbit size={17} />
+        <b>OrbitRun 额度</b>
       </Link>
       <button
         className="em-btn em-soft"
