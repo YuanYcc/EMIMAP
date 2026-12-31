@@ -292,3 +292,33 @@ dialog.importDialog[open] {
 .brief > button {
   width: 100%;
 }
+.localTrips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.localTrips button {
+  flex: 1;
+  white-space: nowrap;
+  padding-inline: 8px;
+}
+.localTrips span {
+  font-size: 12px;
+  color: var(--accent-primary);
+  background: var(--accent-soft);
+  border-radius: 12px;
+  padding: 1px 6px;
+}
+.localTrips p {
+  flex-basis: 100%;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--fg-secondary);
+  overflow-wrap: anywhere;
+}
+.localTrips strong {
+  display: block;
+  color: var(--accent-primary);
+  font-weight: 550;
+}

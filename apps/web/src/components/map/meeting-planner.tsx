@@ -53,6 +53,15 @@ function describeInterval(row: ReturnType<typeof evaluateMeeting>[number]) {
     end.clock
   );
 }
+function describeOffsets({
+  start,
+  end,
+}: ReturnType<typeof evaluateMeeting>[number]) {
+  return (
+    offsetText(start.offset) +
+    (start.offset !== end.offset ? " → " + offsetText(end.offset) : "")
+  );
+}
 function prepare(at: number, ref: string) {
   const { day, clock } = localTime(at, ref);
   return { day, clock, at };
@@ -60,9 +69,11 @@ function prepare(at: number, ref: string) {
 
 export default function MeetingPlanner({
   points,
+  initialAt,
   onClose,
 }: {
   points: ComparePlace[];
+  initialAt?: number;
   onClose: () => void;
 }) {
   const capture = useCapture();
@@ -70,7 +81,7 @@ export default function MeetingPlanner({
   const [zones, setZones] = useState(() => guessed.map((g) => g.zone));
   const [base, setBase] = useState(0);
   const ref = zones[base] ?? "UTC";
-  const [wall, setWall] = useState(() => prepare(roundNow(), ref));
+  const [wall, setWall] = useState(() => prepare(initialAt ?? roundNow(), ref));
   const [rules, configure] = useState(defaults);
   const [title, name] = useState(defaultTitle);
   const [editing, edit] = useState(-1);
@@ -151,7 +162,7 @@ export default function MeetingPlanner({
               " · " +
               r.zone +
               " (" +
-              offsetText(r.start.offset) +
+              describeOffsets(r) +
               ") · " +
               slotLabels[r.status],
           ),
@@ -417,10 +428,7 @@ export default function MeetingPlanner({
                     <strong>{describeInterval(row)}</strong>
                     <small>
                       {row.start.day.slice(5)} {weekdaysText(row.start.weekday)}{" "}
-                      · {offsetText(row.start.offset)}
-                      {row.end.offset !== row.start.offset
-                        ? " → " + offsetText(row.end.offset)
-                        : ""}
+                      · {describeOffsets(row)}
                     </small>
                   </div>
                 )}

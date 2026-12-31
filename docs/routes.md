@@ -19,6 +19,19 @@
 
 优化在浏览器内使用 Held–Karp 动态规划，在满足站次限制的所有排列中寻找大圆总距离最短的顺序。相差不超过 1 微米的原路线视为等长，保留原顺序。图中相近的点可能重叠，细小范围只显示线路示意。路线不考虑班次、票价、道路或签证要求。
 
+## 保存行程，下次继续
+
+1. 在「行程」面板或「行程时间轴」点「保存行程」。核对站点和出发时间，填入名称后点「确认保存」。只在页面里编辑时不会自动保存。
+2. 下次从首页或地图「行程」面板进入「本机行程」，点「继续编辑」。有未保存的站点或时间时，打开另一条行程前会要求确认。可用「撤销」找回刚才的编辑。打开本机行程会将全程入图，不会联网反查站点。
+3. 改动后点「更新行程」，可「保存更改」或「另存为新行程」。另一个标签页先保存或删除同一条记录时，当前版本仍在本页，可另存后打开新版本。列表超过三条时可按名称或站点搜索。
+4. 在列表中点垃圾桶并确认，可永久删除一条本机记录。正在地图上编辑的站点和时间仍保留在本页，撤销地图操作不会恢复已删除的记录。
+
+![本机行程保留两条路线的站点顺序、连线方式、单位和当地出发时间](images/local-trips.png)
+
+每个工作区最多保存 30 条。记录写入当前浏览器的 IndexedDB，包含站点名称、地区、坐标、顺序、连线方式、距离单位和已编辑的时间轴，不包含分析问答、收藏备注、日历地名开关或个人服务设置。链接 `/map?panel=route#trips` 只打开本机列表，网址不携带行程内容。工作区用于区分记录，不能加密本机数据。清除站点数据、关闭无痕窗口、切换工作区、域名或端口可能导致行程不可见。
+
+「保存到资料库」另存测距点、连线方式和单位，可随资料库备份。资料库备份和 GeoJSON 都不含本机时间轴。要留存出行时刻，请另行[导出行程 ICS](trip-timeline.md)。
+
 ## 了解沿途变化
 
 「行程」面板下的「沿途简报」按站点已有的国家或地区字段匹配，合并重复项，不根据坐标联网反查。没有可匹配字段时不显示入口。可选 1–5 个地区，超过 5 个时先取消不需要的地区再添加。展开和改选都不会请求新闻。
@@ -31,7 +44,7 @@
 2. 要连续选点，点地图上的尺子图标「连点测距」。用鼠标或触屏逐个选点。键盘用户可在尺子按钮上按 Enter，焦点会移到地图并显示中央准星。按方向键平移、加减键缩放、Enter 选择准星位置。「移除末点」退回一步，「完成」或 Esc 结束。图层菜单或对话框已打开时，Esc 先将其关闭。
 3. 选择下表中的连线方式。用上移、下移、设为基准或倒转顺序按钮调整路线。「全程入图」同时显示测距点和连线。横竖屏切换会重新适配，手动拖动或缩放后可再次点击入图。
 4. 在千米（km）、英里（mi）、海里（nmi）间切换。每段都有起止编号、距离和初始方位。两两距离表始终按列表编号排列，窄屏可在表格内横向滚动。
-5. 「撤销」恢复最近一次操作，包括编辑、重排、清空、导入以及模式和单位更改。当前面板最多记住 24 步。刷新前请用「保存到资料库」保存测距点、模式和单位，或用「仅导出测距」下载文件。
+5. 「撤销」恢复最近一次编辑，包括时间轴输入、重排、清空、导入、打开本机行程以及模式和单位更改。当前面板最多记住 24 步。刷新前请按需保存或导出。
 
 | 连线方式 | 如何连线 | 主要读数 |
 | --- | --- | --- |
@@ -88,7 +101,7 @@ WebGL 底图使用墨卡托投影，高于约 85.05° 的纬度会被截断。�
 在仓库根目录执行单元回归和固定随机种子的扩展压力测试。扩展测试覆盖 5 万条大圆路径、2 千份行程往返和 6 千个 SVG 图框，检查分段守恒、反经线、近对跖点和不同宽高下的可见性。
 
 ```sh
-pnpm --filter @omnikit/web exec vitest run tests/unit/route.test.ts tests/unit/route-optimizer.test.ts tests/unit/trip-timeline.test.ts tests/unit/route-io.test.ts tests/unit/route-stress.test.ts tests/unit/map-drawing.test.ts
+pnpm --filter @omnikit/web exec vitest run tests/unit/route.test.ts tests/unit/route-optimizer.test.ts tests/unit/trip-timeline.test.ts tests/unit/trip-draft.test.ts tests/unit/route-io.test.ts tests/unit/route-stress.test.ts tests/unit/map-drawing.test.ts
 EMIMAP_ROUTE_STRESS=1 pnpm --filter @omnikit/web exec vitest run tests/unit/route-stress.test.ts
 ```
 
@@ -96,5 +109,5 @@ EMIMAP_ROUTE_STRESS=1 pnpm --filter @omnikit/web exec vitest run tests/unit/rout
 
 ```sh
 pnpm --filter @omnikit/web exec vitest run tests/unit/meeting.test.ts
-pnpm --filter @omnikit/web exec playwright test tests/e2e/route.spec.ts tests/e2e/route-optimizer.spec.ts tests/e2e/trip-timeline.spec.ts tests/e2e/map-annotations.spec.ts tests/e2e/meeting.spec.ts
+pnpm --filter @omnikit/web exec playwright test tests/e2e/route.spec.ts tests/e2e/route-optimizer.spec.ts tests/e2e/trip-timeline.spec.ts tests/e2e/local-trips.spec.ts tests/e2e/map-annotations.spec.ts tests/e2e/meeting.spec.ts
 ```

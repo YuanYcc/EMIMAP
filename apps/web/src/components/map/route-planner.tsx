@@ -9,6 +9,8 @@ import {
   CalendarClock,
   FileDown,
   FileUp,
+  FolderOpen,
+  Save,
   MoveUp,
   Pencil,
   Plus,
@@ -38,9 +40,19 @@ import {
   type DistanceUnit,
 } from "@/lib/geo/route-metrics";
 import type { RoutePlan } from "@/lib/geo/route-io";
+import {
+  changePlan,
+  matchesSaved,
+  pushTrip,
+  type TripHistory,
+  type SavedTrip,
+} from "@/lib/geo/trip-draft";
+import { watchTrips } from "@/lib/geo/trip-store";
 import { RouteBrief } from "./route-brief";
 import { EditStation, ImportRoute } from "./route-dialogs";
 import styles from "./route-planner.module.css";
+
+const TripShelf = dynamic(() => import("./trip-shelf"), { ssr: false });
 
 const TripTimeline = dynamic(() => import("./trip-timeline"), {
   ssr: false,
@@ -104,6 +116,8 @@ const RouteMatrix = memo(function RouteMatrix({
 });
 
 interface PlannerProps extends RoutePlan {
+  tripScope: string;
+  onResumeTrip: (first: ComparePlace) => void;
   saved: SavedPlaceItem[];
   onSelect: (p: Point) => void;
   onChange: (next: RoutePlan) => void;
@@ -114,6 +128,8 @@ interface PlannerProps extends RoutePlan {
 }
 
 export function RoutePlanner({
+  tripScope,
+  onResumeTrip,
   points,
   mode,
   unit,
@@ -132,10 +148,16 @@ export function RoutePlanner({
   const [importing, setImporting] = useState(false);
   const [schedule, setSchedule] = useState<ComparePlace[] | null>(null);
   const [error, setError] = useState("");
-  const [past, setPast] = useState<RoutePlan[]>([]);
+  const [shelf, openShelf] = useState<"list" | "save" | null>(null);
+  const [count, setCount] = useState(0);
+  const [history, setHistory] = useState<TripHistory>(() => ({
+    present: { plan: { points, mode, unit } },
+    past: [],
+  }));
+  const { present, past } = history;
+  const planning = !!onRouteBrief;
   const stations = useRef<HTMLOListElement>(null);
   const add = useRef<HTMLButtonElement>(null);
-  const previous = useRef<RoutePlan>({ points, mode, unit });
   const legs = useMemo(() => routeLegs(points, mode), [points, mode]);
   const current = { points, mode, unit };
   const base = mode === "base";
@@ -145,17 +167,70 @@ export function RoutePlanner({
   );
   const total = legs.reduce((sum, leg) => sum + leg.km, 0);
 
-  // 记录来自面板、地图打点和外部恢复的变更。只在本次页面内保留最近 24 步。
+  useEffect(() => watchTrips(tripScope, setCount), [tripScope]);
   useEffect(() => {
-    const before = previous.current;
-    if (
-      before.points === points &&
-      before.mode === mode &&
-      before.unit === unit
-    )
-      return;
-    previous.current = { points, mode, unit };
-    setPast((old) => [...old.slice(-23), before]);
+    if (!planning) return;
+    function show() {
+      const params = new URLSearchParams(location.search);
+      if (
+        location.hash === "#trips" &&
+        params.get("public") !== "1" &&
+        !document.querySelector("dialog[open]")
+      )
+        openShelf("list");
+    }
+    show();
+    window.addEventListener("hashchange", show);
+    return () => window.removeEventListener("hashchange", show);
+  }, [planning]);
+  function closeShelf() {
+    openShelf(null);
+    if (location.hash === "#trips")
+      window.history.replaceState(
+        window.history.state,
+        "",
+        location.pathname + location.search,
+      );
+  }
+  function resume(trip: SavedTrip) {
+    setHistory((state) =>
+      pushTrip(state, {
+        plan: trip.plan,
+        timeline: trip.timeline,
+        saved: trip,
+      }),
+    );
+    apply(trip.plan);
+    onResumeTrip(trip.plan.points[0]!);
+    closeShelf();
+  }
+  function changeRecord(trip: SavedTrip, remove = false) {
+    // Undo changes the editor, never a committed record. Keep the latest
+    // revision across snapshots, including after deleting a saved copy.
+    setHistory(({ past, present }) => {
+      const update = (snapshot: TripHistory["present"]) =>
+        snapshot.saved?.id === trip.id
+          ? { ...snapshot, saved: remove ? undefined : trip }
+          : snapshot;
+      return {
+        present: remove ? update(present) : { ...present, saved: trip },
+        past: past.map(update),
+      };
+    });
+    if (!remove) closeShelf();
+  }
+  // Map selections, imported files and the planner all change the same route.
+  useEffect(() => {
+    setHistory((state) => {
+      const before = state.present.plan;
+      if (
+        before.points === points &&
+        before.mode === mode &&
+        before.unit === unit
+      )
+        return state;
+      return pushTrip(state, changePlan(state.present, { points, mode, unit }));
+    });
     setError("");
   }, [points, mode, unit]);
 
@@ -166,9 +241,8 @@ export function RoutePlanner({
   function undo() {
     const last = past.at(-1);
     if (!last) return;
-    previous.current = last;
-    setPast((old) => old.slice(0, -1));
-    apply(last);
+    setHistory({ present: last, past: past.slice(0, -1) });
+    apply(last.plan);
   }
   function focusStation(index: number) {
     // 移到队首、队尾或移除后，原按钮可能已被禁用或移除。
@@ -290,6 +364,36 @@ export function RoutePlanner({
               <CalendarClock />
               行程时间轴
             </button>
+          )}
+        </div>
+      )}
+      {(planning || present.saved || present.timeline) && (
+        <div className={styles.localTrips}>
+          <button
+            id="geo-open-trips"
+            className="em-btn em-small"
+            onClick={() => openShelf("list")}
+          >
+            <FolderOpen />
+            本机行程{count > 0 && <span>{count}</span>}
+          </button>
+          <button
+            id="geo-save-trip"
+            className="em-btn em-small"
+            disabled={!points.length}
+            onClick={() => openShelf("save")}
+          >
+            <Save />
+            {present.saved ? "更新行程" : "保存行程"}
+          </button>
+          {(present.saved || present.timeline) && (
+            <p role="status">
+              {present.saved
+                ? (matchesSaved(present) ? "已保存 · " : "有未保存的更改 · ") +
+                  present.saved.name
+                : "时间轴保留在本页，离开前请保存行程。"}
+              {present.review && <strong>{present.review}</strong>}
+            </p>
           )}
         </div>
       )}
@@ -481,11 +585,33 @@ export function RoutePlanner({
           <RouteMatrix points={points} unit={unit} />
         </>
       )}
+      {shelf && (
+        <TripShelf
+          scope={tripScope}
+          current={present}
+          initial={shelf}
+          onClose={closeShelf}
+          onOpen={resume}
+          onSaved={(trip) => changeRecord(trip)}
+          onRemove={(trip) => changeRecord(trip, true)}
+        />
+      )}
       {tripDialog === "timeline" && !base && points.length > 1 && (
         <TripTimeline
           key={mode + points.map(routePointKey).join(";")}
           current={current}
-          onClose={() => setTripDialog(null)}
+          initial={present.timeline}
+          review={present.review}
+          onClose={(timeline, saveLocal) => {
+            setHistory((state) => {
+              const next = { ...state.present, timeline, review: undefined };
+              return timeline === state.present.timeline
+                ? { ...state, present: next }
+                : pushTrip(state, next);
+            });
+            setTripDialog(null);
+            if (saveLocal) openShelf("save");
+          }}
         />
       )}
       {tripDialog === "optimize" && points.length >= 3 && (

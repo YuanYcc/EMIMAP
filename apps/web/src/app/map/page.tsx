@@ -5,6 +5,8 @@ import { PLATFORM_MODULES } from "@omnikit/shared";
 import { listGeoQueryHistory, listSavedPlaces } from "@/lib/geo/service";
 import { resolveClientWorkspaceId } from "@/lib/session/client-id";
 import { atlasPlace } from "@/lib/geo/atlas";
+import { tripScope } from "@/lib/geo/trip-scope";
+import { cities, cityItinerary } from "@/lib/home/cities";
 import { samplePlan } from "@/lib/geo/sample-routes";
 import { MapWorkspace } from "@/components/map/map-workspace";
 
@@ -22,6 +24,8 @@ type MapQuery = {
   countries?: string;
   panel?: string;
   sample?: string;
+  cities?: string;
+  place?: string;
   range?: string;
   public?: string;
 };
@@ -57,12 +61,22 @@ export default async function GlobalMapPage({
 
   const planning = !news && !query && params.panel === "route";
   const sample = typeof params.sample === "string" ? params.sample : undefined;
-  const itinerary = planning ? samplePlan(sample) : undefined;
-  const start = itinerary?.points[0];
+  const scope = tripScope(clientId);
+  const cityRoute =
+    planning && !params.sample ? cityItinerary(params.cities) : undefined;
+  const itinerary = planning ? (cityRoute ?? samplePlan(sample)) : undefined;
+  const place =
+    !planning && !query && !news
+      ? cities.find((city) => city.id === params.place)
+      : undefined;
+  const start = itinerary?.points[0] ?? place;
 
   return (
     <MapWorkspace
       key={JSON.stringify([
+        scope,
+        place?.id,
+        cityRoute && params.cities,
         query,
         regions,
         news,
@@ -71,8 +85,10 @@ export default async function GlobalMapPage({
         planning,
         planning && sample,
       ])}
+      tripScope={scope}
       initialRange={range}
       initialItinerary={itinerary}
+      focusPlace={!!place}
       initialPlace={atlasPlace(
         start?.latitude ?? 31.2304,
         start?.longitude ?? 121.4737,

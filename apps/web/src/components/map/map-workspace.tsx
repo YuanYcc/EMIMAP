@@ -77,7 +77,9 @@ const SHORTCUTS = [
 ];
 
 interface WorkspaceProps {
+  tripScope: string;
   initialPlace: ReverseGeocodeResult;
+  focusPlace?: boolean;
   initialItinerary?: RoutePlan;
   initialSavedPlaces: SavedPlaceItem[];
   initialHistory: GeoQueryHistoryItem[];
@@ -91,7 +93,9 @@ interface WorkspaceProps {
 }
 
 export function MapWorkspace({
+  tripScope,
   initialPlace,
+  focusPlace,
   initialItinerary,
   initialSavedPlaces,
   initialHistory,
@@ -106,7 +110,9 @@ export function MapWorkspace({
   const { aiSettings } = useAppUI();
   const capture = useCapture();
   const [selectedPlace, setSelectedPlace] = useState(initialPlace);
-  const [focus, setFocus] = useState<Point>();
+  const [focus, setFocus] = useState<Point | undefined>(
+    focusPlace ? initialPlace : undefined,
+  );
   const [savedPlaces, setSavedPlaces] = useState(initialSavedPlaces);
   const [historyList, setHistoryList] = useState(initialHistory);
   const [compareList, setCompareList] = useState<ComparePlace[]>(
@@ -208,10 +214,31 @@ export function MapWorkspace({
       }),
   };
 
+  function restoreFirst(first: ComparePlace, source: string) {
+    ++selectionRevision.current;
+    reverseRequest.current?.abort();
+    analysisRequest.current?.abort();
+    setLoadingReverse(false);
+    setAnalyzing(false);
+    setAnalysisResult(null);
+    setHistorical(false);
+    const place = atlasPlace(first.latitude, first.longitude);
+    setSelectedPlace({
+      ...place,
+      ...first,
+      displayName: first.name,
+      receipt: { source, state: "local" },
+    });
+  }
+
   // 片段只包含本机资料编号。恢复已有坐标时不要触发在线反查或分析。
   useEffect(() => {
     let disposed = false;
     async function restore() {
+      if (location.hash === "#trips" && !shared) {
+        switchMode("route");
+        return;
+      }
       const id = /^#library=([a-f0-9]{32})$/.exec(location.hash)?.[1];
       if (!id || initialNews || initialQuery) return;
       const revision = selectionRevision.current;
@@ -231,20 +258,7 @@ export function MapWorkspace({
         }
         const first =
           source.kind === "route" ? source.points[0]! : source.point;
-        ++selectionRevision.current;
-        reverseRequest.current?.abort();
-        analysisRequest.current?.abort();
-        setLoadingReverse(false);
-        setAnalyzing(false);
-        setAnalysisResult(null);
-        setHistorical(false);
-        const place = atlasPlace(first.latitude, first.longitude);
-        setSelectedPlace({
-          ...place,
-          ...first,
-          displayName: first.name,
-          receipt: { source: "项目资料库 · 已保存坐标", state: "local" },
-        });
+        restoreFirst(first, "项目资料库 · 已保存坐标");
         switchMode(source.kind === "route" ? "route" : "place");
         if (source.kind === "route") {
           setCompareList(source.points);
@@ -269,7 +283,7 @@ export function MapWorkspace({
       disposed = true;
       window.removeEventListener("hashchange", restore);
     };
-  }, [initialNews, initialQuery]);
+  }, [initialNews, initialQuery, shared]);
   function readBrief(target: "top" | "feed") {
     const feed = target === "feed";
     if (
@@ -697,6 +711,11 @@ export function MapWorkspace({
               />
             </div>
             <PlaceNotebook
+              tripScope={tripScope}
+              onResumeTrip={(first) => {
+                restoreFirst(first, "本机行程 · 已保存坐标");
+                switchMode("route");
+              }}
               planning={planning}
               onRouteBrief={planning ? openRouteBrief : undefined}
               {...routeControls}

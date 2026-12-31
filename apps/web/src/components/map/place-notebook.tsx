@@ -30,6 +30,8 @@ import {
 
 export type NotebookTab = "saved" | "history" | "compare";
 interface Props {
+  tripScope: string;
+  onResumeTrip: (first: ComparePlace) => void;
   planning?: boolean;
   onRouteBrief?: (codes: string[]) => void;
   tab: NotebookTab;
@@ -103,6 +105,8 @@ function RemoveButton({
   );
 }
 export function PlaceNotebook({
+  tripScope,
+  onResumeTrip,
   planning,
   onRouteBrief,
   tab,
@@ -246,6 +250,8 @@ export function PlaceNotebook({
       )}
       <div hidden={tab !== "compare"}>
         <RoutePlanner
+          tripScope={tripScope}
+          onResumeTrip={onResumeTrip}
           points={compare}
           mode={routeMode}
           unit={unit}

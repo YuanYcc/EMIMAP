@@ -35,7 +35,6 @@
   background: url(/atlas/workbench.svg) 50% 100% / 100% 100% no-repeat;
   z-index: -1;
 }
-.globe-label,
 .atlas-corner {
   display: inline-flex;
   align-items: center;
@@ -53,40 +52,8 @@
   padding: 6px 10px;
   color: #ecfbff;
 }
-.globe-label:hover,
 .atlas-corner:hover {
   background: #005ba9;
-}
-.globe-lon {
-  top: 32.15%;
-  left: 27.49%;
-  transform: translate(-110%, -115%);
-}
-.globe-tyo {
-  top: 72.16%;
-  left: 68.25%;
-  transform: translate(12%, -92%);
-}
-.globe-sha {
-  top: 82.26%;
-  left: 60.66%;
-  transform: translate(-111%, -4%);
-}
-.globe-label {
-  flex-direction: column;
-  align-items: start;
-  gap: 4px;
-  font-size: 13px;
-  font-weight: 600;
-  padding: 8px 12px;
-}
-.globe-label span {
-  font-size: 12px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  color: #abf5ff;
-  white-space: nowrap;
-  min-width: 96px;
 }
 .home-itineraries,
 .home-itineraries > a,
@@ -99,7 +66,7 @@
   margin-top: 19px;
   padding-top: 17px;
   border-top: 1px solid #aad5fb38;
-  gap: 20px;
+  gap: 10px;
   flex-wrap: wrap;
   font-size: 12px;
 }
@@ -115,7 +82,21 @@
 .home-itineraries > a:hover {
   background: #edfffa;
 }
+.home-itineraries > a + a {
+  border: 1px solid #b8e0ff66;
+  padding-block: 8px;
+  color: #effaff;
+  background: #12365ca6;
+}
+.home-itineraries > a + a:hover {
+  background: #18527c;
+}
+.home-itineraries b {
+  font-size: 12px;
+  color: #b3fcef;
+}
 .home-itineraries > div {
+  flex-basis: 100%;
   flex-wrap: wrap;
   gap: 3px 14px;
 }
@@ -140,8 +121,8 @@
   background: #83cdff17;
 }
 .home-copy {
-  padding: 34px clamp(26px, 3vw, 48px);
-  width: min(560px, 51%);
+  padding: 30px clamp(26px, 3vw, 48px) 23px;
+  width: min(570px, 51%);
   background: linear-gradient(90deg, #09244475, transparent);
 }
 .home-kicker {
@@ -165,6 +146,7 @@
   line-height: 1.26;
 }
 .home-search {
+  position: relative;
   display: flex;
   align-items: center;
   border: 1px solid #d8e8f7;
@@ -174,6 +156,48 @@
   background: white;
   color: #71839a;
   box-shadow: 0 5px 18px #0002;
+}
+.home-search #home-search-error {
+  padding: 12px;
+  font-size: 13px;
+}
+.home-search p,
+.home-search ul {
+  position: absolute;
+  top: calc(100% + 8px);
+  inset-inline: 0;
+  padding: 5px;
+  background: var(--bg-surface);
+  color: var(--fg-primary);
+  box-shadow: 0 8px 22px #03162e55;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  z-index: 2;
+}
+.home-search li {
+  display: flex;
+  padding: 10px;
+  font-size: 13px;
+  gap: 8px;
+  cursor: pointer;
+  align-items: center;
+  border-radius: 8px;
+}
+.home-search li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-search li small {
+  margin-left: auto;
+  color: var(--fg-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.home-search li[aria-selected="true"],
+.home-search li:hover {
+  background: var(--accent-soft);
+  color: var(--accent-primary);
 }
 .home-search input {
   width: 0;
@@ -347,20 +371,6 @@
     --art-size: 24px;
   }
 }
-@media (max-width: 1170px) {
-  .home-itineraries span {
-    display: none;
-  }
-  .home-itineraries {
-    gap: 12px;
-  }
-  .home-itineraries > div {
-    gap: 3px 10px;
-  }
-  .globe-lon {
-    display: none;
-  }
-}
 @media (max-width: 1050px) {
   .home-links a {
     display: grid;
@@ -387,14 +397,8 @@
     opacity: 0.85;
   }
   .home-copy {
-    width: min(60%, 485px);
+    width: 54%;
     background: linear-gradient(90deg, #092444 30%, transparent);
-  }
-  .globe-sha {
-    transform: translate(-35%, -30%);
-  }
-  .globe-tyo {
-    transform: translate(-25%, -126%);
   }
 }
 @media (max-width: 767px) {
@@ -402,12 +406,13 @@
     gap: 22px;
   }
   .home-atlas {
+    flex-direction: column;
     border-radius: 16px;
     min-height: 240px;
   }
   .home-copy {
-    width: min(430px, 100%);
-    padding: 24px;
+    width: 100%;
+    padding: 24px 20px 12px;
   }
   .home-atlas h1 {
     font-size: 28px;
@@ -419,8 +424,7 @@
     height: 95%;
     opacity: 0.64;
   }
-  .atlas-corner,
-  .globe-label {
+  .atlas-corner {
     display: none;
   }
   .home-itineraries {
@@ -434,7 +438,7 @@
     gap: 4px;
   }
   .home-itineraries > div {
-    flex: 1;
+    flex-basis: 100%;
     justify-content: space-between;
     gap: 4px;
   }
@@ -469,7 +473,7 @@
 }
 @media (max-width: 620px) {
   .home-copy {
-    padding: 24px 18px 18px;
+    padding: 22px 18px 10px;
     background: linear-gradient(
       90deg,
       #071f3fcb 12%,

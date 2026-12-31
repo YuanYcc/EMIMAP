@@ -83,6 +83,14 @@
 .orbit-period[data-current="false"] {
   --accent-primary: var(--fg-muted);
 }
+.orbit-period[data-low="true"] {
+  --accent-primary: var(--status-verified-fg);
+}
+.orbit-period:focus,
+#orbit-tools:focus {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 3px;
+}
 .orbit-countdown,
 .orbit-queue .orbit-reason {
   color: var(--status-verified-fg);
